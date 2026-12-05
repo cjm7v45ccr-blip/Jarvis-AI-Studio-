@@ -121,13 +121,13 @@ export const LIVE_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'navigate_ui',
     description:
-      'Instantly switch the workspace view or tab (e.g., galaxy for 3D Knowledge Galaxy, workshop for 3D Workshop, code for Code Studio, hardware for Hardware/Live Rover HUD, vault for Files/Notes, agent for Tasks, home for main Ring view, settings for Settings).',
+      'Instantly switch the workspace view or tab (e.g., galaxy for 3D Knowledge Galaxy, workshop for 3D Workshop, code for Code Studio, maps for OpenStreetMap & Route Planner, hardware for Hardware/Live Rover HUD, vault for Files/Notes, agent for Tasks, home for main Ring view, settings for Settings).',
     parameters: {
       type: Type.OBJECT,
       properties: {
         view: {
           type: Type.STRING,
-          description: 'Target workspace view: "galaxy" | "workshop" | "code" | "hardware" | "vault" | "agent" | "home" | "settings".',
+          description: 'Target workspace view: "galaxy" | "workshop" | "code" | "maps" | "hardware" | "vault" | "agent" | "home" | "settings".',
         },
       },
       required: ['view'],
