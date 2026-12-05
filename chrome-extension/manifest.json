@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "J.A.R.V.I.S. Browser Bridge",
+  "version": "1.0.0",
+  "description": "Connects Google Chrome to your local J.A.R.V.I.S. AI Studio for live browsing, reading, and safe page control.",
+  "permissions": [
+    "tabs",
+    "activeTab",
+    "scripting",
+    "storage",
+    "alarms",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "J.A.R.V.I.S. Mini-HUD",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

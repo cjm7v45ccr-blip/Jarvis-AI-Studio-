@@ -1,0 +1,1 @@
+{"name":"Jarvis AI Studio","description":"Real-time multimodal personal AI assistant with Gemini Live voice and vision, a 3D Knowledge Galaxy backed by IndexedDB, a multi-step autonomous agent, and a sandboxed Three.js 3D Workshop.","requestFramePermissions":["microphone","camera","display-capture"],"majorCapabilities":["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]}

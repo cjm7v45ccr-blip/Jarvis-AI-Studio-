@@ -1,0 +1,372 @@
+// Zero browser TTS/STT. Pure Web Audio API 16 kHz PCM capture + gapless 24 kHz PCM playback.
+
+function int16ToBase64(int16: Int16Array): string {
+  const bytes = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToInt16(base64: string): Int16Array {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Int16Array(bytes.buffer);
+}
+
+/**
+ * Downsample Float32 mono audio from native browser rate (e.g. 44100/48000 Hz)
+ * to exact 16000 Hz 16-bit signed little-endian PCM using anti-aliased box averaging.
+ */
+export function downsampleTo16kPcm(input: Float32Array, inputSampleRate: number): Int16Array {
+  const targetRate = 16000;
+  if (inputSampleRate === targetRate) {
+    const out = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      out[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
+    }
+    return out;
+  }
+
+  const ratio = inputSampleRate / targetRate;
+  const outLength = Math.floor(input.length / ratio);
+  const out = new Int16Array(outLength);
+
+  let offsetResult = 0;
+  let offsetBuffer = 0;
+  while (offsetResult < outLength) {
+    const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+    let accum = 0;
+    let count = 0;
+    for (let i = offsetBuffer; i < nextOffsetBuffer && i < input.length; i++) {
+      accum += input[i];
+      count++;
+    }
+    const sample = count > 0 ? accum / count : 0;
+    const clamped = Math.max(-1, Math.min(1, sample));
+    out[offsetResult] = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
+    offsetResult++;
+    offsetBuffer = nextOffsetBuffer;
+  }
+  return out;
+}
+
+export function isUrlMuted(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('mute') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export class PcmAudioPlayer {
+  private ctx: AudioContext | null = null;
+  private gainNode: GainNode | null = null;
+  public analyserNode: AnalyserNode | null = null;
+  private activeSources = new Set<AudioBufferSourceNode>();
+  private nextStartTime = 0;
+  private muted: boolean;
+  private lastPlaybackEndAt = 0;
+  private timeDomainBuf = new Uint8Array(256);
+
+  public onPlaybackChange?: (playing: boolean) => void;
+  public onDrained?: () => void;
+
+  constructor() {
+    this.muted = isUrlMuted();
+  }
+
+  private ensureContext(): AudioContext {
+    if (!this.ctx || this.ctx.state === 'closed') {
+      this.ctx = new AudioContext({ sampleRate: 24000 });
+      this.analyserNode = this.ctx.createAnalyser();
+      this.analyserNode.fftSize = 256;
+      this.analyserNode.smoothingTimeConstant = 0.78;
+
+      this.gainNode = this.ctx.createGain();
+      this.gainNode.gain.value = this.muted ? 0 : 1;
+
+      this.analyserNode.connect(this.gainNode);
+      this.gainNode.connect(this.ctx.destination);
+      this.nextStartTime = this.ctx.currentTime;
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  public setMuted(muted: boolean) {
+    // ?mute=1 strictly silences output
+    this.muted = isUrlMuted() ? true : muted;
+    if (this.gainNode && this.ctx) {
+      this.gainNode.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.01);
+    }
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public isPlaying(): boolean {
+    return this.activeSources.size > 0;
+  }
+
+  /**
+   * True while playback is active OR within the 60ms echo tail window.
+   */
+  public isWithinEchoGuardWindow(): boolean {
+    if (this.activeSources.size > 0) return true;
+    return performance.now() - this.lastPlaybackEndAt < 60;
+  }
+
+  public enqueuePcm24kBase64(base64: string) {
+    if (!base64) return;
+    const ctx = this.ensureContext();
+    const int16 = base64ToInt16(base64);
+    if (int16.length === 0) return;
+
+    const float32 = new Float32Array(int16.length);
+    for (let i = 0; i < int16.length; i++) {
+      float32[i] = int16[i] / 32768;
+    }
+
+    const audioBuffer = ctx.createBuffer(1, float32.length, 24000);
+    audioBuffer.copyToChannel(float32, 0);
+
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(this.analyserNode!);
+
+    const wasEmpty = this.activeSources.size === 0;
+    const now = ctx.currentTime;
+    const startAt = Math.max(now + 0.012, this.nextStartTime);
+    this.nextStartTime = startAt + audioBuffer.duration;
+
+    this.activeSources.add(source);
+    if (wasEmpty) {
+      this.onPlaybackChange?.(true);
+    }
+
+    source.onended = () => {
+      this.activeSources.delete(source);
+      try {
+        source.disconnect();
+      } catch {
+        // ignore
+      }
+      if (this.activeSources.size === 0) {
+        this.lastPlaybackEndAt = performance.now();
+        this.onPlaybackChange?.(false);
+        this.onDrained?.();
+      }
+    };
+
+    source.start(startAt);
+  }
+
+  /**
+   * Immediately flush all scheduled PCM audio buffers.
+   * ONLY invoked on user barge-in, Live `interrupted` event, or user typed message submission.
+   */
+  public stopAndFlush() {
+    const hadAudio = this.activeSources.size > 0;
+    for (const src of this.activeSources) {
+      src.onended = null;
+      try {
+        src.stop();
+        src.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeSources.clear();
+    if (this.ctx) {
+      this.nextStartTime = this.ctx.currentTime;
+    }
+    this.lastPlaybackEndAt = 0;
+    if (hadAudio) {
+      this.onPlaybackChange?.(false);
+    }
+  }
+
+  public getOutputLevel(): number {
+    if (!this.analyserNode || this.activeSources.size === 0 || this.muted) return 0;
+    this.analyserNode.getByteTimeDomainData(this.timeDomainBuf);
+    let sumSq = 0;
+    for (let i = 0; i < this.timeDomainBuf.length; i++) {
+      const v = (this.timeDomainBuf[i] - 128) / 128;
+      sumSq += v * v;
+    }
+    return Math.min(1, Math.sqrt(sumSq / this.timeDomainBuf.length) * 3.2);
+  }
+
+  public dispose() {
+    this.stopAndFlush();
+    if (this.ctx && this.ctx.state !== 'closed') {
+      void this.ctx.close();
+    }
+    this.ctx = null;
+    this.analyserNode = null;
+    this.gainNode = null;
+  }
+}
+
+export interface MicCaptureCallbacks {
+  onPcm16kBase64: (base64: string) => void;
+  shouldSuppressForEchoGuard: () => boolean;
+  onUserBargeIn?: () => void;
+  onLevel?: (level: number) => void;
+}
+
+export class MicCapture {
+  private ctx: AudioContext | null = null;
+  private stream: MediaStream | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private processor: ScriptProcessorNode | null = null;
+  private zeroGain: GainNode | null = null;
+  private active = false;
+  private muted = false;
+  private highEnergyFramesDuringEcho = 0;
+  private lastLevel = 0;
+
+  public async start(callbacks: MicCaptureCallbacks): Promise<void> {
+    if (this.active) return;
+
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+
+    // Capture at native browser sample rate (44.1 / 48 kHz) and downsample cleanly to true 16 kHz PCM
+    this.ctx = new AudioContext();
+    if (this.ctx.state === 'suspended') {
+      await this.ctx.resume();
+    }
+
+    this.source = this.ctx.createMediaStreamSource(this.stream);
+    this.processor = this.ctx.createScriptProcessor(4096, 1, 1);
+
+    // CRITICAL: Route mic processor through a zero-gain GainNode so it NEVER feeds back into speakers
+    this.zeroGain = this.ctx.createGain();
+    this.zeroGain.gain.value = 0;
+
+    this.source.connect(this.processor);
+    this.processor.connect(this.zeroGain);
+    this.zeroGain.connect(this.ctx.destination);
+
+    const nativeRate = this.ctx.sampleRate;
+    this.active = true;
+    this.highEnergyFramesDuringEcho = 0;
+
+    this.processor.onaudioprocess = (ev) => {
+      if (!this.active || this.muted) {
+        this.lastLevel = 0;
+        callbacks.onLevel?.(0);
+        return;
+      }
+
+      const input = ev.inputBuffer.getChannelData(0);
+      let sumSq = 0;
+      for (let i = 0; i < input.length; i++) {
+        sumSq += input[i] * input[i];
+      }
+      const rms = Math.sqrt(sumSq / input.length);
+      this.lastLevel = Math.min(1, rms * 5.5);
+      callbacks.onLevel?.(this.lastLevel);
+
+      // Self-Echo Guard: pause mic transmission ONLY while JARVIS's audio playback is actively playing
+      if (callbacks.shouldSuppressForEchoGuard()) {
+        // Detect vocal barge-in if user speaks loudly during JARVIS speech
+        if (rms > 0.08) {
+          this.highEnergyFramesDuringEcho++;
+          if (this.highEnergyFramesDuringEcho >= 2) {
+            this.highEnergyFramesDuringEcho = 0;
+            callbacks.onUserBargeIn?.();
+            const pcm = downsampleTo16kPcm(input, nativeRate);
+            callbacks.onPcm16kBase64(int16ToBase64(pcm));
+          }
+        } else {
+          this.highEnergyFramesDuringEcho = 0;
+        }
+        return;
+      }
+
+      this.highEnergyFramesDuringEcho = 0;
+      const pcm = downsampleTo16kPcm(input, nativeRate);
+      callbacks.onPcm16kBase64(int16ToBase64(pcm));
+    };
+  }
+
+  public setMuted(muted: boolean, onUnmutedStartCapture?: () => Promise<void>) {
+    this.muted = muted;
+    if (muted) {
+      // Complete hardware release so macOS orange dot indicator turns OFF immediately
+      this.stop();
+    } else {
+      if (!this.active && onUnmutedStartCapture) {
+        void onUnmutedStartCapture();
+      }
+    }
+  }
+
+  public isActive(): boolean {
+    return this.active;
+  }
+
+  public getInputLevel(): number {
+    return this.lastLevel;
+  }
+
+  public stop() {
+    this.active = false;
+    this.lastLevel = 0;
+    if (this.processor) {
+      this.processor.onaudioprocess = null;
+      try {
+        this.processor.disconnect();
+      } catch {
+        // ignore
+      }
+      this.processor = null;
+    }
+    if (this.source) {
+      try {
+        this.source.disconnect();
+      } catch {
+        // ignore
+      }
+      this.source = null;
+    }
+    if (this.zeroGain) {
+      try {
+        this.zeroGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.zeroGain = null;
+    }
+    if (this.stream) {
+      for (const track of this.stream.getTracks()) {
+        track.stop();
+      }
+      this.stream = null;
+    }
+    if (this.ctx && this.ctx.state !== 'closed') {
+      void this.ctx.close();
+    }
+    this.ctx = null;
+  }
+}

@@ -1,0 +1,461 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Space Grotesk', 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Space Grotesk', 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@layer base {
+  :root {
+    --font-ui: 'Space Grotesk', 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Space Grotesk', 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: 'Space Grotesk', 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-ui);
+    background-color: #03060B;
+    color: #ECF2FA;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+
+  code,
+  pre,
+  .mono,
+  .font-mono,
+  td.num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.chat-message {
+  font-family: 'Space Grotesk', 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.65;
+  letter-spacing: -0.01em;
+  color: #e6edf3;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Luminous AI Core atmospheric glow (adapts to active persona) */
+.jarvis-ring-hero {
+  box-shadow:
+    0 0 18px 2px var(--hud-accent-glow, rgba(56, 182, 255, 0.72)),
+    0 0 46px 6px var(--hud-accent-soft, rgba(29, 155, 240, 0.34)),
+    inset 0 0 18px 2px var(--hud-accent-soft, rgba(56, 182, 255, 0.48)),
+    inset 0 0 36px 2px var(--hud-accent-soft, rgba(14, 116, 204, 0.24));
+}
+
+.jarvis-ring-mini {
+  box-shadow:
+    0 0 10px 1px var(--hud-accent-glow, rgba(56, 182, 255, 0.65)),
+    0 0 22px 2px var(--hud-accent-soft, rgba(29, 155, 240, 0.28)),
+    inset 0 0 8px 1px var(--hud-accent-soft, rgba(56, 182, 255, 0.45));
+}
+
+.jarvis-sidebar-active-glow {
+  box-shadow:
+    0 0 12px 1px var(--hud-accent-glow, rgba(56, 182, 255, 0.85)),
+    0 0 24px 2px var(--hud-accent-soft, rgba(56, 182, 255, 0.4));
+}
+
+.jarvis-input-glow {
+  box-shadow:
+    0 12px 48px -12px var(--hud-accent-soft, rgba(29, 155, 240, 0.32)),
+    inset 0 1px 0 0 rgba(148, 197, 255, 0.08);
+}
+
+/* J.A.R.V.I.S. Synaptic Thinking Animations */
+@keyframes jarvis-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes jarvis-spin-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes jarvis-thinking-glow {
+  0%, 100% {
+    opacity: 0.45;
+    filter: drop-shadow(0 0 14px rgba(56, 182, 255, 0.45));
+  }
+  50% {
+    opacity: 0.95;
+    filter: drop-shadow(0 0 32px rgba(82, 203, 255, 0.85));
+  }
+}
+
+.jarvis-thinking-orbital {
+  animation: jarvis-spin-slow 7s linear infinite;
+}
+
+.jarvis-thinking-orbital-reverse {
+  animation: jarvis-spin-reverse 5s linear infinite;
+}
+
+.jarvis-thinking-pulse {
+  animation: jarvis-thinking-glow 2.2s ease-in-out infinite;
+}
+
+/* Movie-style Holographic HUD Drop-Down Animation (from top to down) */
+@keyframes jarvis-hud-descend {
+  0% {
+    opacity: 0;
+    transform: translateY(-90px) scale(0.96);
+    filter: blur(8px) brightness(1.6);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(4px) scale(1.004);
+    filter: blur(0px) brightness(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0px) brightness(1);
+  }
+}
+
+@keyframes jarvis-hud-scanline {
+  0% {
+    top: 0%;
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.8;
+  }
+  80% {
+    opacity: 0.8;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+.jarvis-hud-modal {
+  animation: jarvis-hud-descend 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.jarvis-hud-laser-sweep {
+  animation: jarvis-hud-scanline 4s linear infinite;
+}
+
+/* Holographic Self-Drawing UI Animation (Roamies-inspired / J.A.R.V.I.S. hologram drawing from top to bottom) */
+@keyframes jarvis-holo-draw-down {
+  0% {
+    clip-path: inset(0 0 100% 0 round 16px);
+    opacity: 0.2;
+    transform: translateY(-8px);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 16px);
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes jarvis-holo-laser-travel {
+  0% {
+    top: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes jarvis-holo-stroke-draw {
+  0% {
+    stroke-dasharray: 2400;
+    stroke-dashoffset: 2400;
+  }
+  100% {
+    stroke-dasharray: 2400;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes jarvis-holo-beam-pulse {
+  0%, 100% {
+    opacity: 0.4;
+    filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.4));
+  }
+  50% {
+    opacity: 0.95;
+    filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.85));
+  }
+}
+
+.jarvis-holo-drawing-active {
+  animation: jarvis-holo-draw-down 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.jarvis-holo-vector-stroke {
+  stroke-dasharray: 2400;
+  animation: jarvis-holo-stroke-draw 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.jarvis-holo-draw-laser {
+  animation: jarvis-holo-laser-travel 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.jarvis-holo-beam {
+  animation: jarvis-holo-beam-pulse 2.8s ease-in-out infinite;
+}
+
+/* Jarvis Holographic Glide & Cinematic Trail Effects */
+@keyframes jarvis-flight-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 14px rgba(56, 212, 224, 0.45)) drop-shadow(0 0 28px rgba(0, 168, 255, 0.25));
+  }
+  50% {
+    filter: drop-shadow(0 0 24px rgba(78, 236, 250, 0.75)) drop-shadow(0 0 45px rgba(0, 180, 255, 0.45));
+  }
+}
+
+@keyframes jarvis-arrival-pulse {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.jarvis-flight-active {
+  animation: jarvis-flight-glow 1.4s ease-in-out infinite;
+}
+
+.jarvis-arrival-ring {
+  animation: jarvis-arrival-pulse 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Global Sleek Custom Scrollbars & Zero Horizontal Leak */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 212, 224, 0.22) transparent;
+}
+
+/* Eliminate any horizontal scrollbar tracks or stray indicator pills */
+::-webkit-scrollbar:horizontal {
+  display: none !important;
+  height: 0px !important;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 0px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 212, 224, 0.2);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(70, 232, 246, 0.45);
+}
+
+/* Chat thread scrollbar styling */
+.chat-scroll-area {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 212, 224, 0.2) transparent;
+}
+.chat-scroll-area::-webkit-scrollbar {
+  width: 4px;
+}
+.chat-scroll-area::-webkit-scrollbar-thumb {
+  background: rgba(56, 212, 224, 0.2);
+  border-radius: 4px;
+}
+.chat-scroll-area::-webkit-scrollbar-thumb:hover {
+  background: rgba(70, 232, 246, 0.45);
+}
+
+/* Hand-drawn / Ink Sketch Animations for Minimal Smart UI */
+.font-handwriting {
+  font-family: 'Caveat', 'Architects Daughter', 'Kalam', 'Patrick Hand', cursive;
+}
+
+@keyframes jarvis-draw-stroke {
+  from {
+    stroke-dashoffset: var(--draw-len, 1000);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes jarvis-ink-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.jarvis-draw-path {
+  stroke-dasharray: var(--draw-len, 1000);
+  stroke-dashoffset: var(--draw-len, 1000);
+  animation: jarvis-draw-stroke var(--draw-dur, 0.7s) cubic-bezier(0.22, 1, 0.36, 1) var(--draw-delay, 0ms) forwards;
+}
+
+.jarvis-ink-row {
+  opacity: 0;
+  animation: jarvis-ink-reveal 0.35s cubic-bezier(0.16, 1, 0.3, 1) var(--ink-delay, 0ms) forwards;
+}
+
+/* Interface v2 Stark-HUD Animations */
+@keyframes jarvis-aurora-drift {
+  0%, 100% {
+    transform: translateX(-50%) translateY(0px) scale(1);
+    opacity: 0.58;
+  }
+  50% {
+    transform: translateX(-48%) translateY(14px) scale(1.06);
+    opacity: 0.78;
+  }
+}
+
+@keyframes jarvis-aurora-drift-reverse {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 0.38;
+  }
+  50% {
+    transform: translate(-18px, -14px) scale(1.08);
+    opacity: 0.56;
+  }
+}
+
+@keyframes jarvis-msg-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes jarvis-chip-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes jarvis-shimmer-sweep {
+  0% {
+    transform: translateX(-140%);
+  }
+  100% {
+    transform: translateX(240%);
+  }
+}
+
+.jarvis-aurora-drift {
+  animation: jarvis-aurora-drift 12s ease-in-out infinite;
+}
+
+.jarvis-aurora-drift-reverse {
+  animation: jarvis-aurora-drift-reverse 15s ease-in-out infinite;
+}
+
+.jarvis-msg-enter {
+  animation: jarvis-msg-enter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.jarvis-chip-enter {
+  animation: jarvis-chip-enter 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.jarvis-hud-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(56, 212, 224, 0.14), transparent);
+  transform: translateX(-140%);
+  animation: jarvis-shimmer-sweep 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes jarvis-tab-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.jarvis-tab-enter {
+  animation: jarvis-tab-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
