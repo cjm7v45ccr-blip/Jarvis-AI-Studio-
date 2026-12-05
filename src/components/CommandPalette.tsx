@@ -289,13 +289,13 @@ export function CommandPalette({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#38d9f5]/30 bg-[#050b14]/95 shadow-[0_32px_96px_rgba(0,0,0,0.9),0_0_40px_rgba(56,217,245,0.14)] backdrop-blur-xl"
+        className="jarvis-glass w-full max-w-xl overflow-hidden rounded-2xl border-[var(--hud-accent)]/25 shadow-[0_32px_96px_rgba(0,0,0,0.88)]"
         role="dialog"
         aria-label="Command Palette"
       >
         {/* Search Header */}
-        <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3">
-          <Search className="h-4 w-4 text-[#38d9f5] shrink-0" />
+        <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3.5">
+          <Search className="h-4 w-4 text-[var(--hud-accent)] shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -319,12 +319,12 @@ export function CommandPalette({
               }
             }}
             placeholder="Jump to view, file, playlist, or system action…"
-            className="flex-1 bg-transparent text-sm text-[#f0f6fc] placeholder:text-[#5d7c8f] focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[#F1F6FC] placeholder:text-[#667C94] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-[#6b859c] hover:bg-white/[0.06] hover:text-white cursor-pointer"
+            className="rounded-lg p-1 text-[#7D93AA] hover:bg-white/[0.06] hover:text-white cursor-pointer"
             aria-label="Close command palette"
           >
             <X className="h-4 w-4" />
@@ -334,8 +334,8 @@ export function CommandPalette({
         {/* Results */}
         <div className="max-h-[54vh] overflow-y-auto p-2 space-y-0.5">
           {filtered.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#647d94]">
-              No matching commands, files, or playlists for "{query}".
+            <div className="py-10 text-center text-xs text-[#7389A0]">
+              No matching commands, files, or playlists for &quot;{query}&quot;.
             </div>
           ) : (
             filtered.map((item, idx) => {
@@ -349,16 +349,16 @@ export function CommandPalette({
                   onClick={() => execute(item)}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#38d9f5]/15 border border-[#38d9f5]/30 text-white'
-                      : 'border border-transparent text-[#cbdbe8] hover:bg-white/[0.04]'
+                      ? 'bg-[var(--hud-accent)]/14 border border-[var(--hud-accent)]/30 text-white'
+                      : 'border border-transparent text-[#D1E0EE] hover:bg-white/[0.04]'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
                         isSelected
-                          ? 'border-[#38d9f5]/40 bg-[#38d9f5]/15 text-[#7ceeff]'
-                          : 'border-white/[0.07] bg-[#08101c] text-[#6d879e]'
+                          ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/15 text-[var(--hud-accent)]'
+                          : 'border-white/[0.07] bg-[#070E1A] text-[#7D93AA]'
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -366,16 +366,16 @@ export function CommandPalette({
                     <div className="min-w-0">
                       <div className="truncate text-xs font-medium">{item.label}</div>
                       {item.subtitle && (
-                        <div className="truncate text-[11px] text-[#688299]">{item.subtitle}</div>
+                        <div className="truncate text-[11px] text-[#758CA3]">{item.subtitle}</div>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="rounded bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-[#6d879e]">
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="text-[10.5px] font-medium text-[#758CA3]">
                       {item.category}
                     </span>
                     {item.shortcut && (
-                      <kbd className="rounded border border-white/[0.1] bg-[#08101c] px-1.5 py-0.5 font-mono text-[10px] text-[#9eb8ce]">
+                      <kbd className="rounded-md border border-white/[0.1] bg-[#08101E] px-1.5 py-0.5 font-mono text-[10px] text-[var(--hud-accent)]">
                         {item.shortcut}
                       </kbd>
                     )}
@@ -387,7 +387,7 @@ export function CommandPalette({
         </div>
 
         {/* Footer Hints */}
-        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#03070e]/90 px-4 py-2 text-[10.5px] font-mono text-[#5c758c]">
+        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#040811]/90 px-4 py-2 text-[11px] text-[#6B829A]">
           <span>Arrows to navigate · Enter to run</span>
           <span>Esc to close</span>
         </div>

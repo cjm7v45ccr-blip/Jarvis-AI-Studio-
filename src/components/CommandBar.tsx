@@ -56,35 +56,35 @@ export function CommandBar({
   const isLiveConnected = liveState === 'connected';
 
   return (
-    <div className="relative flex w-full max-w-[920px] flex-col gap-2">
-      {/* Berto-Style File Attachment Tabs Docked Directly Above the Input */}
+    <div className="relative flex w-full max-w-[820px] flex-col gap-2">
+      {/* File Attachment Chips Docked Above the Input */}
       {attachments.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 animate-in slide-in-from-bottom-2 fade-in duration-200">
-          <div className="flex items-center gap-1.5 text-[11px] font-mono font-medium text-[var(--hud-accent)] mr-1">
-            <span className="flex h-1.5 w-1.5 rounded-full bg-[var(--hud-accent)] shadow-[0_0_6px_var(--hud-accent)]" />
-            <span>Attached ({attachments.length}):</span>
+        <div className="flex flex-wrap items-center gap-2 px-2 py-1 animate-in slide-in-from-bottom-2 fade-in duration-200">
+          <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#89A2BE] mr-0.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--hud-accent)]" />
+            <span>Attached ({attachments.length})</span>
           </div>
           {attachments.map((att) => (
             <div
               key={att.id}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--hud-accent)]/50 bg-[#0d1420]/95 px-3 py-1.5 text-xs text-[#ebf8ff] shadow-[0_0_16px_var(--hud-accent-soft)] backdrop-blur-md"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/[0.11] bg-[#0A1322]/92 px-2.5 py-1.5 text-xs text-[#E8F2FC] backdrop-blur-md shadow-md"
             >
               {att.isImage ? (
-                <ImageIcon className="h-4 w-4 text-[var(--hud-accent)] shrink-0" />
+                <ImageIcon className="h-3.5 w-3.5 text-[var(--hud-accent)] shrink-0" />
               ) : (
-                <FileText className="h-4 w-4 text-[var(--hud-accent)] shrink-0" />
+                <FileText className="h-3.5 w-3.5 text-[var(--hud-accent)] shrink-0" />
               )}
-              <span className="max-w-[180px] truncate font-semibold text-xs text-white">
+              <span className="max-w-[170px] truncate font-medium text-xs text-[#F0F6FD]">
                 {att.name}
               </span>
-              <span className="font-mono text-[10px] text-[#76a5bf]">
+              <span className="font-mono text-[10px] text-[#7A94B0] tabular-nums">
                 {(att.size / 1024).toFixed(1)} KB
               </span>
               {onRemoveAttachment && (
                 <button
                   type="button"
                   onClick={() => onRemoveAttachment(att.id)}
-                  className="ml-1 rounded-full p-1 text-[#83a8bd] hover:bg-white/[0.15] hover:text-white cursor-pointer transition-colors"
+                  className="ml-0.5 rounded-md p-0.5 text-[#83A1BE] hover:bg-white/[0.1] hover:text-white cursor-pointer transition-colors"
                   title="Remove attachment"
                 >
                   <X className="h-3 w-3" />
@@ -98,15 +98,9 @@ export function CommandBar({
       {/* Main Command Input Capsule */}
       <form
         onSubmit={handleSubmit}
-        style={{
-          backgroundColor: 'rgba(10, 18, 28, 0.75)',
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
-          borderColor: 'var(--hud-accent-soft)',
-        }}
-        className="relative flex w-full items-center gap-2 rounded-full border px-2.5 py-2 transition-all duration-200 focus-within:border-[var(--hud-accent)]/65 focus-within:shadow-[0_0_24px_var(--hud-accent-soft)]"
+        className="jarvis-input-glow relative flex w-full items-center gap-2 rounded-2xl border border-white/[0.1] bg-[#080F1C]/86 backdrop-blur-2xl px-2.5 py-2 transition-all duration-200 hover:border-white/[0.16] focus-within:border-[var(--hud-accent)]/55 focus-within:bg-[#0A1322]/92"
       >
-        {/* Left circular microphone button */}
+        {/* Left microphone button */}
         <button
           type="button"
           data-jarvis-target="voice-mic"
@@ -118,12 +112,12 @@ export function CommandBar({
                 : 'Mute microphone'
               : 'Connect Gemini Live voice'
           }
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all cursor-pointer ${
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all cursor-pointer ${
             isLiveConnected && !micMuted
-              ? 'border-[var(--hud-accent)] bg-[var(--hud-accent)]/20 text-[var(--hud-accent)] shadow-[0_0_16px_var(--hud-accent-glow)]'
+              ? 'border-[var(--hud-accent)]/60 bg-[var(--hud-accent)]/18 text-[var(--hud-accent)] shadow-[0_0_16px_var(--hud-accent-soft)]'
               : isLiveConnected && micMuted
-                ? 'border-rose-400/60 bg-rose-500/15 text-rose-300'
-                : 'border-[var(--hud-accent)]/35 bg-[#08101c] text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/80 hover:bg-[var(--hud-accent)]/15'
+                ? 'border-rose-400/50 bg-rose-500/14 text-rose-300'
+                : 'border-white/[0.08] bg-white/[0.03] text-[#9EB4CC] hover:border-[var(--hud-accent)]/45 hover:bg-[var(--hud-accent)]/10 hover:text-[var(--hud-accent)]'
           }`}
         >
           {isLiveConnected && micMuted ? (
@@ -141,7 +135,7 @@ export function CommandBar({
               data-jarvis-target="attach-files"
               onClick={() => fileInputRef.current?.click()}
               title="Attach files (.pdf, .csv, .py, images, code, docs)"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#6b8c9e] hover:bg-[var(--hud-accent)]/10 hover:text-[var(--hud-accent)] transition-colors cursor-pointer"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#7F96B0] hover:bg-white/[0.06] hover:text-[#E5F0FA] transition-colors cursor-pointer"
             >
               <Paperclip className="h-4 w-4" />
             </button>
@@ -161,7 +155,7 @@ export function CommandBar({
         )}
 
         {/* Hairline divider */}
-        <div className="h-6 w-px shrink-0 bg-[var(--hud-accent)]/15" />
+        <div className="h-5 w-px shrink-0 bg-white/[0.08]" />
 
         {/* Center prompt input with Paste Support */}
         <input
@@ -176,46 +170,41 @@ export function CommandBar({
               onAddAttachments(files);
             }
           }}
-          placeholder={isThinking ? 'J.A.R.V.I.S. is synthesizing thoughts…' : placeholder}
-          className="min-w-0 flex-1 bg-transparent px-1 text-sm text-[#eef9fb] placeholder:text-[#5f8691] focus:outline-none"
+          placeholder={isThinking ? 'J.A.R.V.I.S. is thinking…' : placeholder}
+          className="min-w-0 flex-1 bg-transparent px-1.5 text-[14px] text-[#F0F6FD] placeholder:text-[#6B819B] focus:outline-none"
         />
 
-        {/* Animated Thinking Indicator */}
+        {/* Calm Thinking Indicator */}
         {isThinking && !isJarvisSpeaking && (
-          <div className="flex items-center gap-1.5 rounded-full border border-[var(--hud-accent)]/30 bg-[#0b1320]/90 px-2.5 py-1 text-[11px] font-mono text-[var(--hud-accent)] shadow-sm animate-in fade-in duration-200 shrink-0">
+          <div className="flex items-center gap-2 px-2.5 py-1 text-[11.5px] font-mono text-[var(--hud-accent)] animate-in fade-in duration-200 shrink-0">
             <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#46e8f6] opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#46e8f6]" />
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--hud-accent)] opacity-70" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--hud-accent)]" />
             </span>
-            <span className="tracking-tight text-[11px]">Thinking</span>
-            <span className="flex items-center gap-0.5">
-              <span className="h-1 w-1 rounded-full bg-[#46e8f6] animate-bounce [animation-delay:-0.3s]" />
-              <span className="h-1 w-1 rounded-full bg-[#46e8f6] animate-bounce [animation-delay:-0.15s]" />
-              <span className="h-1 w-1 rounded-full bg-[#46e8f6] animate-bounce" />
-            </span>
+            <span>Thinking…</span>
           </div>
         )}
 
-        {/* Optional Stop button only while JARVIS is actively speaking */}
+        {/* Stop button while speaking */}
         {isJarvisSpeaking && (
           <button
             type="button"
             onClick={onInterrupt}
             title="Stop speaking"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/25 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/14 px-3 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/24 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Square className="h-3 w-3" />
             Stop
           </button>
         )}
 
-        {/* Right cyan circular send button */}
+        {/* Primary send button */}
         <button
           type="submit"
           data-jarvis-target="send-button"
           disabled={(!value.trim() && attachments.length === 0) || isChatBusy}
           aria-label="Send message"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--hud-accent)] text-[#030810] shadow-[0_0_18px_var(--hud-accent-soft)] transition-all hover:brightness-110 disabled:opacity-40 disabled:shadow-none cursor-pointer"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--hud-accent)] text-[#04070D] shadow-[0_0_16px_var(--hud-accent-soft)] transition-all hover:brightness-110 disabled:opacity-35 disabled:shadow-none cursor-pointer"
         >
           <Send className="h-4 w-4 -translate-x-[0.5px] translate-y-[0.5px]" />
         </button>

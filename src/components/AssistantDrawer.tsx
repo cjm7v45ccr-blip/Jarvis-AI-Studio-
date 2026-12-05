@@ -141,13 +141,13 @@ export function AssistantDrawer({
   };
 
   return (
-    <aside className="flex h-full w-96 shrink-0 flex-col border-l border-white/[0.08] bg-[#050911]">
+    <aside className="flex h-full w-96 shrink-0 flex-col border-l border-white/[0.07] bg-[#050912]">
       {/* Audio / Sight Controls Bar */}
-      <div className="border-b border-white/[0.08] p-4 pt-14">
+      <div className="border-b border-white/[0.07] bg-[#060B15]/90 p-4 pt-5">
         <div className="flex items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-slate-200">
+              <span className="font-display text-xs font-semibold text-[#EEF5FD]">
                 {isJarvisSpeaking
                   ? 'Speaking'
                   : isThinking
@@ -156,16 +156,16 @@ export function AssistantDrawer({
                       ? 'Listening'
                       : liveState === 'connecting'
                         ? 'Connecting Live…'
-                        : 'Text Fallback Active'}
+                        : 'Text Mode'}
               </span>
               {isThinking && !isJarvisSpeaking && (
                 <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-sky-400" />
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--hud-accent)] opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--hud-accent)]" />
                 </span>
               )}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+            <div className="mt-0.5 truncate font-mono text-[10.5px] text-[#6F86A1]">
               {liveState === 'connected' && activeLiveModel
                 ? activeLiveModel
                 : 'gemini-3.5-flash-lite'}
@@ -174,15 +174,15 @@ export function AssistantDrawer({
           </div>
 
           {/* Real AnalyserNode Audio-Level Bars */}
-          <div className="flex h-7 items-end gap-1" aria-label="Audio level">
+          <div className="flex h-6 items-end gap-1" aria-label="Audio level">
             {audioBars.map((bar, idx) => (
               <div
                 key={idx}
-                className={`w-1 rounded-sm transition-transform duration-75 ${
-                  isJarvisSpeaking ? 'bg-sky-400' : 'bg-slate-500'
+                className={`w-1 rounded-full transition-transform duration-75 ${
+                  isJarvisSpeaking ? 'bg-[var(--hud-accent)]' : 'bg-[#4E647E]'
                 }`}
                 style={{
-                  height: '26px',
+                  height: '24px',
                   transform: `scaleY(${bar.toFixed(2)})`,
                   transformOrigin: 'bottom',
                 }}
@@ -191,16 +191,16 @@ export function AssistantDrawer({
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             disabled={liveState !== 'connected'}
             onClick={onToggleMicMute}
             title={micMuted ? 'Unmute microphone' : 'Mute microphone'}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 whitespace-nowrap cursor-pointer ${
               micMuted
-                ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                ? 'border-rose-500/35 bg-rose-500/12 text-rose-300'
+                : 'border-white/[0.08] bg-white/[0.03] text-[#B8CAE0] hover:border-white/[0.16] hover:text-white'
             }`}
           >
             {micMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
@@ -212,10 +212,10 @@ export function AssistantDrawer({
             disabled={urlMuted}
             onClick={onToggleSpeakerMute}
             title={urlMuted ? 'Silenced via ?mute=1' : speakerMuted ? 'Unmute audio output' : 'Mute audio output'}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 whitespace-nowrap cursor-pointer ${
               speakerMuted || urlMuted
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                ? 'border-amber-500/35 bg-amber-500/12 text-amber-300'
+                : 'border-white/[0.08] bg-white/[0.03] text-[#B8CAE0] hover:border-white/[0.16] hover:text-white'
             }`}
           >
             {speakerMuted || urlMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -225,10 +225,10 @@ export function AssistantDrawer({
           <button
             type="button"
             onClick={onToggleScreenShare}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
               visionKind === 'screen'
-                ? 'border-sky-500 bg-sky-500/20 text-sky-200'
-                : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/15 text-[var(--hud-accent)]'
+                : 'border-white/[0.08] bg-white/[0.03] text-[#B8CAE0] hover:border-white/[0.16] hover:text-white'
             }`}
           >
             {visionKind === 'screen' ? <MonitorOff className="h-3.5 w-3.5" /> : <Monitor className="h-3.5 w-3.5" />}
@@ -238,10 +238,10 @@ export function AssistantDrawer({
           <button
             type="button"
             onClick={onToggleWebcam}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
               visionKind === 'webcam'
-                ? 'border-sky-500 bg-sky-500/20 text-sky-200'
-                : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/15 text-[var(--hud-accent)]'
+                : 'border-white/[0.08] bg-white/[0.03] text-[#B8CAE0] hover:border-white/[0.16] hover:text-white'
             }`}
           >
             {visionKind === 'webcam' ? <VideoOff className="h-3.5 w-3.5" /> : <Camera className="h-3.5 w-3.5" />}
@@ -252,7 +252,7 @@ export function AssistantDrawer({
             <button
               type="button"
               onClick={onInterrupt}
-              className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25 whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/14 px-2.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/24 whitespace-nowrap cursor-pointer"
             >
               <Square className="h-3 w-3" />
               Stop
@@ -262,7 +262,7 @@ export function AssistantDrawer({
 
         {/* Active Sight Preview + Vision Pre-Check */}
         {visionKind !== 'none' && (
-          <div className="mt-3 overflow-hidden rounded-lg border border-slate-800 bg-[#0B0D12]">
+          <div className="mt-3 overflow-hidden rounded-xl border border-white/[0.08] bg-[#040811]">
             <div className="relative aspect-video w-full bg-black">
               <video
                 ref={videoPreviewRef}
@@ -272,7 +272,7 @@ export function AssistantDrawer({
               />
               {lastVisionPrecheck && lastVisionPrecheck.kind !== 'nothing' && (
                 <div
-                  className="pointer-events-none absolute border border-sky-400/90"
+                  className="pointer-events-none absolute border border-[var(--hud-accent)]"
                   style={{
                     left: `${Math.max(0, Math.min(95, lastVisionPrecheck.bbox.x / 10))}%`,
                     top: `${Math.max(0, Math.min(95, lastVisionPrecheck.bbox.y / 10))}%`,
@@ -282,7 +282,7 @@ export function AssistantDrawer({
                 />
               )}
             </div>
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-slate-400">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 text-[11px] text-[#8AA2BD]">
               <span className="truncate">
                 {lastVisionPrecheck
                   ? `${lastVisionPrecheck.kind} · ${lastVisionPrecheck.title}`
@@ -291,7 +291,7 @@ export function AssistantDrawer({
               <button
                 type="button"
                 onClick={onInspectVisionFrame}
-                className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-[var(--hud-accent)] hover:brightness-110 whitespace-nowrap cursor-pointer"
               >
                 <Eye className="h-3 w-3" />
                 Pre-check
@@ -313,11 +313,11 @@ export function AssistantDrawer({
               key={m.id}
               className={`space-y-1.5 ${m.role === 'user' ? 'pl-6 text-right' : 'pr-4 text-left'}`}
             >
-              <div className="flex items-center gap-2 text-[11px] text-slate-500 justify-between">
-                <span className={m.role === 'user' ? 'ml-auto font-medium text-slate-400' : 'font-medium text-sky-400'}>
-                  {m.role === 'user' ? 'You' : m.role === 'jarvis' ? 'J.A.R.V.I.S.' : 'Engine'}
+              <div className="flex items-center gap-2 text-[11px] text-[#6E85A0] justify-between">
+                <span className={m.role === 'user' ? 'ml-auto font-medium text-[#9EB4CC]' : 'font-medium text-[var(--hud-accent)]'}>
+                  {m.role === 'user' ? 'You' : m.role === 'jarvis' ? 'J.A.R.V.I.S.' : 'System'}
                 </span>
-                <span className="font-mono tabular-nums">
+                <span className="font-mono text-[10px] tabular-nums">
                   {new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
@@ -332,12 +332,12 @@ export function AssistantDrawer({
                   <>
                     {cleanText && (
                       <div
-                        className={`inline-block rounded-lg px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-left ${
+                        className={`inline-block rounded-2xl px-3.5 py-2 text-xs leading-relaxed whitespace-pre-wrap text-left ${
                           m.role === 'user'
-                            ? 'bg-slate-800 text-slate-100'
+                            ? 'border border-white/[0.09] bg-[#0D1729] text-[#EEF5FD]'
                             : m.role === 'system'
-                              ? 'border border-slate-800/80 bg-[#0B0D12] text-slate-400'
-                              : 'border border-slate-800 bg-[#151A26] text-slate-200'
+                              ? 'border border-white/[0.07] bg-[#060B15] text-[#8EA4BE]'
+                              : 'border border-white/[0.08] bg-[#09111F] text-[#DCE8F6]'
                         }`}
                       >
                         <FormattedMessageText text={cleanText} />
@@ -360,7 +360,7 @@ export function AssistantDrawer({
                   {m.toolReceipts.map((r, i) => (
                     <div
                       key={i}
-                      className="font-mono text-[10px] text-slate-400"
+                      className="font-mono text-[10px] text-[#7D94AF]"
                     >
                       <span className={r.ok ? 'text-emerald-400' : 'text-rose-400'}>
                         [{r.ok ? 'ok' : 'err'}]
@@ -378,7 +378,7 @@ export function AssistantDrawer({
                       key={src.id}
                       type="button"
                       onClick={() => onOpenSourceItem(src)}
-                      className="font-mono text-sky-400 underline decoration-sky-500/40 underline-offset-4 hover:text-sky-300"
+                      className="font-mono text-[var(--hud-accent)] underline decoration-current/35 underline-offset-4 hover:brightness-110 cursor-pointer"
                     >
                       {src.path}
                     </button>
@@ -391,7 +391,7 @@ export function AssistantDrawer({
 
         {liveInputTranscript && (
           <div className="pl-6 text-right">
-            <div className="inline-block rounded-lg bg-slate-800/70 px-3 py-2 text-xs text-slate-300 italic">
+            <div className="inline-block rounded-2xl border border-white/[0.08] bg-[#0D1729]/80 px-3.5 py-2 text-xs text-slate-300 italic">
               {liveInputTranscript}
             </div>
           </div>
@@ -399,7 +399,7 @@ export function AssistantDrawer({
 
         {liveOutputTranscript && (
           <div className="pr-4 text-left">
-            <div className="inline-block rounded-lg border border-sky-500/30 bg-[#151A26] px-3 py-2 text-xs text-slate-200">
+            <div className="inline-block rounded-2xl border border-[var(--hud-accent)]/25 bg-[#09111F] px-3.5 py-2 text-xs text-[#E4EFFA]">
               {liveOutputTranscript}
             </div>
           </div>
@@ -407,37 +407,32 @@ export function AssistantDrawer({
 
         {isThinking && !isJarvisSpeaking && !liveOutputTranscript && (
           <div className="pr-4 text-left animate-in fade-in duration-200">
-            <div className="inline-flex items-center gap-2 rounded-lg border border-sky-400/30 bg-[#0B1220] px-3 py-2 text-xs text-slate-200 shadow-sm">
+            <div className="inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#09111F] px-3 py-2 text-xs text-[#DCE8F6]">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-sky-400" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--hud-accent)] opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--hud-accent)]" />
               </span>
-              <span className="font-mono text-xs text-[#52CBFF]">{activityStatus || 'Thinking…'}</span>
-              <span className="flex items-center gap-1 pl-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-sky-400 animate-bounce [animation-delay:-0.3s]" />
-                <span className="h-1.5 w-1.5 rounded-full bg-sky-400 animate-bounce [animation-delay:-0.15s]" />
-                <span className="h-1.5 w-1.5 rounded-full bg-sky-400 animate-bounce" />
-              </span>
+              <span className="font-mono text-[11px] text-[var(--hud-accent)]">{activityStatus || 'Thinking…'}</span>
             </div>
           </div>
         )}
       </div>
 
-      {/* Typed Message Input (Submitting immediately interrupts JARVIS & clears pendingSpokenQueue) */}
-      <form onSubmit={handleSubmit} className="border-t border-white/[0.07] p-3">
-        <div className="flex items-center gap-2 rounded-full border border-[#38d9f5]/25 bg-[#060E1B]/90 px-3 py-1.5 shadow-[0_0_20px_rgba(56,217,245,0.06)] focus-within:border-[#38d9f5]/50 transition-colors">
+      {/* Typed Message Input */}
+      <form onSubmit={handleSubmit} className="border-t border-white/[0.07] bg-[#060B15]/80 p-3">
+        <div className="flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#080F1C] px-3 py-1.5 focus-within:border-[var(--hud-accent)]/55 transition-colors">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask me anything…"
-            className="min-w-0 flex-1 bg-transparent px-1 py-1 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent px-1 py-1 text-xs text-[#EEF5FD] placeholder:text-[#68809B] focus:outline-none"
           />
           <button
             type="submit"
             disabled={!input.trim() || isChatBusy}
             aria-label="Send message"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#38d9f5]/20 text-[#38d9f5] transition-colors hover:bg-[#38d9f5] hover:text-slate-950 disabled:opacity-40 cursor-pointer"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-accent)] text-[#04070D] transition-all hover:brightness-110 disabled:opacity-35 cursor-pointer"
           >
             <Send className="h-3.5 w-3.5" />
           </button>

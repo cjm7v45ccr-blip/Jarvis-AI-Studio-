@@ -465,7 +465,7 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
     ];
 
     return (
-      <div className="relative h-full w-full overflow-hidden bg-[#0B0D12]">
+      <div className="relative h-full w-full overflow-hidden bg-[#04070D]">
         {/* Sandboxed Three.js iframe: allow-scripts ONLY, strict CSP connect-src 'none' */}
         <iframe
           ref={iframeRef}
@@ -475,58 +475,60 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
           className="h-full w-full border-0"
         />
 
-        {/* Minimal Top-Left Title & Part Assembly Progress */}
+        {/* Top-Left Title & Part Assembly Progress (Legible over dark & bright lighting presets) */}
         {(workshop.title || workshop.parts.length > 0) && (
-          <div className="pointer-events-none absolute top-4 left-5 z-10 max-w-xs space-y-2">
-            <div>
-              <h2 className="font-display text-base font-semibold tracking-tight text-slate-100">
-                {workshop.title || '3D Workshop'}
-              </h2>
-              <p className="text-xs text-slate-400">
-                {workshop.statusLine ||
-                  `${workshop.parts.filter((p) => p.state === 'ready').length} of ${workshop.parts.length} parts assembled`}
-              </p>
-            </div>
-            {workshop.parts.length > 0 && (
-              <div className="space-y-1 border-t border-slate-800/80 pt-2 text-[11px] font-mono">
-                {workshop.parts.map((part) => (
-                  <div key={part.name} className="flex items-center justify-between gap-3 text-slate-300">
-                    <span className="truncate">{part.name}</span>
-                    <span
-                      className={
-                        part.state === 'ready'
-                          ? 'text-emerald-400'
-                          : part.state === 'error'
-                            ? 'text-rose-400'
-                            : 'text-sky-400'
-                      }
-                    >
-                      {part.state === 'ready'
-                        ? 'ready'
-                        : part.state === 'repairing'
-                          ? `repair ${part.repairAttempts}/2`
-                          : part.state}
-                    </span>
-                  </div>
-                ))}
+          <div className="pointer-events-none absolute top-4 left-5 z-10 max-w-xs">
+            <div className="jarvis-glass rounded-2xl px-4 py-3 space-y-2 shadow-xl">
+              <div>
+                <h2 className="font-display text-sm font-semibold tracking-tight text-[#F1F6FC]">
+                  {workshop.title || '3D Workshop'}
+                </h2>
+                <p className="text-[11.5px] text-[#8FA4BC] tabular-nums">
+                  {workshop.statusLine ||
+                    `${workshop.parts.filter((p) => p.state === 'ready').length} of ${workshop.parts.length} parts assembled`}
+                </p>
               </div>
-            )}
+              {workshop.parts.length > 0 && (
+                <div className="space-y-1 border-t border-white/[0.08] pt-2 text-[11px] font-mono">
+                  {workshop.parts.map((part) => (
+                    <div key={part.name} className="flex items-center justify-between gap-3 text-[#D1E0EE]">
+                      <span className="truncate">{part.name}</span>
+                      <span
+                        className={
+                          part.state === 'ready'
+                            ? 'text-emerald-400'
+                            : part.state === 'error'
+                              ? 'text-rose-400'
+                              : 'text-[var(--hud-accent)]'
+                        }
+                      >
+                        {part.state === 'ready'
+                          ? 'ready'
+                          : part.state === 'repairing'
+                            ? `repair ${part.repairAttempts}/2`
+                            : part.state}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
         {/* Floating Spatial Gesture HUD */}
         {gestureActive && (
           <div className="absolute top-4 right-5 z-20 flex flex-col items-end gap-2 animate-in fade-in slide-in-from-top-3 duration-200">
-            <div className="relative overflow-hidden rounded-xl border border-[#38d4e0]/40 bg-[#070D18]/90 p-2 shadow-2xl backdrop-blur-md">
+            <div className="jarvis-glass relative overflow-hidden rounded-2xl border-[var(--hud-accent)]/35 p-2.5 shadow-2xl">
               <div className="flex items-center justify-between pb-1.5 px-1 border-b border-white/[0.08]">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] text-[#38d4e0]">
+                <div className="flex items-center gap-1.5 font-mono text-[10px] text-[var(--hud-accent)]">
                   <Sparkles className="h-3 w-3 animate-spin" />
-                  <span>GESTURE TRACKER</span>
+                  <span>Gesture Tracker</span>
                 </div>
                 <button
                   type="button"
                   onClick={toggleGestureMode}
-                  className="rounded p-0.5 text-slate-400 hover:text-white cursor-pointer"
+                  className="rounded-md p-0.5 text-slate-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -542,7 +544,7 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                   className="h-full w-full object-cover -scale-x-100 opacity-80"
                 />
                 <canvas ref={gestureCanvasRef} width={160} height={120} className="hidden" />
-                {/* Real-time Optical Tracking HUD canvas (cyan target reticle, motion trails, laser scan) */}
+                {/* Real-time Optical Tracking HUD canvas */}
                 <canvas
                   ref={gestureHudCanvasRef}
                   width={140}
@@ -550,34 +552,34 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                   className="pointer-events-none absolute inset-0 h-full w-full"
                 />
 
-                {/* Cyberpunk Optical Target Overlay Corners */}
+                {/* Optical Target Overlay Corners */}
                 <div className="pointer-events-none absolute inset-0">
-                  <div className="absolute top-1 left-1 h-2 w-2 border-t-2 border-l-2 border-[#38d4e0]" />
-                  <div className="absolute top-1 right-1 h-2 w-2 border-t-2 border-r-2 border-[#38d4e0]" />
-                  <div className="absolute bottom-1 left-1 h-2 w-2 border-b-2 border-l-2 border-[#38d4e0]" />
-                  <div className="absolute bottom-1 right-1 h-2 w-2 border-b-2 border-r-2 border-[#38d4e0]" />
+                  <div className="absolute top-1 left-1 h-2 w-2 border-t-2 border-l-2 border-[var(--hud-accent)]" />
+                  <div className="absolute top-1 right-1 h-2 w-2 border-t-2 border-r-2 border-[var(--hud-accent)]" />
+                  <div className="absolute bottom-1 left-1 h-2 w-2 border-b-2 border-l-2 border-[var(--hud-accent)]" />
+                  <div className="absolute bottom-1 right-1 h-2 w-2 border-b-2 border-r-2 border-[var(--hud-accent)]" />
                 </div>
               </div>
 
               {/* Real-Time Detection Status Banner */}
-              <div className="mt-1 flex items-center justify-between px-1 py-0.5 rounded bg-black/40 border border-white/[0.05] font-mono text-[9px]">
-                <span className="text-slate-400">STATE:</span>
-                <span className="text-[#38d4e0] font-semibold truncate max-w-[95px]">{gestureStatus}</span>
+              <div className="mt-1.5 flex items-center justify-between px-1.5 py-0.5 rounded-md bg-black/35 border border-white/[0.06] font-mono text-[9.5px]">
+                <span className="text-slate-400">State</span>
+                <span className="text-[var(--hud-accent)] font-semibold truncate max-w-[95px]">{gestureStatus}</span>
               </div>
 
               {/* Natural 6-DOF Gesture Cheat Sheet */}
-              <div className="mt-1 flex flex-col gap-0.5 font-mono text-[9px] text-[#7E90A6]">
+              <div className="mt-1.5 flex flex-col gap-0.5 font-mono text-[9.5px] text-[#7F93AA]">
                 <div className="flex justify-between">
-                  <span>Swipe ↔:</span> <span className="text-[#38d4e0]">Orbit / Spin</span>
+                  <span>Swipe ↔</span> <span className="text-[var(--hud-accent)]">Orbit</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Swipe ↕:</span> <span className="text-[#38d4e0]">Zoom In / Out</span>
+                  <span>Swipe ↕</span> <span className="text-[var(--hud-accent)]">Zoom</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Spread ↔:</span> <span className="text-[#38d4e0]">Explode</span>
+                  <span>Spread ↔</span> <span className="text-[var(--hud-accent)]">Explode</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Pinch ⇥⇤:</span> <span className="text-[#38d4e0]">Assemble</span>
+                  <span>Pinch ⇥⇤</span> <span className="text-[var(--hud-accent)]">Assemble</span>
                 </div>
               </div>
             </div>
@@ -587,43 +589,46 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
         {/* Central Holographic Gesture Notification Toast */}
         {lastGestureToast && (
           <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 animate-in zoom-in-95 fade-in duration-150">
-            <div className="rounded-full border border-[#38d4e0] bg-[#071322]/95 px-5 py-2 font-mono text-xs font-semibold tracking-wide text-[#38d4e0] shadow-[0_0_24px_rgba(56,212,224,0.4)] backdrop-blur-md">
+            <div className="jarvis-glass rounded-full border-[var(--hud-accent)]/50 px-5 py-2 font-mono text-xs font-semibold tracking-wide text-[var(--hud-accent)] shadow-[0_0_24px_var(--hud-accent-soft)]">
               {lastGestureToast.text}
             </div>
           </div>
         )}
 
         {/* Unified Collapsible Bottom Control Dock (Zero Viewport Occlusion) */}
-        <div className="absolute bottom-5 left-1/2 z-20 flex w-[min(900px,94%)] -translate-x-1/2 flex-col items-center">
+        <div className="absolute bottom-5 left-1/2 z-20 flex w-[min(920px,94%)] -translate-x-1/2 flex-col items-center">
           <button
             type="button"
             onClick={() => setDockCollapsed((v) => !v)}
-            className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#070C15]/95 px-3.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-[#38B6FF]/50 hover:text-white whitespace-nowrap"
+            className="jarvis-glass mb-2 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-[var(--hud-accent)]/45 hover:text-white whitespace-nowrap cursor-pointer"
           >
             {dockCollapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             {dockCollapsed ? 'Show Controls' : 'Hide Controls'}
           </button>
 
           {!dockCollapsed && (
-            <div className="jarvis-input-glow w-full rounded-2xl border border-white/[0.1] bg-[#070C15]/95 p-3.5 shadow-2xl">
+            <div className="jarvis-glass w-full rounded-2xl p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.75)]">
               {/* Row 1: Build / Edit prompt bar */}
-              <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2 rounded-full border border-[#38d9f5]/25 bg-[#060E1B]/90 px-3.5 py-1.5 shadow-[0_0_24px_rgba(56,217,245,0.08)] focus-within:border-[#38d9f5]/50 transition-colors">
+              <form
+                onSubmit={handleSubmit}
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.1] bg-[#050A14]/90 px-3 py-1.5 focus-within:border-[var(--hud-accent)]/50 transition-colors"
+              >
                 <input
                   type="text"
                   value={promptInput}
                   onChange={(e) => setPromptInput(e.target.value)}
                   placeholder={
                     hasParts
-                      ? 'Describe a new 3D build or start with "Add / Change / Make..." to edit in place'
+                      ? 'Describe a new 3D build or start with "Add / Change / Make…" to edit in place'
                       : 'Build a 3D model (e.g., "BertoPad 3x3 mechanical macropad with dual rotary encoders")'
                   }
-                  className="min-w-[200px] flex-1 bg-transparent px-1 py-1 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none"
+                  className="min-w-[200px] flex-1 bg-transparent px-1 py-1 text-xs text-slate-100 placeholder:text-[#6B8098] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={workshop.isBuilding || !promptInput.trim()}
                   title={workshop.isBuilding ? 'Building…' : 'Build'}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#38d9f5]/20 text-[#38d9f5] transition-colors hover:bg-[#38d9f5] hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--hud-accent)]/18 text-[var(--hud-accent)] transition-colors hover:bg-[var(--hud-accent)] hover:text-[#041019] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 >
                   <Send className="h-3.5 w-3.5" />
                 </button>
@@ -636,9 +641,9 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                       setPromptInput('');
                       onEditBuild(txt);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-[var(--hud-accent)]/40 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Wrench className="h-3.5 w-3.5" />
+                    <Wrench className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                     Edit In Place
                   </button>
                 )}
@@ -652,25 +657,25 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                         true
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-medium text-sky-200 transition-colors hover:bg-sky-500/25 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 px-3 py-1.5 text-xs font-medium text-[#EEF4FC] transition-colors hover:bg-[var(--hud-accent)]/24 whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Camera className="h-3.5 w-3.5" />
+                    <Camera className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                     From Sight
                   </button>
                 )}
               </form>
 
               {/* Row 2: Instant Zero-LLM Stage Controls */}
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/90 pt-2.5 text-xs">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-2.5 text-xs">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     disabled={!hasParts}
                     onClick={() => onStageCommand(workshop.isExploded ? 'assemble' : 'explode')}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap disabled:opacity-40 ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap disabled:opacity-40 cursor-pointer ${
                       workshop.isExploded
-                        ? 'border-sky-500 bg-sky-500/20 text-sky-200'
-                        : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                        ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/16 text-[#F1F6FC]'
+                        : 'border-white/[0.08] bg-[#060C18]/90 text-slate-300 hover:border-white/[0.18] hover:text-white'
                     }`}
                   >
                     <Layers className="h-3.5 w-3.5" />
@@ -681,10 +686,10 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                     type="button"
                     disabled={!hasParts}
                     onClick={() => onStageCommand('toggle_spin')}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap disabled:opacity-40 ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap disabled:opacity-40 cursor-pointer ${
                       workshop.isSpinning
-                        ? 'border-sky-500 bg-sky-500/20 text-sky-200'
-                        : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                        ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/16 text-[#F1F6FC]'
+                        : 'border-white/[0.08] bg-[#060C18]/90 text-slate-300 hover:border-white/[0.18] hover:text-white'
                     }`}
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
@@ -696,17 +701,17 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                     disabled={!hasParts}
                     onClick={() => onStageCommand('toggle-physics')}
                     title="Enable/disable gravity, collision detection, and interactive part dragging"
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap disabled:opacity-40 ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap disabled:opacity-40 cursor-pointer ${
                       workshop.physicsEnabled
-                        ? 'border-sky-500 bg-sky-500/20 text-sky-200'
-                        : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                        ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/16 text-[#F1F6FC]'
+                        : 'border-white/[0.08] bg-[#060C18]/90 text-slate-300 hover:border-white/[0.18] hover:text-white'
                     }`}
                   >
                     <Orbit className="h-3.5 w-3.5" />
                     {workshop.physicsEnabled ? 'Physics On' : 'Physics'}
                   </button>
 
-                  <div className="mx-1 h-4 w-px bg-slate-800" />
+                  <div className="mx-0.5 h-4 w-px bg-white/[0.08]" />
 
                   {cameraPresets.map((cp) => (
                     <button
@@ -714,7 +719,7 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                       type="button"
                       disabled={!hasParts}
                       onClick={() => onStageCommand('camera', cp.value)}
-                      className="rounded-md border border-slate-800 bg-[#0B0D12] px-2 py-1.5 text-slate-300 transition-colors hover:border-slate-700 hover:text-white disabled:opacity-40 whitespace-nowrap"
+                      className="rounded-lg border border-white/[0.08] bg-[#060C18]/90 px-2 py-1.5 text-slate-300 transition-colors hover:border-white/[0.18] hover:text-white disabled:opacity-40 whitespace-nowrap cursor-pointer"
                     >
                       {cp.label}
                     </button>
@@ -722,23 +727,23 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Sun className="h-3.5 w-3.5 text-slate-500" />
+                  <Sun className="h-3.5 w-3.5 text-[#7D92A8]" />
                   {lightingPresets.map((lp) => (
                     <button
                       key={lp.value}
                       type="button"
                       onClick={() => onStageCommand('lighting', lp.value)}
-                      className={`rounded-md border px-2 py-1.5 transition-colors whitespace-nowrap ${
+                      className={`rounded-lg border px-2 py-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                         workshop.lighting === lp.value
-                          ? 'border-sky-500 bg-sky-500/20 text-sky-200'
-                          : 'border-slate-800 bg-[#0B0D12] text-slate-400 hover:text-slate-200'
+                          ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/16 text-[#F1F6FC]'
+                          : 'border-white/[0.08] bg-[#060C18]/90 text-[#8FA4BC] hover:text-white'
                       }`}
                     >
                       {lp.label}
                     </button>
                   ))}
 
-                  <div className="mx-1 h-4 w-px bg-slate-800" />
+                  <div className="mx-0.5 h-4 w-px bg-white/[0.08]" />
 
                   {/* Audio & Mic Mute Controls in Workshop Dock */}
                   {onToggleMicMute && (
@@ -746,10 +751,10 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                       type="button"
                       onClick={onToggleMicMute}
                       title={micMuted ? 'Unmute microphone' : 'Mute microphone'}
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap cursor-pointer ${
                         micMuted
-                          ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
-                          : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                          ? 'border-amber-500/45 bg-amber-500/15 text-amber-300'
+                          : 'border-white/[0.08] bg-[#060C18]/90 text-slate-300 hover:border-white/[0.18] hover:text-white'
                       }`}
                     >
                       {micMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
@@ -762,10 +767,10 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                       type="button"
                       onClick={onToggleSpeakerMute}
                       title={speakerMuted ? 'Unmute audio output' : 'Mute audio output'}
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition-colors whitespace-nowrap cursor-pointer ${
                         speakerMuted
-                          ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
-                          : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                          ? 'border-amber-500/45 bg-amber-500/15 text-amber-300'
+                          : 'border-white/[0.08] bg-[#060C18]/90 text-slate-300 hover:border-white/[0.18] hover:text-white'
                       }`}
                     >
                       {speakerMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -777,23 +782,23 @@ export const WorkshopStage = forwardRef<WorkshopStageHandle, WorkshopStageProps>
                     type="button"
                     disabled={!hasParts}
                     onClick={() => onStageCommand('export_stl')}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:opacity-40 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1.5 font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:opacity-40 whitespace-nowrap cursor-pointer"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Export STL
                   </button>
 
-                  <div className="mx-1 h-4 w-px bg-slate-800" />
+                  <div className="mx-0.5 h-4 w-px bg-white/[0.08]" />
 
                   {/* Spatial Optical Gesture Control Button */}
                   <button
                     type="button"
                     onClick={toggleGestureMode}
                     title="Toggle spatial webcam hand gesture tracking"
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-medium transition-all whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition-all whitespace-nowrap cursor-pointer ${
                       gestureActive
-                        ? 'border-[#38d4e0] bg-[#38d4e0]/20 text-[#38d4e0] shadow-[0_0_12px_rgba(56,212,224,0.3)]'
-                        : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                        ? 'border-[var(--hud-accent)]/60 bg-[var(--hud-accent)]/18 text-[#F1F6FC] shadow-[0_0_12px_var(--hud-accent-soft)]'
+                        : 'border-white/[0.08] bg-[#060C18]/90 text-slate-300 hover:border-white/[0.18] hover:text-white'
                     }`}
                   >
                     <Hand className="h-3.5 w-3.5" />

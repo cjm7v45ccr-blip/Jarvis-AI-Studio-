@@ -662,17 +662,17 @@ export function JarvisDynamicIsland({
           {/* Single Unified Translucent Obsidian Glass Card */}
           <section
             ref={cardRef}
-            className="relative overflow-hidden rounded-2xl bg-[#070e16]/85 backdrop-blur-[22px] shadow-[0_24px_64px_rgba(0,0,0,0.85),0_0_36px_rgba(24,178,206,0.12),inset_0_1px_0_rgba(165,243,252,0.10)]"
+            className="relative overflow-hidden rounded-2xl bg-[#070E18]/90 backdrop-blur-[22px] shadow-[0_24px_64px_rgba(0,0,0,0.85),0_0_32px_var(--hud-accent-soft),inset_0_1px_0_rgba(255,255,255,0.08)]"
             style={{ willChange: 'clip-path' }}
             aria-label="Jarvis Audio Matrix"
           >
             {/* Minimal Header Row */}
-            <header className="flex items-center justify-between gap-2.5 px-3.5 py-1.5">
+            <header className="flex items-center justify-between gap-2.5 px-3.5 py-2">
               <div className="flex items-center gap-2 min-w-0">
-                {/* 3-Bar Smooth Spring-Damped Cyan Equalizer */}
+                {/* 3-Bar Smooth Spring-Damped Equalizer */}
                 <JarvisMusicVisualizerPill isPlaying={media.isPlaying} variant="inline" />
-                <span className="font-mono text-[10.5px] font-medium tracking-[0.14em] uppercase text-[#8ee6f7] whitespace-nowrap truncate">
-                  JARVIS AUDIO MATRIX // ACTIVE
+                <span className="font-mono text-[10.5px] font-medium tracking-[0.12em] uppercase text-[var(--hud-accent)] whitespace-nowrap truncate">
+                  Audio Matrix · {media.isPlaying ? 'Active' : 'Paused'}
                 </span>
               </div>
 
@@ -700,8 +700,8 @@ export function JarvisDynamicIsland({
                   onClick={() => setPlaylistOpen(!playlistOpen)}
                   className={`h-6 px-2 rounded-md border font-sans text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
                     playlistOpen
-                      ? 'text-[#dffaff] bg-[#38d9f5]/15 border-[#38d9f5]/35'
-                      : 'text-[#7aa2b8] border-transparent hover:text-[#f0f6fc] hover:bg-[#38d9f5]/10 hover:border-[#38d9f5]/20'
+                      ? 'text-[#F1F6FC] bg-[var(--hud-accent)]/16 border-[var(--hud-accent)]/35'
+                      : 'text-[#89A0B8] border-transparent hover:text-[#F1F6FC] hover:bg-white/[0.06] hover:border-white/[0.1]'
                   }`}
                   title="Toggle Playlists"
                 >
@@ -728,8 +728,8 @@ export function JarvisDynamicIsland({
                   }}
                   className={`h-6 w-6 rounded-md border inline-flex items-center justify-center cursor-pointer transition-all ${
                     addFormOpen
-                      ? 'text-[#dffaff] bg-[#38d9f5]/15 border-[#38d9f5]/35'
-                      : 'text-[#7aa2b8] border-transparent hover:text-[#f0f6fc] hover:bg-[#38d9f5]/10 hover:border-[#38d9f5]/20'
+                      ? 'text-[#F1F6FC] bg-[var(--hud-accent)]/16 border-[var(--hud-accent)]/35'
+                      : 'text-[#89A0B8] border-transparent hover:text-[#F1F6FC] hover:bg-white/[0.06] hover:border-white/[0.1]'
                   }`}
                   title="Add Track to Queue"
                   aria-label="Add track to queue"
@@ -746,8 +746,8 @@ export function JarvisDynamicIsland({
                   onClick={() => setIsExpanded(!isExpanded)}
                   className={`h-6 w-6 rounded-md border inline-flex items-center justify-center cursor-pointer transition-all ${
                     isExpanded
-                      ? 'text-[#dffaff] bg-[#38d9f5]/15 border-[#38d9f5]/35'
-                      : 'text-[#7aa2b8] border-transparent hover:text-[#f0f6fc] hover:bg-[#38d9f5]/10 hover:border-[#38d9f5]/20'
+                      ? 'text-[#F1F6FC] bg-[var(--hud-accent)]/16 border-[var(--hud-accent)]/35'
+                      : 'text-[#89A0B8] border-transparent hover:text-[#F1F6FC] hover:bg-white/[0.06] hover:border-white/[0.1]'
                   }`}
                   title="Toggle Expand"
                   aria-label="Toggle expand width"
@@ -775,7 +775,7 @@ export function JarvisDynamicIsland({
                   onClick={() => {
                     runMaterialization('out');
                   }}
-                  className="h-6 w-6 rounded-md border border-transparent text-[#7aa2b8] hover:text-[#f0f6fc] hover:bg-[#38d9f5]/10 hover:border-[#38d9f5]/20 inline-flex items-center justify-center cursor-pointer transition-all"
+                  className="h-6 w-6 rounded-md border border-transparent text-[#89A0B8] hover:text-[#F1F6FC] hover:bg-white/[0.06] hover:border-white/[0.1] inline-flex items-center justify-center cursor-pointer transition-all"
                   title="Collapse into Orb"
                   aria-label="Collapse into orb"
                 >
@@ -788,7 +788,7 @@ export function JarvisDynamicIsland({
             </header>
 
             {/* Sweeping Header Hairline Divider */}
-            <div className="h-[1px] w-full bg-gradient-to-r from-[#38d9f5]/20 via-[#38d9f5]/10 to-transparent" />
+            <div className="h-[1px] w-full bg-white/[0.07]" />
 
             {/* Main Player Body */}
             <div className="p-3 sm:px-3.5 sm:py-2.5 flex flex-col gap-2">
@@ -1270,25 +1270,25 @@ export function JarvisDynamicIsland({
           </section>
         </div>
 
-        {/* Resting Static 1px Cyan-Tinted Border */}
+        {/* Resting Static 1px Accent-Tinted Border */}
         <div
           ref={staticBorderRef}
-          className="pointer-events-none absolute inset-0 z-10 rounded-2xl border border-[#38d9f5]/25 opacity-0 transition-opacity duration-200"
+          className="pointer-events-none absolute inset-0 z-10 rounded-2xl border border-[var(--hud-accent)]/25 opacity-0 transition-opacity duration-200"
           aria-hidden="true"
         />
 
         {/* Synchronized 6-Segment SVG Perimeter Border Overlay */}
         <svg
           ref={perimeterSvgRef}
-          className="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
+          className="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible text-[var(--hud-accent)]"
           aria-hidden="true"
         >
-          <path ref={pTopLRef} fill="none" stroke="rgba(56, 217, 245, 0.85)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-          <path ref={pTopRRef} fill="none" stroke="rgba(56, 217, 245, 0.85)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-          <path ref={pSideLRef} fill="none" stroke="rgba(56, 217, 245, 0.85)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-          <path ref={pSideRRef} fill="none" stroke="rgba(56, 217, 245, 0.85)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-          <path ref={pBotLRef} fill="none" stroke="rgba(56, 217, 245, 0.85)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-          <path ref={pBotRRef} fill="none" stroke="rgba(56, 217, 245, 0.85)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          <path ref={pTopLRef} fill="none" stroke="currentColor" strokeOpacity="0.85" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          <path ref={pTopRRef} fill="none" stroke="currentColor" strokeOpacity="0.85" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          <path ref={pSideLRef} fill="none" stroke="currentColor" strokeOpacity="0.85" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          <path ref={pSideRRef} fill="none" stroke="currentColor" strokeOpacity="0.85" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          <path ref={pBotLRef} fill="none" stroke="currentColor" strokeOpacity="0.85" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          <path ref={pBotRRef} fill="none" stroke="currentColor" strokeOpacity="0.85" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
 
         {/* Descending Luminous 2px Cyan Scan Beam with Upward Glow */}

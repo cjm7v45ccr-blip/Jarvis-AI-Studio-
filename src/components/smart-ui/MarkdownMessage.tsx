@@ -37,7 +37,7 @@ function TimestampSeekChip({ label, seconds }: { label: string; seconds: number 
       type="button"
       onClick={handleClick}
       title={ytCtx.videoId ? `Jump "${ytCtx.title || 'quoted video'}" to ${display}` : `Jump video to ${display}`}
-      className="inline-flex items-center gap-1 mx-0.5 rounded-md border border-[#38d9f5]/35 bg-[#38d9f5]/12 px-1.5 py-0.5 font-mono text-[11.5px] font-medium text-[#7ceeff] hover:bg-[#38d9f5]/25 hover:border-[#38d9f5]/60 transition-colors cursor-pointer align-baseline"
+      className="inline-flex items-center gap-1 mx-0.5 rounded-md border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-1.5 py-0.5 font-mono text-[11.5px] font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/22 transition-colors cursor-pointer align-baseline"
     >
       <Play className="h-2.5 w-2.5 fill-current shrink-0" />
       <span>{display}</span>
@@ -217,22 +217,22 @@ function CodeBlock({ code, language }: { code: string; language?: string }) {
   };
 
   return (
-    <div className="my-3 overflow-hidden rounded-xl border border-[#38d4e0]/20 bg-[#040810]/95 font-mono text-xs">
-      <div className="flex items-center justify-between border-b border-[#38d4e0]/15 bg-[#071320]/80 px-3.5 py-1.5">
+    <div className="my-3 overflow-hidden rounded-xl border border-white/[0.09] bg-[#050A13] font-mono text-xs shadow-lg">
+      <div className="flex items-center justify-between border-b border-white/[0.07] bg-white/[0.025] px-3.5 py-2">
         <div className="flex items-center gap-2">
-          <Terminal className="h-3.5 w-3.5 text-[#46e8f6]" />
-          <span className="text-[11px] font-medium text-[#a8c7d0]">{language || 'code'}</span>
+          <Terminal className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+          <span className="text-[11px] font-medium text-[#9BB0C9]">{language || 'code'}</span>
         </div>
         <button
           type="button"
           onClick={handleCopy}
-          className="flex items-center gap-1 text-[11px] text-[#a8c7d0] hover:text-white transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] text-[#9BB0C9] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
         >
           {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
           <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
       </div>
-      <pre className="overflow-x-auto p-3.5 leading-relaxed text-[#dffaff]">
+      <pre className="overflow-x-auto p-4 leading-relaxed text-[#E3EFFA]">
         <code>{code}</code>
       </pre>
     </div>
@@ -255,15 +255,15 @@ function TextParagraphs({ text }: { text: string }) {
           const restText = newlineIdx === -1 ? '' : trimmed.slice(newlineIdx + 1).trim();
 
           const headingEl = headingLine.startsWith('### ') ? (
-            <h4 className="font-semibold text-base text-[#46e8f6] mt-3 mb-1">
+            <h4 className="font-display font-semibold text-[15px] text-[var(--hud-accent)] mt-3.5 mb-1">
               {renderInlineSpans(headingLine.replace(/^###\s+/, ''))}
             </h4>
           ) : headingLine.startsWith('## ') ? (
-            <h3 className="font-semibold text-lg text-[#eef9fb] mt-4 mb-1.5 tracking-tight">
+            <h3 className="font-display font-semibold text-[17px] text-[#F1F6FD] mt-4 mb-1.5 tracking-tight">
               {renderInlineSpans(headingLine.replace(/^##\s+/, ''))}
             </h3>
           ) : (
-            <h2 className="font-semibold text-xl text-[#eef9fb] mt-4 mb-2 tracking-tight">
+            <h2 className="font-display font-semibold text-[19px] text-[#F1F6FD] mt-4 mb-2 tracking-tight">
               {renderInlineSpans(headingLine.replace(/^#\s+/, ''))}
             </h2>
           );
@@ -283,13 +283,13 @@ function TextParagraphs({ text }: { text: string }) {
         if (/^[-*]\s+/m.test(trimmed)) {
           const lines = trimmed.split(/\n/);
           return (
-            <ul key={pIdx} className="my-2 space-y-1.5 pl-1.5">
+            <ul key={pIdx} className="my-2 space-y-1.5 pl-1">
               {lines.map((line, lIdx) => {
                 const itemText = line.replace(/^[-*]\s+/, '').trim();
                 if (!itemText) return null;
                 return (
                   <li key={lIdx} className="flex items-start gap-2.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#46e8f6] mt-2 shrink-0 shadow-[0_0_6px_rgba(70,232,246,0.8)]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--hud-accent)] mt-2.5 shrink-0 opacity-85" />
                     <span className="flex-1">{renderInlineSpans(itemText)}</span>
                   </li>
                 );
@@ -308,7 +308,7 @@ function TextParagraphs({ text }: { text: string }) {
                 if (!match) return <div key={lIdx}>{renderInlineSpans(line)}</div>;
                 return (
                   <li key={lIdx} className="flex items-start gap-2.5">
-                    <span className="font-mono text-xs font-bold text-[#46e8f6] mt-0.5 shrink-0">
+                    <span className="font-mono text-xs font-semibold text-[var(--hud-accent)] mt-0.5 shrink-0 tabular-nums">
                       {match[1]}.
                     </span>
                     <span className="flex-1">{renderInlineSpans(match[2])}</span>
@@ -324,7 +324,7 @@ function TextParagraphs({ text }: { text: string }) {
           return (
             <blockquote
               key={pIdx}
-              className="my-2.5 border-l-2 border-[#46e8f6] bg-[#38d4e0]/[0.04] pl-3.5 py-1.5 italic text-[#cde6ec]"
+              className="my-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-2.5 italic text-[#C5D8EA]"
             >
               {renderInlineSpans(trimmed.replace(/^>\s+/, ''))}
             </blockquote>
@@ -408,7 +408,7 @@ function renderInlineSpans(text: string): React.ReactNode {
       return (
         <code
           key={`t-${tIdx}`}
-          className="rounded border border-[#38d4e0]/25 bg-[#38d4e0]/10 px-1.5 py-0.5 font-mono text-[13px] text-[#46e8f6]"
+          className="rounded-md border border-white/[0.09] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[12.5px] text-[var(--hud-accent)]"
         >
           {token.slice(1, -1)}
         </code>
@@ -499,12 +499,12 @@ export function ModernAIMessage({
                     : undefined
                 }
                 title={src.title}
-                className="group inline-flex items-center gap-1.5 rounded-full border border-[#38d4e0]/20 bg-[#081524]/60 backdrop-blur-md px-2.5 py-1 text-[11px] font-medium text-[#a8c7d0] hover:border-[#46e8f6]/50 hover:bg-[#38d4e0]/10 hover:text-white transition-all cursor-pointer shadow-sm"
+                className="group inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-[#08101E]/75 backdrop-blur-md px-2.5 py-1 text-[11px] font-medium text-[#A9BED6] hover:border-[var(--hud-accent)]/45 hover:bg-[var(--hud-accent)]/10 hover:text-white transition-all cursor-pointer"
               >
-                <Globe className="h-3 w-3 text-[#46e8f6] group-hover:scale-105 transition-transform" />
+                <Globe className="h-3 w-3 text-[var(--hud-accent)]" />
                 <span className="font-sans truncate max-w-[150px]">{src.domain}</span>
                 {!isVault && (
-                  <ExternalLink className="h-2.5 w-2.5 text-[#5f8691] group-hover:text-[#46e8f6] transition-colors" />
+                  <ExternalLink className="h-2.5 w-2.5 text-[#6D85A0] group-hover:text-[var(--hud-accent)] transition-colors" />
                 )}
               </a>
             );

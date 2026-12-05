@@ -434,7 +434,7 @@ export function CodeStage({
   };
 
   return (
-    <div className="flex h-full w-full flex-col bg-[#040811] text-slate-100">
+    <div className="flex h-full w-full flex-col bg-[#04070D] text-[#EEF4FC]">
       <input
         ref={uploadInputRef}
         type="file"
@@ -452,16 +452,16 @@ export function CodeStage({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {!activeProject ? (
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#38d9f5]/25 bg-[#38d9f5]/10 text-[#38d9f5]">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
               <Code2 className="h-7 w-7" />
             </div>
-            <h2 className="font-display text-lg font-semibold text-slate-100">
+            <h2 className="font-display text-xl font-semibold tracking-tight text-[#F1F6FC]">
               J.A.R.V.I.S. Code Studio
             </h2>
-            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-400">
+            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#7F93AA]">
               Ask J.A.R.V.I.S. to write an app or script, upload existing code files, or open a file from your Vault to edit and preview it here.
             </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
               {onCreateFile && (
                 <button
                   type="button"
@@ -473,7 +473,7 @@ export function CodeStage({
                     );
                     setIsEditingFile(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/14 px-3.5 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-500/22 transition-colors cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>New Blank File</span>
@@ -483,9 +483,9 @@ export function CodeStage({
                 <button
                   type="button"
                   onClick={() => uploadInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#38d9f5]/40 bg-[#38d9f5]/15 px-3 py-1.5 text-xs font-medium text-[#7ceeff] hover:bg-[#38d9f5]/25 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 px-3.5 py-2 text-xs font-medium text-[#EEF4FC] hover:bg-[var(--hud-accent)]/24 transition-colors cursor-pointer"
                 >
-                  <Upload className="h-3.5 w-3.5" />
+                  <Upload className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                   <span>Upload Code Files</span>
                 </button>
               )}
@@ -493,15 +493,15 @@ export function CodeStage({
                 <button
                   type="button"
                   onClick={() => setVaultPickerOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-[#38d9f5]/40 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-[var(--hud-accent)]/40 transition-colors cursor-pointer"
                 >
-                  <FolderOpen className="h-3.5 w-3.5 text-[#38d9f5]" />
+                  <FolderOpen className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                   <span>Load from Vault</span>
                 </button>
               )}
             </div>
             {vaultPickerOpen && onLoadVaultItem && vaultItems.length > 0 && (
-              <div className="mt-3 max-h-48 w-full max-w-md overflow-y-auto rounded-xl border border-white/[0.1] bg-[#060C16] p-2 text-left">
+              <div className="jarvis-glass mt-3 max-h-48 w-full max-w-md overflow-y-auto rounded-xl p-2 text-left">
                 {vaultItems.map((item) => (
                   <button
                     key={item.id}
@@ -510,15 +510,15 @@ export function CodeStage({
                       onLoadVaultItem(item);
                       setVaultPickerOpen(false);
                     }}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 hover:bg-[#38d9f5]/12 cursor-pointer"
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 hover:bg-[var(--hud-accent)]/12 cursor-pointer"
                   >
                     <span className="truncate font-mono">{item.path}</span>
-                    <span className="shrink-0 text-[10px] text-slate-400">{item.ext}</span>
+                    <span className="shrink-0 text-[10px] text-[#7D92A8]">{item.ext}</span>
                   </button>
                 ))}
               </div>
             )}
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <div className="mt-6 flex flex-wrap justify-center gap-2 max-w-2xl">
               {[
                 'Build an interactive Pomodoro timer web app',
                 'Write a Python FastAPI starter with health & items routes',
@@ -528,7 +528,7 @@ export function CodeStage({
                   key={sample}
                   type="button"
                   onClick={() => onGenerateNew(sample)}
-                  className="rounded-lg border border-[#38d9f5]/25 bg-[#38d9f5]/10 px-3 py-1.5 text-xs text-[#7ceeff] hover:bg-[#38d9f5]/20 transition-colors cursor-pointer"
+                  className="rounded-xl border border-white/[0.09] bg-white/[0.03] px-3.5 py-2 text-xs text-[#C7D7E8] hover:border-[var(--hud-accent)]/40 hover:bg-[var(--hud-accent)]/10 hover:text-white transition-colors cursor-pointer"
                 >
                   {sample}
                 </button>
@@ -538,14 +538,14 @@ export function CodeStage({
         ) : (
           <>
             {/* Top Project Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#060C16]/70 px-4 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#050A13]/92 px-4 py-2.5 backdrop-blur-md">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5 flex-wrap">
                   {projects.length > 1 ? (
                     <select
                       value={activeProject.id}
                       onChange={(e) => onSelectProject(e.target.value)}
-                      className="max-w-[260px] rounded-md border border-white/[0.12] bg-[#040810] px-2 py-0.5 font-display text-sm font-semibold text-slate-100 focus:border-[#38d9f5]/50 focus:outline-none"
+                      className="max-w-[260px] rounded-lg border border-white/[0.1] bg-[#060C18] px-2.5 py-1 font-display text-sm font-semibold text-[#F1F6FC] focus:border-[var(--hud-accent)]/50 focus:outline-none"
                     >
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -554,24 +554,24 @@ export function CodeStage({
                       ))}
                     </select>
                   ) : (
-                    <h2 className="truncate font-display text-sm font-semibold text-slate-100">
+                    <h2 className="truncate font-display text-sm font-semibold text-[#F1F6FC]">
                       {activeProject.title}
                     </h2>
                   )}
-                  <span className="rounded border border-[#38d9f5]/30 bg-[#38d9f5]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#7ceeff]">
-                    {activeProject.modelUsed}
+                  <span className="font-mono text-[11px] text-[#7F93AA]">
+                    · {activeProject.modelUsed}
                   </span>
                   <button
                     type="button"
                     onClick={() => onDeleteProject(activeProject.id)}
                     title="Delete project"
-                    className="rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
+                    className="rounded-lg p-1 text-[#6F849B] hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                   {activeProject.isGenerating && (
-                    <span className="inline-flex items-center gap-1.5 rounded border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                      <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-300">
+                      <Loader2 className="h-3 w-3 animate-spin" />
                       <span>
                         {activeFile
                           ? `Writing ${activeFile.path} (${activeFile.content.split('\n').length} lines)…`
@@ -581,13 +581,13 @@ export function CodeStage({
                   )}
                 </div>
                 {activeProject.summary && (
-                  <p className="mt-0.5 truncate text-xs text-slate-400">
+                  <p className="mt-0.5 truncate text-xs text-[#7F93AA]">
                     {activeProject.summary}
                   </p>
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 {activeProject.files.length > 0 && (
                   <>
                     <button
@@ -602,9 +602,9 @@ export function CodeStage({
                         URL.revokeObjectURL(url);
                       }}
                       title="Download all project files as a .zip bundle"
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] text-slate-200 hover:border-[#38d9f5]/40 hover:text-[#7ceeff] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      <Archive className="h-3 w-3 text-[#38d9f5]" />
+                      <Archive className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                       <span>ZIP</span>
                     </button>
                     {onSaveProjectToVault && (
@@ -616,14 +616,14 @@ export function CodeStage({
                           setTimeout(() => setSavedProjectAll(false), 2000);
                         }}
                         title="Save all project files into a folder in Vault"
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] text-slate-200 hover:border-[#38d9f5]/40 hover:text-[#7ceeff] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
                       >
                         {savedProjectAll ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
                         ) : (
-                          <FolderPlus className="h-3 w-3 text-[#38d9f5]" />
+                          <FolderPlus className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                         )}
-                        <span>{savedProjectAll ? 'Saved Folder' : 'Save All to Vault'}</span>
+                        <span>{savedProjectAll ? 'Saved Folder' : 'Save to Vault'}</span>
                       </button>
                     )}
                   </>
@@ -639,45 +639,45 @@ export function CodeStage({
                       );
                     }}
                     title="Auto-showcase all interactive features in this app"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#38d9f5]/35 bg-[#38d9f5]/12 px-2.5 py-1 font-mono text-[11px] text-[#7ceeff] hover:bg-[#38d9f5]/25 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-2.5 py-1.5 text-xs font-medium text-[#EEF4FC] hover:bg-[var(--hud-accent)]/22 transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <Play className="h-3 w-3 fill-current" />
+                    <Play className="h-3 w-3 fill-current text-[var(--hud-accent)]" />
                     <span>Showcase</span>
                   </button>
                 )}
                 {previewHtml && (
-                <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#040810] p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('code')}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-mono transition-colors cursor-pointer ${
-                      effectiveViewMode === 'code'
-                        ? 'bg-[#38d9f5]/20 text-[#7ceeff]'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <Code2 className="h-3 w-3" />
-                    Code
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('preview')}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-mono transition-colors cursor-pointer ${
-                      effectiveViewMode === 'preview'
-                        ? 'bg-[#38d9f5]/20 text-[#7ceeff]'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <Eye className="h-3 w-3" />
-                    Preview
-                  </button>
-                </div>
-              )}
+                  <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#050A14] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('code')}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        effectiveViewMode === 'code'
+                          ? 'bg-[var(--hud-accent)]/18 text-[#F1F6FC]'
+                          : 'text-[#8499B0] hover:text-slate-200'
+                      }`}
+                    >
+                      <Code2 className="h-3 w-3" />
+                      Code
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('preview')}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        effectiveViewMode === 'preview'
+                          ? 'bg-[var(--hud-accent)]/18 text-[#F1F6FC]'
+                          : 'text-[#8499B0] hover:text-slate-200'
+                      }`}
+                    >
+                      <Eye className="h-3 w-3" />
+                      Preview
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* File Tabs + Actions */}
-            <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#050A14] px-3 py-1.5">
+            <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#050912] px-3 py-1.5">
               <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                 {activeProject.files.map((file) => {
                   const isActive = file.path === activeFile?.path;
@@ -686,13 +686,13 @@ export function CodeStage({
                       key={file.path}
                       type="button"
                       onClick={() => setSelectedFilePath(file.path)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
                         isActive
-                          ? 'border-[#38d9f5]/40 bg-[#38d9f5]/12 text-[#7ceeff]'
-                          : 'border-transparent text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+                          ? 'border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 text-[#F1F6FC]'
+                          : 'border-transparent text-[#7D92A8] hover:bg-white/[0.04] hover:text-slate-200'
                       }`}
                     >
-                      <FileCode2 className="h-3 w-3" />
+                      <FileCode2 className={`h-3 w-3 ${isActive ? 'text-[var(--hud-accent)]' : ''}`} />
                       <span>{file.path}</span>
                     </button>
                   );
@@ -718,11 +718,11 @@ export function CodeStage({
                         onChange={(e) => setNewFileName(e.target.value)}
                         placeholder="app.js"
                         autoFocus
-                        className="w-28 rounded-md border border-[#38d9f5]/45 bg-[#040810] px-2 py-0.5 font-mono text-[11px] text-slate-100 focus:outline-none"
+                        className="w-28 rounded-lg border border-[var(--hud-accent)]/45 bg-[#060C18] px-2 py-0.5 font-mono text-[11px] text-slate-100 focus:outline-none"
                       />
                       <button
                         type="submit"
-                        className="rounded-md bg-[#38d9f5] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-950 cursor-pointer"
+                        className="rounded-lg bg-[var(--hud-accent)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#041019] cursor-pointer"
                       >
                         Add
                       </button>
@@ -742,7 +742,7 @@ export function CodeStage({
                       type="button"
                       onClick={() => setCreatingFile(true)}
                       title="Create a new file in this project"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-dashed border-white/[0.15] px-2 py-1 font-mono text-[11px] text-slate-400 hover:border-[#38d9f5]/45 hover:text-[#7ceeff] transition-colors cursor-pointer"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-white/[0.14] px-2.5 py-1 font-mono text-[11px] text-[#7D92A8] hover:border-[var(--hud-accent)]/45 hover:text-[#F1F6FC] transition-colors cursor-pointer"
                     >
                       <Plus className="h-3 w-3" />
                       <span>New File</span>
@@ -758,7 +758,7 @@ export function CodeStage({
                       type="button"
                       onClick={() => uploadInputRef.current?.click()}
                       title="Upload code file(s) to Code tab"
-                      className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 font-mono text-[11px] text-slate-300 hover:border-[#38d9f5]/40 hover:text-[#7ceeff] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
                     >
                       <Upload className="h-3 w-3" />
                       <span>Upload</span>
@@ -769,14 +769,14 @@ export function CodeStage({
                       type="button"
                       onClick={() => setVaultPickerOpen((v) => !v)}
                       title="Load file from Vault"
-                      className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 font-mono text-[11px] text-slate-300 hover:border-[#38d9f5]/40 hover:text-[#7ceeff] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
                     >
                       <FolderOpen className="h-3 w-3" />
                       <span>From Vault</span>
                     </button>
                   )}
                   {vaultPickerOpen && onLoadVaultItem && (
-                    <div className="absolute top-8 right-0 z-30 max-h-60 w-72 overflow-y-auto rounded-xl border border-[#38d9f5]/25 bg-[#060C16]/95 p-1.5 shadow-2xl backdrop-blur-md">
+                    <div className="jarvis-glass absolute top-8 right-0 z-30 max-h-60 w-72 overflow-y-auto rounded-xl border-[var(--hud-accent)]/25 p-1.5 shadow-2xl">
                       {vaultItems.map((item) => (
                         <button
                           key={item.id}
@@ -785,10 +785,10 @@ export function CodeStage({
                             onLoadVaultItem(item);
                             setVaultPickerOpen(false);
                           }}
-                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[#38d9f5]/15 cursor-pointer"
+                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[var(--hud-accent)]/14 cursor-pointer"
                         >
                           <span className="truncate font-mono text-[11px]">{item.path}</span>
-                          <span className="shrink-0 font-mono text-[10px] text-slate-400">{item.ext}</span>
+                          <span className="shrink-0 font-mono text-[10px] text-[#7D92A8]">{item.ext}</span>
                         </button>
                       ))}
                     </div>
@@ -797,10 +797,10 @@ export function CodeStage({
                     <button
                       type="button"
                       onClick={() => setIsEditingFile((v) => !v)}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                         isEditingFile
                           ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
-                          : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-[#38d9f5]/40 hover:text-[#7ceeff]'
+                          : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white'
                       }`}
                     >
                       {isEditingFile ? <Check className="h-3 w-3" /> : <Pencil className="h-3 w-3" />}
@@ -810,7 +810,7 @@ export function CodeStage({
                   <button
                     type="button"
                     onClick={() => void handleCopy()}
-                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 font-mono text-[11px] text-slate-300 hover:border-[#38d9f5]/40 hover:text-[#7ceeff] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
                   >
                     {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
                     <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -818,7 +818,7 @@ export function CodeStage({
                   <button
                     type="button"
                     onClick={handleDownload}
-                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 font-mono text-[11px] text-slate-300 hover:border-[#38d9f5]/40 hover:text-[#7ceeff] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
                   >
                     <Download className="h-3 w-3" />
                     <span>Download</span>
@@ -827,7 +827,7 @@ export function CodeStage({
                     <button
                       type="button"
                       onClick={handleSaveToVault}
-                      className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 font-mono text-[11px] text-slate-300 hover:border-[#38d9f5]/40 hover:text-[#7ceeff] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
                     >
                       {savedPath === activeFile.path ? (
                         <Check className="h-3 w-3 text-emerald-400" />
@@ -852,7 +852,7 @@ export function CodeStage({
               {effectiveViewMode === 'code' && (
                 <div
                   ref={codeScrollRef}
-                  className="min-h-0 flex-1 overflow-auto bg-[#030711] p-4 font-mono text-xs leading-relaxed text-[#cde6ec]"
+                  className="min-h-0 flex-1 overflow-auto bg-[#03060C] p-4 font-mono text-xs leading-relaxed text-[#D6E6F2]"
                 >
                   {activeFile ? (
                     isEditingFile && onUpdateFileContent ? (
@@ -878,17 +878,17 @@ export function CodeStage({
                           }
                         }}
                         spellCheck={false}
-                        className="h-full min-h-[320px] w-full resize-none bg-transparent font-mono text-xs leading-relaxed text-[#dff6fb] focus:outline-none"
+                        className="h-full min-h-[320px] w-full resize-none bg-transparent font-mono text-xs leading-relaxed text-[#E7F3FC] focus:outline-none"
                       />
                     ) : (
                       <table className="w-full border-collapse">
                         <tbody>
                           {activeFile.content.split('\n').map((line, idx) => (
-                            <tr key={idx} className="hover:bg-white/[0.02]">
-                              <td className="w-10 select-none pr-4 text-right text-[11px] text-slate-600 align-top">
+                            <tr key={idx} className="hover:bg-white/[0.025]">
+                              <td className="w-10 select-none pr-4 text-right text-[11px] tabular-nums text-[#53687E] align-top">
                                 {idx + 1}
                               </td>
-                              <td className="whitespace-pre-wrap break-words text-[#dff6fb]">
+                              <td className="whitespace-pre-wrap break-words text-[#E2EFFA]">
                                 {line || ' '}
                               </td>
                             </tr>
@@ -897,7 +897,7 @@ export function CodeStage({
                       </table>
                     )
                   ) : (
-                    <div className="flex h-full items-center justify-center text-xs text-slate-500">
+                    <div className="flex h-full items-center justify-center text-xs text-[#6B8098]">
                       {activeProject.isGenerating ? 'Receiving code stream…' : 'No file selected.'}
                     </div>
                   )}
@@ -914,7 +914,7 @@ export function CodeStage({
                     className="h-full w-full border-0"
                   />
                   {previewErrors.length > 0 && !activeProject.isGenerating && (
-                    <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-[#0b101b]/95 px-3.5 py-2 text-xs text-rose-200 shadow-2xl backdrop-blur-md">
+                    <div className="jarvis-glass absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200 shadow-2xl">
                       <div className="min-w-0 flex-1">
                         <span className="font-mono font-semibold text-rose-400">
                           {previewErrors.length} Preview {previewErrors.length === 1 ? 'Error' : 'Errors'}:
@@ -938,7 +938,7 @@ export function CodeStage({
                         <button
                           type="button"
                           onClick={() => setPreviewErrors([])}
-                          className="rounded-lg border border-white/15 px-2 py-1 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                          className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] text-slate-300 hover:text-white cursor-pointer"
                         >
                           Dismiss
                         </button>
@@ -952,10 +952,10 @@ export function CodeStage({
         )}
 
         {/* Bottom Prompt Bar for New Code or Iterating on Active Project */}
-        <div className="border-t border-white/[0.07] bg-[#040811]/95 px-4 py-3">
+        <div className="border-t border-white/[0.07] bg-[#050A13]/92 px-4 py-3 backdrop-blur-md">
           <form
             onSubmit={handleSubmitPrompt}
-            className="mx-auto flex max-w-3xl items-center gap-2.5 rounded-full border border-[#38d9f5]/25 bg-[#060E1B]/90 px-3.5 py-1.5 shadow-[0_0_24px_rgba(56,217,245,0.08)] focus-within:border-[#38d9f5]/50 transition-colors"
+            className="jarvis-glass mx-auto flex max-w-3xl items-center gap-2.5 rounded-2xl border-white/[0.11] px-3.5 py-1.5 focus-within:border-[var(--hud-accent)]/50 transition-colors"
           >
             <div
               className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full hover:scale-110 transition-transform cursor-pointer"
@@ -994,9 +994,9 @@ export function CodeStage({
               placeholder={
                 activeProject
                   ? `Iterate on "${activeProject.title}" or ask to build something new…`
-                  : 'Ask me to code anything…'
+                  : 'Ask J.A.R.V.I.S. to build an app or script…'
               }
-              className="min-w-0 flex-1 bg-transparent py-1 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent py-1 text-xs text-slate-100 placeholder:text-[#6B8098] focus:outline-none"
             />
             {activeProject && (
               <button
@@ -1008,7 +1008,7 @@ export function CodeStage({
                   onGenerateNew(q);
                   setPromptInput('');
                 }}
-                className="rounded-full border border-white/[0.12] bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] text-slate-300 hover:border-[#38d9f5]/40 hover:text-[#7ceeff] disabled:opacity-40 transition-colors cursor-pointer"
+                className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
               >
                 New
               </button>
@@ -1017,7 +1017,7 @@ export function CodeStage({
               type="submit"
               disabled={!promptInput.trim() || Boolean(activeProject?.isGenerating)}
               title={activeProject ? 'Update Code' : 'Generate Code'}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#38d9f5]/20 text-[#38d9f5] hover:bg-[#38d9f5] hover:text-slate-950 disabled:opacity-40 transition-colors cursor-pointer"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--hud-accent)]/18 text-[var(--hud-accent)] hover:bg-[var(--hud-accent)] hover:text-[#041019] disabled:opacity-40 transition-colors cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
             </button>

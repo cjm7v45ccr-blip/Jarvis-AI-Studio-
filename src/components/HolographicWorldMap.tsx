@@ -212,16 +212,15 @@ export function HolographicWorldMap({
 
   return (
     <div
-      style={{ borderColor: `${accent}35` }}
-      className={`relative flex flex-col overflow-hidden rounded-xl border bg-[#050d17]/88 backdrop-blur-xl shadow-[0_14px_42px_rgba(0,0,0,0.6)] ${
+      className={`jarvis-glass relative flex flex-col overflow-hidden rounded-2xl ${
         compact ? 'w-full' : 'w-full max-w-4xl'
       }`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/[0.08] px-3 py-2">
+      <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rotate-45" style={{ backgroundColor: accent }} />
-          <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-slate-200">
+          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />
+          <span className="font-display text-[11px] font-medium tracking-[0.06em] text-[#DCE8F6]">
             World Map
           </span>
         </div>
@@ -231,10 +230,10 @@ export function HolographicWorldMap({
             type="button"
             onClick={() => setGridVisible((v) => !v)}
             title="Toggle Grid"
-            className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] cursor-pointer ${
+            className={`rounded-md border px-1.5 py-1 transition-colors cursor-pointer ${
               gridVisible
-                ? 'border-[#38d9f5]/40 bg-[#38d9f5]/15 text-white'
-                : 'border-white/[0.08] text-slate-400 hover:text-white'
+                ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 text-[var(--hud-accent)]'
+                : 'border-white/[0.08] text-slate-400 hover:bg-white/[0.05] hover:text-white'
             }`}
           >
             <Globe className="h-3 w-3" />
@@ -243,7 +242,7 @@ export function HolographicWorldMap({
             type="button"
             onClick={() => zoomRef.current?.zoomIn()}
             title="Zoom In"
-            className="rounded border border-white/[0.08] p-1 text-slate-300 hover:text-white cursor-pointer"
+            className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
           >
             <Plus className="h-3 w-3" />
           </button>
@@ -251,7 +250,7 @@ export function HolographicWorldMap({
             type="button"
             onClick={() => zoomRef.current?.zoomOut()}
             title="Zoom Out"
-            className="rounded border border-white/[0.08] p-1 text-slate-300 hover:text-white cursor-pointer"
+            className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
           >
             <Minus className="h-3 w-3" />
           </button>
@@ -259,7 +258,7 @@ export function HolographicWorldMap({
             type="button"
             onClick={() => zoomRef.current?.reset()}
             title="Reset View"
-            className="rounded border border-white/[0.08] p-1 text-slate-300 hover:text-white cursor-pointer"
+            className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" />
           </button>
@@ -268,7 +267,7 @@ export function HolographicWorldMap({
               type="button"
               onClick={onExpand}
               title="Expand Map"
-              className="rounded border border-white/[0.08] p-1 text-slate-300 hover:text-white cursor-pointer"
+              className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
             >
               <Maximize2 className="h-3 w-3" />
             </button>
@@ -278,7 +277,7 @@ export function HolographicWorldMap({
               type="button"
               onClick={onClose}
               title="Close Map"
-              className="rounded border border-white/[0.08] p-1 text-slate-300 hover:text-white cursor-pointer"
+              className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
             >
               <X className="h-3 w-3" />
             </button>
@@ -289,7 +288,7 @@ export function HolographicWorldMap({
       {/* Interactive D3 Map Stage */}
       <div
         ref={stageRef}
-        className={`relative w-full overflow-hidden bg-[#030811] cursor-grab active:cursor-grabbing ${
+        className={`relative w-full overflow-hidden bg-[#040811] cursor-grab active:cursor-grabbing ${
           compact ? 'h-36' : 'aspect-[2/1] min-h-[320px] max-h-[520px]'
         }`}
       >

@@ -212,45 +212,44 @@ export function SettingsPanel({
   const showSection = (tab: SettingsTab) => activeTab === 'all' || activeTab === tab;
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[#03060B] text-[#ECF2FA]">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[#04070D] text-[#EEF4FC]">
       {/* Top Studio Header Bar */}
-      <header className="shrink-0 border-b border-white/[0.07] bg-[#040811]/95 px-6 py-4 backdrop-blur-md">
+      <header className="shrink-0 border-b border-white/[0.07] bg-[#050A13]/92 px-6 py-4 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#38d9f5]/30 bg-[#38d9f5]/10 text-[#38d9f5]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
               <Sliders className="h-4 w-4" />
             </div>
             <div>
-              <h1 className="font-display text-lg font-semibold tracking-wide text-[#F0F5FC]">
+              <h1 className="font-display text-lg font-semibold tracking-tight text-[#F1F6FC]">
                 System Settings
               </h1>
-              <p className="text-xs text-[#73849c]">
+              <p className="text-xs text-[#7F93AA]">
                 Gemini Live voice pipeline, multimodal sight, weather briefing, and hardware telemetry
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]">
-            <span
-              className={`rounded-lg border px-2.5 py-1 ${
-                liveState === 'connected'
-                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                  : 'border-white/[0.08] bg-[#070d18] text-[#7a92a8]'
-              }`}
-            >
-              VOICE: {liveState.toUpperCase()}
+          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono tabular-nums text-[#8FA4BC]">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  liveState === 'connected' ? 'bg-emerald-400' : 'bg-slate-500'
+                }`}
+              />
+              <span className={liveState === 'connected' ? 'text-emerald-300' : 'text-[#8FA4BC]'}>
+                Voice {liveState === 'connected' ? 'Live' : liveState === 'connecting' ? 'Connecting' : 'Standby'}
+              </span>
             </span>
-            <span className="rounded-lg border border-white/[0.08] bg-[#070d18] px-2.5 py-1 text-[#8ea6bc]">
-              SIGHT: {visionKind === 'none' ? 'STANDBY' : visionKind.toUpperCase()}
-            </span>
-            <span className="rounded-lg border border-[#38d9f5]/25 bg-[#38d9f5]/10 px-2.5 py-1 text-[#7ceeff]">
-              VAULT: {vaultCount} ITEMS
-            </span>
+            <span className="text-white/20">·</span>
+            <span>Sight {visionKind === 'none' ? 'Standby' : visionKind === 'screen' ? 'Screen' : 'Camera'}</span>
+            <span className="text-white/20">·</span>
+            <span className="text-[var(--hud-accent)]">{vaultCount} vault items</span>
           </div>
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="mx-auto mt-3 flex max-w-5xl flex-wrap items-center gap-1.5">
+        <div className="mx-auto mt-3.5 flex max-w-5xl flex-wrap items-center gap-1.5">
           {(
             [
               { id: 'all', label: 'All Settings' },
@@ -265,10 +264,10 @@ export function SettingsPanel({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+              className={`rounded-xl border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === tab.id
-                  ? 'border-[#38d9f5]/45 bg-[#38d9f5]/15 text-[#7ceeff]'
-                  : 'border-transparent bg-white/[0.02] text-[#7b91a8] hover:border-white/[0.08] hover:text-slate-200'
+                  ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 text-[#F1F6FC]'
+                  : 'border-transparent bg-transparent text-[#859BB2] hover:bg-white/[0.04] hover:text-[#E8F1FB]'
               }`}
             >
               {tab.label}
@@ -282,29 +281,33 @@ export function SettingsPanel({
         <div className="mx-auto max-w-5xl space-y-6">
           {/* Personal Profile & Memory */}
           {showSection('profile') && (
-            <section className="rounded-2xl border border-white/[0.08] bg-[#060C16]/90 p-5 space-y-4">
+            <section className="jarvis-panel rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#38d9f5]/30 bg-[#38d9f5]/10 text-[#38d9f5]">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
                     <User className="h-4 w-4" />
                   </div>
                   <div>
                     <h2 className="font-display text-base font-medium text-[#EEF4FC]">
                       Personal Profile & Identity
                     </h2>
-                    <p className="text-xs text-[#78859A]">
+                    <p className="text-xs text-[#7F93AA]">
                       Shared automatically with J.A.R.V.I.S. across Live Voice, text chat, and Daily Briefings
                     </p>
                   </div>
                 </div>
-                <span className="rounded-lg border border-white/[0.08] bg-[#040810] px-2.5 py-1 font-mono text-[10.5px] text-[#7ceeff]">
-                  {profileSavedFlash ? 'SAVED TO PROFILE' : 'AUTO-SYNCED'}
+                <span
+                  className={`text-[11px] font-medium transition-colors ${
+                    profileSavedFlash ? 'text-emerald-300' : 'text-[#7F93AA]'
+                  }`}
+                >
+                  {profileSavedFlash ? 'Saved to profile' : 'Auto-synced'}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <label className="block font-mono text-[10px] uppercase text-[#5d7c8f] mb-1">
+                  <label className="block text-[11px] font-medium text-[#8FA4BC] mb-1.5">
                     Your Name
                   </label>
                   <input
@@ -312,11 +315,11 @@ export function SettingsPanel({
                     value={userProfile.preferredName}
                     onChange={(e) => handleUpdateProfile({ preferredName: e.target.value })}
                     placeholder="e.g. Remberto"
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#040810] px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#38d9f5]/50 focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#060C18] px-3 py-2 text-xs text-slate-100 placeholder:text-[#5F748A] focus:border-[var(--hud-accent)]/55 focus:outline-none transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-[10px] uppercase text-[#5d7c8f] mb-1">
+                  <label className="block text-[11px] font-medium text-[#8FA4BC] mb-1.5">
                     Address You As
                   </label>
                   <input
@@ -324,11 +327,11 @@ export function SettingsPanel({
                     value={userProfile.salutation}
                     onChange={(e) => handleUpdateProfile({ salutation: e.target.value })}
                     placeholder="e.g. sir, Remberto, Boss"
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#040810] px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#38d9f5]/50 focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#060C18] px-3 py-2 text-xs text-slate-100 placeholder:text-[#5F748A] focus:border-[var(--hud-accent)]/55 focus:outline-none transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-[10px] uppercase text-[#5d7c8f] mb-1">
+                  <label className="block text-[11px] font-medium text-[#8FA4BC] mb-1.5">
                     Role / Focus
                   </label>
                   <input
@@ -336,11 +339,11 @@ export function SettingsPanel({
                     value={userProfile.role}
                     onChange={(e) => handleUpdateProfile({ role: e.target.value })}
                     placeholder="e.g. Hardware & AI Engineer"
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#040810] px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#38d9f5]/50 focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#060C18] px-3 py-2 text-xs text-slate-100 placeholder:text-[#5F748A] focus:border-[var(--hud-accent)]/55 focus:outline-none transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-[10px] uppercase text-[#5d7c8f] mb-1">
+                  <label className="block text-[11px] font-medium text-[#8FA4BC] mb-1.5">
                     Communication Style
                   </label>
                   <select
@@ -348,7 +351,7 @@ export function SettingsPanel({
                     onChange={(e) =>
                       handleUpdateProfile({ communicationStyle: e.target.value as CommunicationStyle })
                     }
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#040810] px-2.5 py-1.5 text-xs text-[#7ceeff] focus:border-[#38d9f5]/50 focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#060C18] px-3 py-2 text-xs text-[#E8F1FB] focus:border-[var(--hud-accent)]/55 focus:outline-none transition-colors"
                   >
                     <option value="butler">British Butler (Classic)</option>
                     <option value="warm">Warm & Conversational</option>
@@ -360,7 +363,7 @@ export function SettingsPanel({
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div>
-                  <label className="block font-mono text-[10px] uppercase text-[#5d7c8f] mb-1">
+                  <label className="block text-[11px] font-medium text-[#8FA4BC] mb-1.5">
                     Active Projects & Goals
                   </label>
                   <input
@@ -368,11 +371,11 @@ export function SettingsPanel({
                     value={userProfile.currentProjects}
                     onChange={(e) => handleUpdateProfile({ currentProjects: e.target.value })}
                     placeholder="e.g. Jarvis AI Studio, robotics, 3D printing..."
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#040810] px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#38d9f5]/50 focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#060C18] px-3 py-2 text-xs text-slate-100 placeholder:text-[#5F748A] focus:border-[var(--hud-accent)]/55 focus:outline-none transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-[10px] uppercase text-[#5d7c8f] mb-1">
+                  <label className="block text-[11px] font-medium text-[#8FA4BC] mb-1.5">
                     Interests & Topics
                   </label>
                   <input
@@ -380,13 +383,13 @@ export function SettingsPanel({
                     value={userProfile.interests}
                     onChange={(e) => handleUpdateProfile({ interests: e.target.value })}
                     placeholder="e.g. Spaceflight, embedded electronics, music..."
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#040810] px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#38d9f5]/50 focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#060C18] px-3 py-2 text-xs text-slate-100 placeholder:text-[#5F748A] focus:border-[var(--hud-accent)]/55 focus:outline-none transition-colors"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-mono text-[10px] uppercase text-[#5d7c8f] mb-1">
+                <label className="block text-[11px] font-medium text-[#8FA4BC] mb-1.5">
                   Personal Notes & Context for J.A.R.V.I.S.
                 </label>
                 <textarea
@@ -394,55 +397,56 @@ export function SettingsPanel({
                   value={userProfile.personalNotes}
                   onChange={(e) => handleUpdateProfile({ personalNotes: e.target.value })}
                   placeholder="Anything you want J.A.R.V.I.S. to remember: schedule habits, hardware setup, preferences, hobbies..."
-                  className="w-full rounded-lg border border-white/[0.08] bg-[#040810] px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#38d9f5]/50 focus:outline-none resize-none"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#060C18] px-3 py-2 text-xs text-slate-100 placeholder:text-[#5F748A] focus:border-[var(--hud-accent)]/55 focus:outline-none resize-none transition-colors"
                 />
               </div>
             </section>
           )}
+
           {/* Voice & Sight */}
           {showSection('voice') && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {/* Voice & Native Audio Card */}
-              <section className="rounded-2xl border border-white/[0.08] bg-[#060C16]/90 p-5 flex flex-col justify-between gap-5">
+              <section className="jarvis-panel rounded-2xl p-5 flex flex-col justify-between gap-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#38d9f5]">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--hud-accent)]">
                       Audio Pipeline
                     </div>
                     <h2 className="mt-0.5 font-display text-base font-medium text-[#EEF4FC]">
                       Voice & Native Audio
                     </h2>
-                    <p className="mt-1 text-xs text-[#78859A]">
+                    <p className="mt-1 text-xs text-[#7F93AA]">
                       16 kHz PCM capture · 24 kHz gapless playback · Self-Echo Guard & FIFO queue
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={onToggleLiveSession}
-                    className={`rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       liveState === 'connected'
-                        ? 'border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
-                        : 'border-[#38d9f5]/45 bg-[#38d9f5]/15 text-[#7ceeff] hover:bg-[#38d9f5]/25'
+                        ? 'border-rose-500/40 bg-rose-500/14 text-rose-200 hover:bg-rose-500/22'
+                        : 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 text-[#EEF4FC] hover:bg-[var(--hud-accent)]/24'
                     }`}
                   >
                     {liveState === 'connected'
                       ? 'End Live Voice'
                       : liveState === 'connecting'
-                        ? 'Connecting...'
+                        ? 'Connecting…'
                         : 'Connect Live Voice'}
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 border-t border-white/[0.07] pt-4 text-xs">
-                  <div className="rounded-xl border border-white/[0.05] bg-[#040810] p-3">
-                    <div className="font-mono text-[10px] uppercase text-[#5d7c8f]">Live Model</div>
+                  <div className="rounded-xl border border-white/[0.06] bg-[#050A14]/90 p-3">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#6D839C]">Live Model</div>
                     <div className="mt-1 font-mono text-[11px] text-slate-200 truncate">
                       {activeLiveModel || 'gemini-3.1-flash-live-preview'}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-white/[0.05] bg-[#040810] p-3">
-                    <div className="font-mono text-[10px] uppercase text-[#5d7c8f]">State</div>
-                    <div className="mt-1 text-[11px] text-slate-200">
+                  <div className="rounded-xl border border-white/[0.06] bg-[#050A14]/90 p-3">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#6D839C]">State</div>
+                    <div className="mt-1 text-[11.5px] text-slate-200">
                       {urlMuted
                         ? 'Silenced (?mute=1)'
                         : isJarvisSpeaking
@@ -459,10 +463,10 @@ export function SettingsPanel({
                     type="button"
                     disabled={liveState !== 'connected'}
                     onClick={onToggleMicMute}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-40 cursor-pointer ${
+                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-40 cursor-pointer ${
                       micMuted
                         ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-                        : 'border-white/[0.08] bg-[#040810] text-slate-200 hover:border-[#38d9f5]/40'
+                        : 'border-white/[0.08] bg-[#050A14] text-slate-200 hover:border-[var(--hud-accent)]/40'
                     }`}
                   >
                     {micMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
@@ -472,10 +476,10 @@ export function SettingsPanel({
                     type="button"
                     disabled={urlMuted}
                     onClick={onToggleSpeakerMute}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-40 cursor-pointer ${
+                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-40 cursor-pointer ${
                       speakerMuted || urlMuted
                         ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                        : 'border-white/[0.08] bg-[#040810] text-slate-200 hover:border-[#38d9f5]/40'
+                        : 'border-white/[0.08] bg-[#050A14] text-slate-200 hover:border-[var(--hud-accent)]/40'
                     }`}
                   >
                     {speakerMuted || urlMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -485,27 +489,27 @@ export function SettingsPanel({
               </section>
 
               {/* Multimodal Sight Card */}
-              <section className="rounded-2xl border border-white/[0.08] bg-[#060C16]/90 p-5 flex flex-col justify-between gap-4">
+              <section className="jarvis-panel rounded-2xl p-5 flex flex-col justify-between gap-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#38d9f5]">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--hud-accent)]">
                       Visual Telemetry
                     </div>
                     <h2 className="mt-0.5 font-display text-base font-medium text-[#EEF4FC]">
                       Multimodal Sight
                     </h2>
-                    <p className="mt-1 text-xs text-[#78859A]">
+                    <p className="mt-1 text-xs text-[#7F93AA]">
                       1024px JPEG stream into Gemini Live & 3D Workshop pre-checks
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={onToggleScreenShare}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                         visionKind === 'screen'
-                          ? 'border-[#38d9f5]/50 bg-[#38d9f5]/15 text-[#7ceeff]'
-                          : 'border-white/[0.08] bg-[#040810] text-slate-200 hover:border-[#38d9f5]/40'
+                          ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/15 text-[#F1F6FC]'
+                          : 'border-white/[0.08] bg-[#050A14] text-slate-200 hover:border-[var(--hud-accent)]/40'
                       }`}
                     >
                       {visionKind === 'screen' ? <MonitorOff className="h-3.5 w-3.5" /> : <Monitor className="h-3.5 w-3.5" />}
@@ -514,10 +518,10 @@ export function SettingsPanel({
                     <button
                       type="button"
                       onClick={onToggleWebcam}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                         visionKind === 'webcam'
-                          ? 'border-[#38d9f5]/50 bg-[#38d9f5]/15 text-[#7ceeff]'
-                          : 'border-white/[0.08] bg-[#040810] text-slate-200 hover:border-[#38d9f5]/40'
+                          ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/15 text-[#F1F6FC]'
+                          : 'border-white/[0.08] bg-[#050A14] text-slate-200 hover:border-[var(--hud-accent)]/40'
                       }`}
                     >
                       {visionKind === 'webcam' ? <VideoOff className="h-3.5 w-3.5" /> : <Camera className="h-3.5 w-3.5" />}
@@ -527,21 +531,21 @@ export function SettingsPanel({
                 </div>
 
                 {/* Privacy Authorization Control */}
-                <div className="rounded-xl border border-white/[0.07] bg-[#040810] p-3.5 space-y-2.5">
+                <div className="rounded-xl border border-white/[0.07] bg-[#050A14]/90 p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <ShieldCheck className="h-4 w-4 text-[#38d9f5]" />
+                      <ShieldCheck className="h-4 w-4 text-[var(--hud-accent)]" />
                       <span className="text-xs font-medium text-slate-200">
                         Privacy Confirmation Prompt
                       </span>
                     </div>
-                    <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#070D17] p-0.5">
+                    <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#070E1A] p-0.5">
                       <button
                         type="button"
                         onClick={() => onToggleVisionConfirmRequired(true)}
                         className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-all cursor-pointer ${
                           visionConfirmRequired
-                            ? 'bg-[#38d9f5]/20 text-[#7ceeff]'
+                            ? 'bg-[var(--hud-accent)]/20 text-[#F1F6FC]'
                             : 'text-slate-400 hover:text-slate-200'
                         }`}
                       >
@@ -560,78 +564,99 @@ export function SettingsPanel({
                       </button>
                     </div>
                   </div>
-                  <div className="font-mono text-[10.5px] text-[#6d859c]">
+                  <div className="text-[11px] text-[#7D92A8]">
                     {visionConfirmRequired
-                      ? 'Privacy Shield Active: asks before opening camera or screen share.'
-                      : 'Direct Activation Active: opens visual stream immediately on command.'}
+                      ? 'Privacy Shield active: asks before opening camera or screen share.'
+                      : 'Direct activation active: opens visual stream immediately on command.'}
                   </div>
                 </div>
 
                 {/* Local Capability Security Toggles */}
-                <div className="rounded-xl border border-white/[0.06] bg-[#040810] p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-medium text-slate-200">Sandboxed Code Interpreter (`run_code`)</div>
-                      <div className="text-[11px] text-[#7D8B9F]">Allows Jarvis to run isolated JS (VM) and Python scripts locally.</div>
+                <div className="rounded-xl border border-white/[0.07] bg-[#050A14]/90 p-4 space-y-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-100">Sandboxed Code Interpreter</div>
+                      <div className="text-[11px] text-[#7D92A8]">Allows J.A.R.V.I.S. to run isolated JS and Python scripts locally.</div>
                     </div>
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={allowRunCode}
+                      aria-label="Toggle Sandboxed Code Interpreter"
                       onClick={() => {
                         const next = !allowRunCode;
                         setAllowRunCode(next);
                         try { localStorage.setItem('jarvis_allow_run_code', next ? 'yes' : 'no'); } catch {}
                       }}
-                      className={`rounded-lg px-3 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
                         allowRunCode
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
-                          : 'bg-slate-800 text-slate-400 border border-white/[0.08]'
+                          ? 'border-emerald-400/45 bg-emerald-500/30'
+                          : 'border-white/[0.12] bg-white/[0.06]'
                       }`}
                     >
-                      {allowRunCode ? 'ENABLED' : 'DISABLED'}
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                          allowRunCode ? 'translate-x-4 bg-emerald-300' : 'translate-x-0.5 bg-slate-400'
+                        }`}
+                      />
                     </button>
                   </div>
-                  <div className="h-px bg-white/[0.05]" />
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-medium text-slate-200">Mac App Launcher (`launch_mac_app`)</div>
-                      <div className="text-[11px] text-[#7D8B9F]">Allows Jarvis to open whitelisted macOS apps and URLs.</div>
+                  <div className="h-px bg-white/[0.06]" />
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-100">Desktop App Launcher</div>
+                      <div className="text-[11px] text-[#7D92A8]">Allows J.A.R.V.I.S. to open whitelisted local apps and URLs.</div>
                     </div>
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={allowMacLauncher}
+                      aria-label="Toggle Desktop App Launcher"
                       onClick={() => {
                         const next = !allowMacLauncher;
                         setAllowMacLauncher(next);
                         try { localStorage.setItem('jarvis_allow_mac_launcher', next ? 'yes' : 'no'); } catch {}
                       }}
-                      className={`rounded-lg px-3 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
                         allowMacLauncher
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
-                          : 'bg-slate-800 text-slate-400 border border-white/[0.08]'
+                          ? 'border-emerald-400/45 bg-emerald-500/30'
+                          : 'border-white/[0.12] bg-white/[0.06]'
                       }`}
                     >
-                      {allowMacLauncher ? 'ENABLED' : 'DISABLED'}
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                          allowMacLauncher ? 'translate-x-4 bg-emerald-300' : 'translate-x-0.5 bg-slate-400'
+                        }`}
+                      />
                     </button>
                   </div>
-                  <div className="h-px bg-white/[0.05]" />
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-medium text-slate-200">Per-Action Confirmation (`skipAllow: false`)</div>
-                      <div className="text-[11px] text-[#7D8B9F]">Pauses and asks your approval before running code, launching apps, or shutting down.</div>
+                  <div className="h-px bg-white/[0.06]" />
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-100">Per-Action Confirmation</div>
+                      <div className="text-[11px] text-[#7D92A8]">Pauses and asks your approval before running code, launching apps, or shutting down.</div>
                     </div>
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={requireToolApproval}
+                      aria-label="Toggle Per-Action Confirmation"
                       onClick={() => {
                         const next = !requireToolApproval;
                         setRequireToolApproval(next);
                         try { localStorage.setItem('jarvis_require_tool_approval', next ? 'yes' : 'no'); } catch {}
                       }}
-                      className={`rounded-lg px-3 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
                         requireToolApproval
-                          ? 'bg-amber-500/20 text-amber-300 border border-amber-400/35'
-                          : 'bg-slate-800 text-slate-400 border border-white/[0.08]'
+                          ? 'border-amber-400/45 bg-amber-500/30'
+                          : 'border-white/[0.12] bg-white/[0.06]'
                       }`}
                     >
-                      {requireToolApproval ? 'ASK FIRST' : 'AUTO-ALLOW'}
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                          requireToolApproval ? 'translate-x-4 bg-amber-300' : 'translate-x-0.5 bg-slate-400'
+                        }`}
+                      />
                     </button>
                   </div>
                 </div>
@@ -642,7 +667,7 @@ export function SettingsPanel({
                       <video ref={videoRef} muted playsInline className="h-full w-full object-contain" />
                       {lastVisionPrecheck && lastVisionPrecheck.kind !== 'nothing' && (
                         <div
-                          className="pointer-events-none absolute border border-[#38d9f5]"
+                          className="pointer-events-none absolute border border-[var(--hud-accent)]"
                           style={{
                             left: `${Math.max(0, Math.min(95, lastVisionPrecheck.bbox.x / 10))}%`,
                             top: `${Math.max(0, Math.min(95, lastVisionPrecheck.bbox.y / 10))}%`,
@@ -652,7 +677,7 @@ export function SettingsPanel({
                         />
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] bg-[#040810] px-3 py-2 text-[11px] text-[#8A97AC]">
+                    <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] bg-[#050A14] px-3 py-2 text-[11px] text-[#8FA4BC]">
                       <span className="truncate">
                         {lastVisionPrecheck
                           ? `${lastVisionPrecheck.kind} · ${lastVisionPrecheck.title}`
@@ -661,9 +686,9 @@ export function SettingsPanel({
                       <button
                         type="button"
                         onClick={onInspectVisionFrame}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#38d9f5]/35 bg-[#38d9f5]/15 px-2.5 py-1 text-[11px] font-medium text-[#7ceeff] hover:bg-[#38d9f5]/25 shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/14 px-2.5 py-1 text-[11px] font-medium text-[#EEF4FC] hover:bg-[var(--hud-accent)]/24 shrink-0 cursor-pointer"
                       >
-                        <Eye className="h-3 w-3" />
+                        <Eye className="h-3 w-3 text-[var(--hud-accent)]" />
                         <span>Inspect Frame</span>
                       </button>
                     </div>
@@ -675,57 +700,59 @@ export function SettingsPanel({
 
           {/* Executive Daily Briefing, Weather & Events */}
           {showSection('briefing') && (
-            <section className="rounded-2xl border border-white/[0.08] bg-[#060C16]/90 p-5 space-y-5">
+            <section className="jarvis-panel rounded-2xl p-5 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-400/30 bg-amber-500/10 text-amber-300">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-amber-400/25 bg-amber-500/10 text-amber-300">
                     <Sun className="h-4 w-4" />
                   </div>
                   <div>
                     <h2 className="font-display text-base font-medium text-[#EEF4FC]">
                       Executive Daily Briefing
                     </h2>
-                    <p className="text-xs text-[#78859A]">
+                    <p className="text-xs text-[#7F93AA]">
                       Personalized startup & voice briefing with live local weather, calendar observances, and your scheduled events
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={onRunDailyBriefing}
-                    className="rounded-lg border border-[#38d9f5]/40 bg-[#38d9f5]/15 px-3.5 py-1.5 text-xs font-medium text-[#7ceeff] hover:bg-[#38d9f5]/25 transition-colors cursor-pointer"
+                    className="rounded-xl border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 px-3.5 py-1.5 text-xs font-medium text-[#EEF4FC] hover:bg-[var(--hud-accent)]/24 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     Run Briefing Aloud
                   </button>
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={dailyBriefingEnabled}
                     onClick={() => handleToggleDailyBriefing(!dailyBriefingEnabled)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-mono font-medium transition-colors cursor-pointer ${
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                       dailyBriefingEnabled
-                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                        : 'border-white/[0.08] bg-[#040810] text-slate-400'
+                        ? 'border-amber-500/40 bg-amber-500/14 text-amber-200'
+                        : 'border-white/[0.09] bg-[#060C18] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {dailyBriefingEnabled ? 'AUTO ON' : 'DISABLED'}
+                    {dailyBriefingEnabled ? 'Auto On' : 'Auto Off'}
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 {/* Weather Location Column */}
-                <div className="min-w-0 rounded-xl border border-white/[0.06] bg-[#040810] p-4 space-y-3">
+                <div className="min-w-0 rounded-xl border border-white/[0.07] bg-[#050A14]/90 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-medium text-slate-200 min-w-0">
-                      <MapPin className="h-3.5 w-3.5 text-[#38d9f5] shrink-0" />
+                      <MapPin className="h-3.5 w-3.5 text-[var(--hud-accent)] shrink-0" />
                       <span className="truncate">Local Weather Telemetry</span>
                     </div>
                     <button
                       type="button"
                       onClick={handleDetectGpsLocation}
                       disabled={weatherLoading}
-                      className="rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[10.5px] font-mono text-[#7ceeff] hover:border-[#38d9f5]/40 disabled:opacity-50 shrink-0 cursor-pointer"
+                      className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/40 disabled:opacity-50 shrink-0 cursor-pointer"
                     >
                       Use GPS
                     </button>
@@ -740,22 +767,22 @@ export function SettingsPanel({
                         if (e.key === 'Enter') void handleSaveWeatherLocation();
                       }}
                       placeholder="City, State or ZIP (e.g. Austin, TX)"
-                      className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#070D17] px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#38d9f5]/50 focus:outline-none"
+                      className="min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-[#060C18] px-3 py-1.5 text-xs text-slate-100 placeholder:text-[#5F748A] focus:border-[var(--hud-accent)]/55 focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => void handleSaveWeatherLocation()}
                       disabled={weatherLoading}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#38d9f5]/35 bg-[#38d9f5]/15 px-3 py-1.5 text-xs font-medium text-[#7ceeff] hover:bg-[#38d9f5]/25 disabled:opacity-50 shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/14 px-3 py-1.5 text-xs font-medium text-[#EEF4FC] hover:bg-[var(--hud-accent)]/24 disabled:opacity-50 shrink-0 cursor-pointer"
                     >
-                      <RefreshCw className={`h-3 w-3 ${weatherLoading ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={`h-3 w-3 text-[var(--hud-accent)] ${weatherLoading ? 'animate-spin' : ''}`} />
                       <span>Save</span>
                     </button>
                   </div>
 
-                  <div className="rounded-lg border border-white/[0.05] bg-black/30 px-3 py-2 font-mono text-[11px] text-[#8ea6bc] break-words">
+                  <div className="rounded-lg border border-white/[0.05] bg-black/25 px-3 py-2 font-mono text-[11px] tabular-nums text-[#8FA4BC] break-words">
                     {weatherLoading
-                      ? 'Fetching live weather telemetry...'
+                      ? 'Fetching live weather telemetry…'
                       : weatherPreview?.available
                         ? `Live: ${weatherPreview.tempF}°F · ${weatherPreview.condition} · Humidity ${weatherPreview.humidity}% (${weatherPreview.location})`
                         : 'No live weather loaded yet. Enter a city/ZIP or click Use GPS.'}
@@ -763,13 +790,13 @@ export function SettingsPanel({
                 </div>
 
                 {/* Briefing Events Column */}
-                <div className="min-w-0 rounded-xl border border-white/[0.06] bg-[#040810] p-4 space-y-3">
+                <div className="min-w-0 rounded-xl border border-white/[0.07] bg-[#050A14]/90 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
                       <Calendar className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                      <span>Briefing Events ({briefingEvents.length})</span>
+                      <span className="tabular-nums">Briefing Events ({briefingEvents.length})</span>
                     </div>
-                    <span className="font-mono text-[10px] text-[#6d859c]">
+                    <span className="text-[11px] text-[#7D92A8]">
                       Today + 3 days ahead
                     </span>
                   </div>
@@ -783,25 +810,25 @@ export function SettingsPanel({
                         if (e.key === 'Enter') handleAddBriefingEvent();
                       }}
                       placeholder="Event title (e.g. Design Review)"
-                      className="w-full min-w-0 rounded-lg border border-white/[0.08] bg-[#070D17] px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#38d9f5]/50 focus:outline-none"
+                      className="w-full min-w-0 rounded-xl border border-white/[0.09] bg-[#060C18] px-3 py-1.5 text-xs text-slate-100 placeholder:text-[#5F748A] focus:border-[var(--hud-accent)]/55 focus:outline-none"
                     />
                     <div className="flex flex-wrap items-center gap-2">
                       <input
                         type="date"
                         value={newEventDate}
                         onChange={(e) => setNewEventDate(e.target.value)}
-                        className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#070D17] px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:border-[#38d9f5]/50 focus:outline-none"
+                        className="min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-[#060C18] px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:border-[var(--hud-accent)]/55 focus:outline-none"
                       />
                       <input
                         type="time"
                         value={newEventTime}
                         onChange={(e) => setNewEventTime(e.target.value)}
-                        className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#070D17] px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:border-[#38d9f5]/50 focus:outline-none"
+                        className="min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-[#060C18] px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:border-[var(--hud-accent)]/55 focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={handleAddBriefingEvent}
-                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/25 shrink-0 cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 shrink-0 cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>Add</span>
@@ -814,10 +841,10 @@ export function SettingsPanel({
                       {briefingEvents.map((evt) => (
                         <div
                           key={evt.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/30 px-2.5 py-1.5 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/25 px-2.5 py-1.5 text-xs"
                         >
                           <div className="min-w-0 flex items-center gap-2">
-                            <span className="font-mono text-[10.5px] text-amber-300 shrink-0">
+                            <span className="font-mono text-[10.5px] tabular-nums text-amber-300 shrink-0">
                               {evt.date}{evt.time ? ` ${evt.time}` : ''}
                             </span>
                             <span className="text-slate-200 truncate">{evt.title}</span>
@@ -834,7 +861,7 @@ export function SettingsPanel({
                       ))}
                     </div>
                   ) : (
-                    <div className="font-mono text-[11px] text-[#5c7288]">
+                    <div className="text-[11px] text-[#6D839C]">
                       No events scheduled yet.
                     </div>
                   )}
@@ -847,37 +874,44 @@ export function SettingsPanel({
           {showSection('hardware') && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               {/* Sci-Fi Sound Effects Card */}
-              <section className="rounded-2xl border border-white/[0.08] bg-[#060C16]/90 p-5 flex flex-col justify-between gap-4">
+              <section className="jarvis-panel rounded-2xl p-5 flex flex-col justify-between gap-4">
                 <div>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Radio className="h-4 w-4 text-[#38d9f5]" />
+                      <Radio className="h-4 w-4 text-[var(--hud-accent)]" />
                       <span className="font-display text-sm font-medium text-[#EEF4FC]">
                         Sound Effects
                       </span>
                     </div>
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={sfxEnabled}
+                      aria-label="Toggle Sound Effects"
                       onClick={() => handleToggleSfx(!sfxEnabled)}
-                      className={`rounded-md border px-2.5 py-1 text-[10.5px] font-mono font-medium transition-colors cursor-pointer ${
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
                         sfxEnabled
-                          ? 'border-[#38d9f5]/40 bg-[#38d9f5]/15 text-[#7ceeff]'
-                          : 'border-white/[0.08] bg-[#040810] text-slate-400'
+                          ? 'border-[var(--hud-accent)]/50 bg-[var(--hud-accent)]/25'
+                          : 'border-white/[0.12] bg-white/[0.06]'
                       }`}
                     >
-                      {sfxEnabled ? 'ENABLED' : 'MUTED'}
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                          sfxEnabled ? 'translate-x-4 bg-[var(--hud-accent)]' : 'translate-x-0.5 bg-slate-400'
+                        }`}
+                      />
                     </button>
                   </div>
-                  <p className="mt-1.5 text-xs text-[#78859A]">
+                  <p className="mt-1.5 text-xs text-[#7F93AA]">
                     Web Audio synthesizer for gestures, tool execution, and CAD events.
                   </p>
                 </div>
 
                 {sfxEnabled && (
                   <div className="space-y-2.5 border-t border-white/[0.06] pt-3">
-                    <div className="flex items-center justify-between font-mono text-[10.5px] text-slate-400">
-                      <span>VOLUME</span>
-                      <span className="text-[#38d9f5]">{(sfxVolume * 100).toFixed(0)}%</span>
+                    <div className="flex items-center justify-between font-mono text-[10.5px] tabular-nums text-slate-400">
+                      <span>Volume</span>
+                      <span className="text-[var(--hud-accent)]">{(sfxVolume * 100).toFixed(0)}%</span>
                     </div>
                     <input
                       type="range"
@@ -886,27 +920,27 @@ export function SettingsPanel({
                       step="0.05"
                       value={sfxVolume}
                       onChange={(e) => handleChangeSfxVol(parseFloat(e.target.value))}
-                      className="w-full accent-[#38d9f5] cursor-pointer"
+                      className="w-full accent-[var(--hud-accent)] cursor-pointer"
                     />
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => soundFx.play('repulsor')}
-                        className="rounded-md border border-[#38d9f5]/25 bg-[#38d9f5]/10 px-2 py-1 text-[10px] font-mono text-[#7ceeff] hover:bg-[#38d9f5]/20 cursor-pointer"
+                        className="rounded-lg border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 px-2.5 py-1 text-[10.5px] font-medium text-[#DCEAF7] hover:bg-[var(--hud-accent)]/20 cursor-pointer"
                       >
                         Repulsor
                       </button>
                       <button
                         type="button"
                         onClick={() => soundFx.play('chirp')}
-                        className="rounded-md border border-[#38d9f5]/25 bg-[#38d9f5]/10 px-2 py-1 text-[10px] font-mono text-[#7ceeff] hover:bg-[#38d9f5]/20 cursor-pointer"
+                        className="rounded-lg border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 px-2.5 py-1 text-[10.5px] font-medium text-[#DCEAF7] hover:bg-[var(--hud-accent)]/20 cursor-pointer"
                       >
                         Chirp
                       </button>
                       <button
                         type="button"
                         onClick={() => soundFx.play('target_lock')}
-                        className="rounded-md border border-[#38d9f5]/25 bg-[#38d9f5]/10 px-2 py-1 text-[10px] font-mono text-[#7ceeff] hover:bg-[#38d9f5]/20 cursor-pointer"
+                        className="rounded-lg border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 px-2.5 py-1 text-[10.5px] font-medium text-[#DCEAF7] hover:bg-[var(--hud-accent)]/20 cursor-pointer"
                       >
                         Lock
                       </button>
@@ -916,26 +950,26 @@ export function SettingsPanel({
               </section>
 
               {/* 3D Printer Bridge Card */}
-              <section className="rounded-2xl border border-white/[0.08] bg-[#060C16]/90 p-5 space-y-3">
+              <section className="jarvis-panel rounded-2xl p-5 space-y-3">
                 <div className="flex items-center gap-2">
-                  <Printer className="h-4 w-4 text-[#38d9f5]" />
+                  <Printer className="h-4 w-4 text-[var(--hud-accent)]" />
                   <h2 className="font-display text-sm font-medium text-[#EEF4FC]">
                     3D Printer Bridge
                   </h2>
                 </div>
-                <p className="text-xs text-[#78859A]">
+                <p className="text-xs text-[#7F93AA]">
                   Send Workshop CAD builds directly to Bambu, Klipper, OctoPrint, or simulator.
                 </p>
 
-                <div className="space-y-2.5 pt-1 font-mono text-[11px]">
+                <div className="space-y-2.5 pt-1 text-[11px]">
                   <div>
-                    <label className="block text-[10px] uppercase text-[#5d7c8f] mb-1">
+                    <label className="block text-[11px] font-medium text-[#8FA4BC] mb-1">
                       Platform
                     </label>
                     <select
                       value={printerConfig.platform}
                       onChange={(e) => handleUpdatePrinter({ platform: e.target.value as PrinterPlatform })}
-                      className="w-full rounded-lg border border-white/[0.08] bg-[#040810] px-2.5 py-1.5 text-xs text-[#7ceeff] focus:border-[#38d9f5]/50 focus:outline-none"
+                      className="w-full rounded-xl border border-white/[0.09] bg-[#060C18] px-2.5 py-1.5 text-xs text-[#EEF4FC] focus:border-[var(--hud-accent)]/55 focus:outline-none"
                     >
                       <option value="simulation">Hardware Simulator (Active)</option>
                       <option value="bambu">Bambu Lab (MQTT/Cloud)</option>
@@ -944,21 +978,21 @@ export function SettingsPanel({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] uppercase text-[#5d7c8f] mb-1">
+                    <label className="block text-[11px] font-medium text-[#8FA4BC] mb-1">
                       Printer Model
                     </label>
                     <input
                       type="text"
                       value={printerConfig.printerModel}
                       onChange={(e) => handleUpdatePrinter({ printerModel: e.target.value })}
-                      className="w-full rounded-lg border border-white/[0.08] bg-[#040810] px-2.5 py-1.5 text-xs text-slate-200 focus:border-[#38d9f5]/50 focus:outline-none"
+                      className="w-full rounded-xl border border-white/[0.09] bg-[#060C18] px-2.5 py-1.5 text-xs text-slate-100 focus:border-[var(--hud-accent)]/55 focus:outline-none"
                     />
                   </div>
                 </div>
               </section>
 
               {/* Desktop Media Controls Card */}
-              <section className="rounded-2xl border border-white/[0.08] bg-[#060C16]/90 p-5 space-y-3">
+              <section className="jarvis-panel rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Music className="h-4 w-4 text-[#1DB954]" />
@@ -966,25 +1000,25 @@ export function SettingsPanel({
                       Media Playback
                     </h2>
                   </div>
-                  <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                    Browser API
+                  <span className="text-[11px] font-medium text-emerald-300">
+                    Browser Audio
                   </span>
                 </div>
-                <p className="text-xs text-[#78859A]">
+                <p className="text-xs text-[#7F93AA]">
                   Control Spotify and ambient audio playback by voice or the floating media HUD.
                 </p>
-                <div className="rounded-xl border border-white/[0.06] bg-[#040810] p-3 font-mono text-[11px] text-slate-400 space-y-1.5">
-                  <div className="flex justify-between">
+                <div className="rounded-xl border border-white/[0.06] bg-[#050A14]/90 p-3 font-mono text-[11px] text-slate-400 space-y-1.5">
+                  <div className="flex justify-between gap-2">
                     <span>Engine</span>
                     <span className="text-[#1DB954]">Spotify Web Engine</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span>Voice Command</span>
-                    <span className="text-slate-200">"Play AC/DC on Spotify"</span>
+                    <span className="text-slate-200 truncate">&quot;Play AC/DC on Spotify&quot;</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span>Player HUD</span>
-                    <span className="text-[#7ceeff]">Floating Media Dock</span>
+                    <span className="text-[var(--hud-accent)]">Floating Media Dock</span>
                   </div>
                 </div>
               </section>
@@ -993,25 +1027,25 @@ export function SettingsPanel({
 
           {/* Model Architecture & Storage */}
           {showSection('system') && (
-            <section className="rounded-2xl border border-white/[0.08] bg-[#060C16]/90 p-5 space-y-4">
+            <section className="jarvis-panel rounded-2xl p-5 space-y-4">
               <div className="flex items-center gap-2">
-                <Cpu className="h-4 w-4 text-[#38d9f5]" />
+                <Cpu className="h-4 w-4 text-[var(--hud-accent)]" />
                 <h2 className="font-display text-base font-medium text-[#EEF4FC]">
                   Model Architecture & Local Vault
                 </h2>
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 text-xs">
-                <div className="rounded-xl border border-white/[0.06] bg-[#040810] p-4">
-                  <div className="font-mono text-[10px] uppercase text-[#5d7c8f]">Fast Reasoning & Agent</div>
+                <div className="rounded-xl border border-white/[0.06] bg-[#050A14]/90 p-4">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#6D839C]">Fast Reasoning & Agent</div>
                   <div className="mt-1.5 font-mono text-slate-200">gemini-3.5-flash-lite</div>
                 </div>
-                <div className="rounded-xl border border-white/[0.06] bg-[#040810] p-4">
-                  <div className="font-mono text-[10px] uppercase text-[#5d7c8f]">3D CAD & Spatial Forge</div>
+                <div className="rounded-xl border border-white/[0.06] bg-[#050A14]/90 p-4">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#6D839C]">3D CAD & Spatial Forge</div>
                   <div className="mt-1.5 font-mono text-slate-200">gemini-4-hydrogen</div>
                 </div>
-                <div className="rounded-xl border border-white/[0.06] bg-[#040810] p-4">
-                  <div className="font-mono text-[10px] uppercase text-[#5d7c8f]">IndexedDB Records</div>
-                  <div className="mt-1.5 font-mono tabular-nums text-[#7ceeff]">
+                <div className="rounded-xl border border-white/[0.06] bg-[#050A14]/90 p-4">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#6D839C]">IndexedDB Records</div>
+                  <div className="mt-1.5 font-mono tabular-nums text-[var(--hud-accent)]">
                     {vaultCount} notes · {taskCount} tasks · {downloadCount} files
                   </div>
                 </div>

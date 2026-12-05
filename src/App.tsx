@@ -2948,48 +2948,52 @@ export default function App() {
 
   if (isPoweredOff) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#020408] text-slate-200 px-6 select-none animate-in fade-in duration-500">
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#04070D] text-slate-200 px-6 select-none animate-in fade-in duration-500">
         <div className="opacity-70 saturate-75">
           <JarvisRing size="lg" liveState="disconnected" />
         </div>
-        <h1 className="mt-4 font-display text-xl font-semibold tracking-[0.22em] text-slate-200">
-          J.A.R.V.I.S. OFFLINE
+        <h1 className="mt-5 font-display text-xl font-medium tracking-[0.18em] text-[#EEF4FC]">
+          J.A.R.V.I.S. Offline
         </h1>
-        <p className="mt-2 max-w-sm text-center text-xs leading-relaxed text-slate-400">
+        <p className="mt-2 max-w-sm text-center text-xs leading-relaxed text-[#8BA0BA]">
           All local systems and server processes have shut down cleanly. You may safely close this tab.
         </p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="mt-6 rounded-full border border-white/[0.1] bg-white/[0.04] px-4 py-1.5 font-mono text-[11px] text-slate-300 hover:border-[#38d9f5]/40 hover:text-[#7ceeff] transition-colors cursor-pointer"
+          className="mt-6 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-2 text-xs font-medium text-slate-200 hover:border-[var(--hud-accent)]/45 hover:text-white transition-colors cursor-pointer"
         >
-          Reconnect (if server restarted)
+          Reconnect Session
         </button>
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#03060B] text-[#ECF2FA]">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#04070D] text-[#EEF4FC]">
       {/* Startup Loading Screen with Holographic AI Core Orb */}
       {isBooting && (
-        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-end bg-[#03060B] pb-14 text-[#ECF2FA]">
+        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-end bg-[#04070D] pb-14 text-[#EEF4FC]">
           <StartupOrbCanvas />
 
           <div className="relative z-10 flex flex-col items-center text-center space-y-2.5 px-6">
-            <div className="font-display text-sm font-semibold tracking-[0.28em] text-[#f0f6fc]">
+            <div className="font-display text-sm font-semibold tracking-[0.26em] text-[#F1F6FD]">
               {hudTheme.label} AI STUDIO
             </div>
-            <div className="max-w-md font-mono text-xs text-slate-200/90">
+            <div className="max-w-md text-xs text-[#A5B8D0]">
               {getTimeOfDayGreeting(hudPersona)}
             </div>
-            <div className="font-mono text-[11px] tracking-wider" style={{ color: hudTheme.accent }}>
+            <div className="font-mono text-[11px] tracking-wide" style={{ color: hudTheme.accent }}>
               {bootStage}
             </div>
-            <div className="mt-1 h-1 w-56 overflow-hidden rounded-full bg-white/[0.08]">
+            <div className="mt-1.5 h-[3px] w-56 overflow-hidden rounded-full bg-white/[0.08]">
               <div
                 className="h-full rounded-full transition-all duration-300"
-                style={{ width: `${bootProgress}%`, backgroundColor: hudTheme.accent }}
+                style={{
+                  width: `${bootProgress}%`,
+                  backgroundColor: hudTheme.accent,
+                  boxShadow: `0 0 12px ${hudTheme.glow}`,
+                }}
               />
             </div>
           </div>
@@ -2998,50 +3002,90 @@ export default function App() {
 
       {/* Left Navigation Sidebar (Collapsible) */}
       <aside
-        className={`relative flex shrink-0 flex-col border-r border-white/[0.08] bg-[#04070E] transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-[212px]'
+        className={`relative flex shrink-0 flex-col border-r border-white/[0.07] bg-[#050912] transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-[224px]'
         }`}
       >
-        {/* Collapse / Expand Toggle Button */}
-        <button
-          type="button"
-          onClick={toggleSidebarCollapsed}
-          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={`absolute top-3 z-10 flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.06] bg-[#070d18]/90 text-[#6F7C91] hover:border-[#38d9f5]/35 hover:text-[#7ceeff] transition-all cursor-pointer ${
-            sidebarCollapsed ? 'right-1/2 translate-x-1/2 top-2.5' : 'right-2.5'
-          }`}
-        >
-          {sidebarCollapsed ? (
-            <PanelLeftOpen className="h-3.5 w-3.5" strokeWidth={1.7} />
-          ) : (
-            <PanelLeftClose className="h-3.5 w-3.5" strokeWidth={1.7} />
-          )}
-        </button>
-
-        {/* Brand Block: Mini Glowing Blue Ring + Wide-Tracked J.A.R.V.I.S. */}
+        {/* Brand Header + Collapse Control */}
         <div
-          className={`flex flex-col items-center transition-all ${
-            sidebarCollapsed ? 'px-2 pt-12 pb-4' : 'px-5 pt-7 pb-6'
+          className={`flex items-center border-b border-white/[0.06] transition-all ${
+            sidebarCollapsed
+              ? 'flex-col gap-2.5 px-2 pt-3 pb-3.5'
+              : 'justify-between px-4 py-4'
           }`}
         >
-          <div className={sidebarCollapsed ? 'scale-90' : ''}>
-            <JarvisRing size="sm" isThinking={isThinking} persona={hudPersona} onClick={() => setActiveView('home')} />
-          </div>
-          {!sidebarCollapsed && (
-            <div
-              style={{ color: hudTheme.accent }}
-              className="mt-4 font-display text-sm font-light tracking-[0.28em] pl-[0.28em] whitespace-nowrap"
-            >
-              {hudTheme.label}
+          <div className={`flex items-center ${sidebarCollapsed ? 'flex-col' : 'gap-3 min-w-0'}`}>
+            <div className={sidebarCollapsed ? 'scale-90' : 'scale-95 shrink-0'}>
+              <JarvisRing
+                size="sm"
+                isThinking={isThinking}
+                persona={hudPersona}
+                onClick={() => setActiveView('home')}
+              />
             </div>
-          )}
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div
+                  style={{ color: hudTheme.accent }}
+                  className="font-display text-[13px] font-semibold tracking-[0.22em] whitespace-nowrap truncate"
+                >
+                  {hudTheme.label}
+                </div>
+                <div className="text-[10.5px] text-[#6E829C] whitespace-nowrap">
+                  Personal Studio
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.025] text-[#7D91AA] hover:border-white/[0.15] hover:bg-white/[0.06] hover:text-white transition-all cursor-pointer"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+            ) : (
+              <PanelLeftClose className="h-3.5 w-3.5" strokeWidth={1.75} />
+            )}
+          </button>
         </div>
 
-        <div className={sidebarCollapsed ? 'mx-3 h-px bg-white/[0.07]' : 'mx-5 h-px bg-white/[0.07]'} />
+        {/* Quick Jump Command Palette Trigger */}
+        <div className={sidebarCollapsed ? 'px-2 pt-3 pb-1 flex justify-center' : 'px-3 pt-3 pb-1'}>
+          <button
+            type="button"
+            data-jarvis-target="nav-quick-jump"
+            onClick={() => setCommandPaletteOpen(true)}
+            className={`group flex items-center rounded-xl transition-all whitespace-nowrap border border-white/[0.07] bg-white/[0.025] text-[#8FA4BE] hover:text-white hover:bg-white/[0.05] hover:border-white/[0.14] cursor-pointer ${
+              sidebarCollapsed
+                ? 'h-9 w-9 justify-center px-0'
+                : 'w-full justify-between px-3 py-2 text-xs'
+            }`}
+            title="Command Palette (Cmd+K)"
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Search className="h-3.5 w-3.5 shrink-0 text-[#7387A0] group-hover:text-[var(--hud-accent)] transition-colors" />
+              {!sidebarCollapsed && <span className="truncate font-medium">Quick Jump</span>}
+            </span>
+            {!sidebarCollapsed && (
+              <kbd className="rounded-md border border-white/[0.09] bg-[#070D18] px-1.5 py-0.5 font-mono text-[10px] text-[#7890AC]">
+                ⌘K
+              </kbd>
+            )}
+          </button>
+        </div>
 
         {/* Primary Navigation Links */}
-        <nav className={`mt-5 flex flex-1 flex-col gap-1.5 ${sidebarCollapsed ? 'px-2 items-center' : 'px-3'}`}>
+        <nav className={`mt-2 flex flex-1 flex-col overflow-y-auto ${sidebarCollapsed ? 'px-2 items-center gap-1' : 'px-3 gap-0.5'}`}>
+          {!sidebarCollapsed && (
+            <div className="px-2.5 pt-2 pb-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#5B708A]">
+              Workspace
+            </div>
+          )}
+
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeView === item.id;
@@ -3052,83 +3096,68 @@ export default function App() {
                 data-jarvis-target={`nav-${item.label.toLowerCase()}`}
                 onClick={() => setActiveView(item.id)}
                 title={sidebarCollapsed ? item.label : undefined}
-                className={`group relative flex items-center rounded-full transition-all whitespace-nowrap cursor-pointer ${
+                className={`group relative flex items-center rounded-xl transition-all whitespace-nowrap cursor-pointer ${
                   sidebarCollapsed
-                    ? 'h-10 w-10 justify-center px-0'
-                    : 'w-full gap-3.5 px-4 py-2.5 text-sm'
+                    ? 'h-9 w-9 justify-center px-0'
+                    : 'w-full gap-3 px-3 py-2 text-[13px]'
                 } ${
                   active
-                    ? 'border border-white/[0.07] bg-gradient-to-r from-[#132948]/80 via-[#0C1B33]/65 to-[#070E1A]/30 font-medium text-white'
-                    : 'border border-transparent text-[#7D8A9E] hover:bg-white/[0.03] hover:text-slate-200'
+                    ? 'border border-white/[0.09] bg-white/[0.065] font-medium text-[#F4F8FD] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                    : 'border border-transparent text-[#8B9FB8] hover:bg-white/[0.035] hover:text-[#E2ECF8]'
                 }`}
               >
-                {/* Signature Glowing Sky-Blue Left Edge Indicator on Active Nav Item */}
                 {active && (
                   <span
                     aria-hidden="true"
                     style={{
                       backgroundColor: hudTheme.accent,
-                      boxShadow: `0 0 8px ${hudTheme.accent}`,
+                      boxShadow: `0 0 10px ${hudTheme.accent}`,
                     }}
                     className={`absolute top-1/2 -translate-y-1/2 rounded-full ${
-                      sidebarCollapsed ? 'left-0.5 h-3.5 w-0.5' : 'left-2 h-4 w-1'
+                      sidebarCollapsed ? 'left-0.5 h-3.5 w-[2.5px]' : 'left-1 h-4 w-[3px]'
                     }`}
                   />
                 )}
                 <Icon
-                  className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-                    active ? 'text-white' : 'text-[#738096] group-hover:text-slate-300'
+                  style={active ? { color: hudTheme.accent } : undefined}
+                  className={`h-[17px] w-[17px] shrink-0 transition-colors ${
+                    active ? '' : 'text-[#6D819B] group-hover:text-[#B9CBE0]'
                   }`}
-                  strokeWidth={1.7}
+                  strokeWidth={1.75}
                 />
-                {!sidebarCollapsed && <span>{item.label}</span>}
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
 
-          {/* Dedicated Playlist Vault Navigation Link */}
+          <div className={sidebarCollapsed ? 'my-2 w-7 h-px bg-white/[0.07]' : 'my-3 mx-1.5 h-px bg-white/[0.06]'} />
+
+          {!sidebarCollapsed && (
+            <div className="px-2.5 pb-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#5B708A]">
+              Spatial & Audio
+            </div>
+          )}
+
+          {/* Playlist Vault Trigger */}
           <button
             type="button"
             data-jarvis-target="nav-playlist-vault"
             onClick={() => setIsPlaylistVaultOpen(true)}
-            className={`group relative flex items-center rounded-full transition-all whitespace-nowrap border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/5 text-[#9ec1d5] hover:text-white hover:bg-[var(--hud-accent)]/15 hover:border-[var(--hud-accent)]/40 cursor-pointer mt-1 ${
+            className={`group relative flex items-center rounded-xl transition-all whitespace-nowrap border border-transparent text-[#8B9FB8] hover:text-[#EEF4FC] hover:bg-white/[0.04] cursor-pointer ${
               sidebarCollapsed
-                ? 'h-10 w-10 justify-center px-0'
-                : 'w-full gap-3.5 px-4 py-2.5 text-sm'
+                ? 'h-9 w-9 justify-center px-0'
+                : 'w-full gap-3 px-3 py-2 text-[13px]'
             }`}
             title="Open Playlist Vault & Library"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--hud-accent)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[#6D819B] group-hover:text-[var(--hud-accent)] transition-colors">
               <line x1="3" y1="6" x2="15" y2="6" />
               <line x1="3" y1="12" x2="15" y2="12" />
               <line x1="3" y1="18" x2="11" y2="18" />
               <path d="M18 18V9l4-1" />
               <circle cx="16.5" cy="18" r="1.5" />
             </svg>
-            {!sidebarCollapsed && <span className="font-medium">Playlist Vault</span>}
-          </button>
-
-          {/* Global Command Palette (Cmd+K / Ctrl+K) Trigger */}
-          <button
-            type="button"
-            data-jarvis-target="nav-quick-jump"
-            onClick={() => setCommandPaletteOpen(true)}
-            className={`group relative flex items-center rounded-full transition-all whitespace-nowrap border border-white/[0.06] bg-white/[0.02] text-[#7D8A9E] hover:text-white hover:bg-white/[0.05] hover:border-white/[0.12] cursor-pointer mt-1 ${
-              sidebarCollapsed
-                ? 'h-10 w-10 justify-center px-0'
-                : 'w-full justify-between px-4 py-2 text-xs'
-            }`}
-            title="Command Palette (Cmd+K)"
-          >
-            <span className="flex items-center gap-2.5">
-              <Search className="h-3.5 w-3.5 shrink-0 text-[#738096] group-hover:text-[var(--hud-accent)]" />
-              {!sidebarCollapsed && <span>Quick Jump</span>}
-            </span>
-            {!sidebarCollapsed && (
-              <kbd className="rounded border border-white/[0.1] bg-[#060b14] px-1.5 py-0.5 font-mono text-[10px] text-[#6d879e]">
-                ⌘K
-              </kbd>
-            )}
+            {!sidebarCollapsed && <span className="truncate">Playlist Vault</span>}
           </button>
 
           {/* Arc Reactor Radial Menu Trigger */}
@@ -3136,36 +3165,60 @@ export default function App() {
             type="button"
             data-jarvis-target="nav-arc-radial"
             onClick={() => setRadialMenuOpen(true)}
-            className={`group relative flex items-center rounded-full transition-all whitespace-nowrap border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/5 text-slate-200 hover:text-white hover:bg-[var(--hud-accent)]/15 hover:border-[var(--hud-accent)]/45 cursor-pointer mt-1 ${
+            className={`group relative flex items-center rounded-xl transition-all whitespace-nowrap border border-transparent text-[#8B9FB8] hover:text-[#EEF4FC] hover:bg-white/[0.04] cursor-pointer ${
               sidebarCollapsed
-                ? 'h-10 w-10 justify-center px-0'
-                : 'w-full justify-between px-4 py-2 text-xs'
+                ? 'h-9 w-9 justify-center px-0'
+                : 'w-full justify-between px-3 py-2 text-[13px]'
             }`}
             title="Arc Reactor Radial HUD (Alt+R)"
           >
-            <span className="flex items-center gap-2.5">
+            <span className="flex items-center gap-3 min-w-0">
               <Disc3
-                className="h-3.5 w-3.5 shrink-0 animate-[jarvis-spin-slow_10s_linear_infinite]"
-                style={{ color: hudTheme.accent }}
+                className="h-[17px] w-[17px] shrink-0 text-[#6D819B] group-hover:text-[var(--hud-accent)] transition-colors"
+                strokeWidth={1.75}
               />
-              {!sidebarCollapsed && <span>Arc Reactor HUD</span>}
+              {!sidebarCollapsed && <span className="truncate">Arc Reactor</span>}
             </span>
             {!sidebarCollapsed && (
-              <kbd className="rounded border border-white/[0.1] bg-[#060b14] px-1.5 py-0.5 font-mono text-[10px] text-[#6d879e]">
+              <kbd className="rounded-md border border-white/[0.08] bg-[#070D18] px-1.5 py-0.5 font-mono text-[10px] text-[#6D839F]">
                 ⌥R
               </kbd>
             )}
           </button>
+
+          {/* Barehands Spatial AR Trigger */}
+          <button
+            type="button"
+            onClick={() => {
+              setBarehandsOpen((v) => !v);
+            }}
+            title={sidebarCollapsed ? 'Barehands AR' : 'Launch Barehands Spatial Hand-Tracking & AR'}
+            className={`group relative flex items-center rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+              sidebarCollapsed
+                ? 'h-9 w-9 justify-center px-0'
+                : 'w-full gap-3 px-3 py-2 text-[13px]'
+            } ${
+              barehandsOpen
+                ? 'border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/12 font-medium text-[var(--hud-accent)]'
+                : 'border border-transparent text-[#8B9FB8] hover:text-[#EEF4FC] hover:bg-white/[0.04]'
+            }`}
+          >
+            <Hand
+              className={`h-[17px] w-[17px] shrink-0 transition-colors ${
+                barehandsOpen ? 'text-[var(--hud-accent)]' : 'text-[#6D819B] group-hover:text-[var(--hud-accent)]'
+              }`}
+              strokeWidth={1.75}
+            />
+            {!sidebarCollapsed && <span className="truncate">Barehands AR</span>}
+          </button>
         </nav>
 
         {/* Bottom Utility Controls & Settings Section */}
-        <div className={sidebarCollapsed ? 'px-2 pb-4 flex flex-col items-center' : 'px-3 pb-6'}>
-          <div className={sidebarCollapsed ? 'w-8 mb-2.5 h-px bg-white/[0.07]' : 'mx-2 mb-3 h-px bg-white/[0.07]'} />
-
-          {/* Clean Utility Bar for Screen, Camera, Audio, Sight */}
+        <div className={sidebarCollapsed ? 'px-2 pb-3.5 pt-2 flex flex-col items-center gap-1.5 border-t border-white/[0.06]' : 'px-3 pb-4 pt-2.5 space-y-2 border-t border-white/[0.06]'}>
+          {/* Utility Bar for Screen, Monitor, Camera, Audio, Drawer */}
           <div
-            className={`flex items-center mb-2 rounded-xl bg-white/[0.02] border border-white/[0.05] ${
-              sidebarCollapsed ? 'flex-col gap-1 py-1.5 px-1' : 'justify-between px-2 py-1'
+            className={`flex items-center rounded-xl bg-white/[0.025] border border-white/[0.06] ${
+              sidebarCollapsed ? 'flex-col gap-1 py-1.5 px-1' : 'justify-between px-1.5 py-1'
             }`}
           >
             <button
@@ -3175,14 +3228,14 @@ export default function App() {
               title={visionKind === 'screen' ? 'Stop screen share' : 'Share screen with J.A.R.V.I.S.'}
               className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 visionKind === 'screen'
-                  ? 'bg-[#14375C]/80 text-[#59CCFF]'
-                  : 'text-[#6E7C91] hover:bg-white/[0.05] hover:text-slate-200'
+                  ? 'bg-[var(--hud-accent)]/18 text-[var(--hud-accent)]'
+                  : 'text-[#7387A0] hover:bg-white/[0.06] hover:text-slate-100'
               }`}
             >
               {visionKind === 'screen' ? (
-                <MonitorOff className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <MonitorOff className="h-3.5 w-3.5" strokeWidth={1.75} />
               ) : (
-                <Monitor className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <Monitor className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
             </button>
 
@@ -3202,11 +3255,11 @@ export default function App() {
               }
               className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 autoMonitorMessages
-                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40 animate-pulse'
-                  : 'text-[#6E7C91] hover:bg-white/[0.05] hover:text-slate-200'
+                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/35'
+                  : 'text-[#7387A0] hover:bg-white/[0.06] hover:text-slate-100'
               }`}
             >
-              <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.6} />
+              <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
 
             <button
@@ -3216,14 +3269,14 @@ export default function App() {
               title={visionKind === 'webcam' ? 'Turn off camera' : 'Turn on camera for J.A.R.V.I.S.'}
               className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 visionKind === 'webcam'
-                  ? 'bg-[#14375C]/80 text-[#59CCFF]'
-                  : 'text-[#6E7C91] hover:bg-white/[0.05] hover:text-slate-200'
+                  ? 'bg-[var(--hud-accent)]/18 text-[var(--hud-accent)]'
+                  : 'text-[#7387A0] hover:bg-white/[0.06] hover:text-slate-100'
               }`}
             >
               {visionKind === 'webcam' ? (
-                <VideoOff className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <VideoOff className="h-3.5 w-3.5" strokeWidth={1.75} />
               ) : (
-                <Camera className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <Camera className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
             </button>
 
@@ -3246,14 +3299,14 @@ export default function App() {
               }
               className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors disabled:opacity-40 cursor-pointer ${
                 speakerMuted || urlMuted
-                  ? 'text-amber-400/90 hover:bg-white/[0.05]'
-                  : 'text-[#6E7C91] hover:bg-white/[0.05] hover:text-slate-200'
+                  ? 'bg-amber-500/15 text-amber-300'
+                  : 'text-[#7387A0] hover:bg-white/[0.06] hover:text-slate-100'
               }`}
             >
               {speakerMuted || urlMuted ? (
-                <VolumeX className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <VolumeX className="h-3.5 w-3.5" strokeWidth={1.75} />
               ) : (
-                <Volume2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <Volume2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
             </button>
 
@@ -3264,62 +3317,47 @@ export default function App() {
               title={drawerOpen ? 'Hide conversation panel' : 'Show conversation & sight panel'}
               className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 drawerOpen
-                  ? 'bg-[#14375C]/80 text-[#59CCFF]'
-                  : 'text-[#6E7C91] hover:bg-white/[0.05] hover:text-slate-200'
+                  ? 'bg-[var(--hud-accent)]/18 text-[var(--hud-accent)]'
+                  : 'text-[#7387A0] hover:bg-white/[0.06] hover:text-slate-100'
               }`}
             >
-              <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.6} />
+              <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setBarehandsOpen((v) => !v);
-            }}
-            title={sidebarCollapsed ? 'Barehands AR' : 'Launch Barehands Spatial Hand-Tracking & AR'}
-            className={`group relative flex items-center rounded-full transition-all whitespace-nowrap cursor-pointer ${
-              sidebarCollapsed
-                ? 'h-10 w-10 justify-center px-0'
-                : 'w-full gap-3.5 px-4 py-2 text-sm'
-            } ${
-              barehandsOpen
-                ? 'border border-[var(--hud-accent)]/50 bg-[var(--hud-accent)]/15 font-medium text-[var(--hud-accent)] shadow-[0_0_14px_var(--hud-accent-soft)]'
-                : 'border border-[var(--hud-accent)]/25 bg-[#07101c]/60 text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/50 hover:bg-[var(--hud-accent)]/12'
-            }`}
-          >
-            <Hand className="h-4 w-4 shrink-0" strokeWidth={1.7} />
-            {!sidebarCollapsed && <span>Barehands AR</span>}
-          </button>
 
           <button
             type="button"
             data-jarvis-target="nav-settings"
             onClick={() => setActiveView('settings')}
             title={sidebarCollapsed ? 'Settings' : undefined}
-            className={`group relative flex items-center rounded-full transition-all whitespace-nowrap cursor-pointer ${
+            className={`group relative flex items-center rounded-xl transition-all whitespace-nowrap cursor-pointer ${
               sidebarCollapsed
-                ? 'h-10 w-10 justify-center px-0'
-                : 'w-full gap-3.5 px-4 py-2.5 text-sm'
+                ? 'h-9 w-9 justify-center px-0'
+                : 'w-full gap-3 px-3 py-2 text-[13px]'
             } ${
               activeView === 'settings'
-                ? 'border border-white/[0.07] bg-gradient-to-r from-[#132948]/80 via-[#0C1B33]/65 to-[#070E1A]/30 font-medium text-white'
-                : 'border border-transparent text-[#7D8A9E] hover:bg-white/[0.03] hover:text-slate-200'
+                ? 'border border-white/[0.09] bg-white/[0.065] font-medium text-[#F4F8FD]'
+                : 'border border-transparent text-[#8B9FB8] hover:bg-white/[0.035] hover:text-[#E2ECF8]'
             }`}
           >
             {activeView === 'settings' && (
               <span
                 aria-hidden="true"
-                className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-[#4AC6FF] shadow-[0_0_8px_#4AC6FF] ${
-                  sidebarCollapsed ? 'left-0.5 h-3.5 w-0.5' : 'left-2 h-4 w-1'
+                style={{
+                  backgroundColor: hudTheme.accent,
+                  boxShadow: `0 0 10px ${hudTheme.accent}`,
+                }}
+                className={`absolute top-1/2 -translate-y-1/2 rounded-full ${
+                  sidebarCollapsed ? 'left-0.5 h-3.5 w-[2.5px]' : 'left-1 h-4 w-[3px]'
                 }`}
               />
             )}
             <Settings
-              className={`h-[18px] w-[18px] shrink-0 ${
-                activeView === 'settings' ? 'text-white' : 'text-[#738096] group-hover:text-slate-300'
+              style={activeView === 'settings' ? { color: hudTheme.accent } : undefined}
+              className={`h-[17px] w-[17px] shrink-0 transition-colors ${
+                activeView === 'settings' ? '' : 'text-[#6D819B] group-hover:text-[#B9CBE0]'
               }`}
-              strokeWidth={1.7}
+              strokeWidth={1.75}
             />
             {!sidebarCollapsed && <span>Settings</span>}
           </button>
@@ -3328,134 +3366,124 @@ export default function App() {
 
       {/* Main Focal Canvas + Optional Collapsible Assistant Drawer */}
       <div
-        className="relative flex min-w-0 flex-1 overflow-hidden bg-[#03060B]"
+        className="relative flex min-w-0 flex-1 overflow-hidden bg-[#04070D]"
         style={{
-          background: `radial-gradient(ellipse 120% 80% at 50% -10%, ${hudTheme.soft} 0%, #03060B 65%, #020408 100%)`,
+          background: `radial-gradient(ellipse 110% 70% at 50% -12%, ${hudTheme.soft} 0%, #04070D 62%, #03050A 100%)`,
         }}
       >
-        {/* Active Stage (Unified Interface v3 Shell) */}
+        {/* Active Stage */}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          {/* Unified Chamfered Tactical HUD Frame Overlay */}
-          <div className="pointer-events-none absolute inset-1.5 sm:inset-2.5 z-[40]">
-            <svg viewBox="0 0 1200 720" preserveAspectRatio="none" className="h-full w-full">
-              <polyline
-                points="20,6 176,6 192,20 1008,20 1024,6 1180,6 1194,20 1194,700 1180,714 1024,714 1008,700 192,700 176,714 20,714 6,700 6,20 20,6"
-                fill="none"
-                stroke={hudTheme.accent}
-                strokeOpacity="0.28"
-                strokeWidth="1.2"
-              />
-              {[0, 1, 2, 3, 4].map((i) => (
-                <g
-                  key={i}
-                  stroke={hudTheme.accent}
-                  strokeOpacity="0.38"
-                  strokeWidth="1.1"
-                >
-                  <line x1={32 + i * 7} y1="706" x2={38 + i * 7} y2="712" />
-                  <line x1={1168 - i * 7} y1="706" x2={1162 - i * 7} y2="712" />
-                </g>
-              ))}
-            </svg>
-          </div>
-          {/* Floating Unified HUD Telemetry Pills (on Home canvas so they never collide with other tabs' toolbars) */}
+          {/* Clean Floating Top Status Strip on Home Canvas */}
           {activeView === 'home' && (
-          <div className="pointer-events-none absolute top-3 inset-x-0 z-[45] flex items-center justify-between px-4 sm:px-6">
-            <div className="pointer-events-auto jarvis-hud-shimmer relative overflow-hidden inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#070D18]/80 backdrop-blur-xl px-3 py-1 text-[11px] font-mono text-[#96b0c7] shadow-lg">
-              <span className="relative flex h-2 w-2">
-                <span
-                  className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                    liveState === 'connected'
-                      ? 'bg-emerald-400'
-                      : isChatBusy
-                        ? 'bg-amber-400'
-                        : 'bg-[var(--hud-accent)]'
-                  }`}
-                />
-                <span
-                  className={`relative inline-flex rounded-full h-2 w-2 ${
-                    liveState === 'connected'
-                      ? 'bg-emerald-400'
-                      : isChatBusy
-                        ? 'bg-amber-400'
-                        : 'bg-[var(--hud-accent)]'
-                  }`}
-                />
-              </span>
-              <span className="tracking-wider text-[#dffaff] uppercase">
-                {liveState === 'connected' ? 'LIVE LINK' : isChatBusy ? 'PROCESSING' : activeView}
+          <div className="pointer-events-none absolute top-3.5 inset-x-0 z-[45] flex items-center justify-between px-5 sm:px-7">
+            <div className="pointer-events-auto flex items-center gap-2.5 text-[11.5px] text-[#8EA4BE]">
+              <span className="inline-flex items-center gap-2 font-medium text-[#DCE8F6]">
+                <span className="relative flex h-2 w-2">
+                  {(liveState === 'connected' || isChatBusy) && (
+                    <span
+                      className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-70 ${
+                        liveState === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'
+                      }`}
+                    />
+                  )}
+                  <span
+                    className={`relative inline-flex rounded-full h-2 w-2 ${
+                      liveState === 'connected'
+                        ? 'bg-emerald-400'
+                        : isChatBusy
+                          ? 'bg-amber-400'
+                          : 'bg-[var(--hud-accent)]/75'
+                    }`}
+                  />
+                </span>
+                <span>
+                  {liveState === 'connected'
+                    ? 'Voice Active'
+                    : isChatBusy
+                      ? 'Processing'
+                      : 'Ready'}
+                </span>
               </span>
               {(isChatBusy || isJarvisSpeaking) && (
                 <span className="inline-flex items-end gap-[2px] h-3">
                   {[0.5, 1, 0.7, 0.9].map((h, i) => (
                     <span
                       key={i}
-                      className="w-[2px] rounded-full bg-[#38d4e0] animate-pulse"
-                      style={{ height: `${Math.round(h * 11)}px`, animationDelay: `${i * 120}ms` }}
+                      className="w-[2px] rounded-full bg-[var(--hud-accent)] animate-pulse"
+                      style={{ height: `${Math.round(h * 10)}px`, animationDelay: `${i * 110}ms` }}
                     />
                   ))}
                 </span>
               )}
-              <span className="text-white/20 hidden sm:inline">|</span>
-              <span className="tabular-nums text-[#9cc4e0] hidden sm:inline">
+              <span className="text-white/20 hidden sm:inline">·</span>
+              <span className="font-mono text-[11px] tabular-nums text-[#7F96B1] hidden sm:inline">
                 {hudNow.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} ·{' '}
-                {hudNow.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}
+                {hudNow.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
               </span>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-2">
+            <div className="pointer-events-auto flex items-center gap-3">
               {extensionConnected && (
                 <span
                   title="Chrome Extension Bridge connected — J.A.R.V.I.S. can control live Chrome tabs"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-2.5 py-0.5 font-mono text-[10px] text-[var(--hud-accent)]"
+                  className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--hud-accent)]"
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--hud-accent)]" />
-                  CHROME
+                  Chrome
                 </span>
               )}
               {watchers.some((w) => w.active) && (
                 <span
                   title="Active background watchers"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/12 px-2.5 py-0.5 font-mono text-[10px] text-amber-200"
+                  className="inline-flex items-center gap-1.5 font-mono text-[11px] text-amber-300"
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-                  {watchers.filter((w) => w.active).length} WATCH
+                  {watchers.filter((w) => w.active).length} watch
                 </span>
               )}
               {autoMonitorMessages && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  MONITORING
+                  Monitoring
                 </span>
               )}
               {codeProjects.some((p) => p.isGenerating) && (
                 <button
                   type="button"
                   onClick={() => setActiveView('code')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-2.5 py-0.5 font-mono text-[10px] text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/20 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 px-2.5 py-1 font-mono text-[11px] text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/18 transition-colors cursor-pointer"
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--hud-accent)] animate-ping" />
                   Coding…
                 </button>
               )}
-              <div className="hidden md:inline-flex items-center gap-2 rounded-full border border-white/[0.07] bg-[#070D18]/75 px-3 py-1 text-[11px] font-mono text-[#7c97ae]">
-                <span>{vaultItems.length} vault</span>
+
+              <div className="hidden md:flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#778FA9]">
+                <span>{vaultItems.length} notes</span>
                 <span className="text-white/20">·</span>
-                <span>{tasks.filter((t) => !t.completed).length === 1 ? '1 task' : `${tasks.filter((t) => !t.completed).length} tasks`}</span>
+                <span>
+                  {tasks.filter((t) => !t.completed).length === 1
+                    ? '1 open task'
+                    : `${tasks.filter((t) => !t.completed).length} open tasks`}
+                </span>
               </div>
+
               {threads.length > 0 && (
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => setThreadsOpen((v) => !v)}
-                    className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#070D18]/80 px-2.5 py-1 font-mono text-[10px] text-[#96b0c7] hover:border-[#38d4e0]/40 hover:text-[#dffaff] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#080F1B]/80 backdrop-blur-md px-2.5 py-1.5 text-[11.5px] font-medium text-[#A9BED6] hover:border-white/[0.18] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                     title="Switch saved conversation threads"
                   >
-                    <span>History ({threads.length})</span>
+                    <span>History</span>
+                    <span className="font-mono text-[10.5px] text-[#6E849F] tabular-nums">
+                      {threads.length}
+                    </span>
                   </button>
                   {threadsOpen && (
-                    <div className="absolute right-0 mt-2 w-72 max-h-80 overflow-y-auto rounded-2xl border border-white/[0.1] bg-[#060d18]/95 p-2 shadow-2xl backdrop-blur-xl z-50">
-                      <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-[#6e8ca6]">
+                    <div className="jarvis-glass absolute right-0 mt-2 w-76 max-h-80 overflow-y-auto rounded-2xl p-2 z-50">
+                      <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6E849F]">
                         Saved Conversations
                       </div>
                       {threads.map((t) => (
@@ -3463,8 +3491,8 @@ export default function App() {
                           key={t.id}
                           className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs cursor-pointer transition-colors ${
                             t.id === activeThreadId
-                              ? 'bg-[#38d4e0]/15 text-[#7ceeff]'
-                              : 'text-slate-300 hover:bg-white/[0.05]'
+                              ? 'bg-[var(--hud-accent)]/14 text-white border border-[var(--hud-accent)]/25'
+                              : 'text-slate-300 hover:bg-white/[0.05] border border-transparent'
                           }`}
                         >
                           <div
@@ -3480,7 +3508,7 @@ export default function App() {
                             className="min-w-0 flex-1"
                           >
                             <div className="truncate font-medium">{t.title}</div>
-                            <div className="font-mono text-[10px] text-slate-500">
+                            <div className="mt-0.5 font-mono text-[10px] text-[#6E849F] tabular-nums">
                               {t.messages.length} msgs · {new Date(t.updatedAt).toLocaleDateString()}
                             </div>
                           </div>
@@ -3496,7 +3524,7 @@ export default function App() {
                                 return next;
                               });
                             }}
-                            className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                            className="rounded-md p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
                             title="Delete thread"
                           >
                             <X className="h-3 w-3" />
@@ -3520,7 +3548,7 @@ export default function App() {
                       localStorage.setItem('jarvis_active_thread_id', nextId);
                     } catch {}
                   }}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#070D18]/80 px-2.5 py-1 text-[11px] font-medium text-[#96b0c7] hover:border-[#38d4e0]/40 hover:text-[#dffaff] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.09] bg-[#080F1B]/85 backdrop-blur-md px-2.5 py-1.5 text-[11.5px] font-medium text-[#C5D6E9] hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
                   New Chat
                 </button>
@@ -3643,13 +3671,13 @@ export default function App() {
             </div>
 
             {galaxyInspectorOpen && selectedItem && (
-              <div className="absolute top-14 right-5 z-20 flex max-h-[calc(100%-8rem)] w-96 flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#070C15]/95 shadow-2xl">
-                <div className="flex items-start justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
+              <div className="jarvis-glass absolute top-14 right-5 z-20 flex max-h-[calc(100%-8rem)] w-96 flex-col overflow-hidden rounded-2xl">
+                <div className="flex items-start justify-between gap-2 border-b border-white/[0.07] px-4 py-3.5">
                   <div className="min-w-0">
-                    <h3 className="truncate font-display text-sm font-medium text-slate-100">
+                    <h3 className="truncate font-display text-sm font-semibold text-[#F0F6FD]">
                       {selectedItem.title}
                     </h3>
-                    <div className="mt-0.5 font-mono text-[11px] text-[#7A879C]">
+                    <div className="mt-0.5 font-mono text-[11px] text-[#7D92AC]">
                       {selectedItem.path}
                     </div>
                   </div>
@@ -3657,15 +3685,15 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveView('vault')}
-                      className="rounded-md px-2 py-1 text-[11px] text-[#49B8FF] hover:bg-white/[0.06]"
+                      className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/12 transition-colors cursor-pointer"
                     >
-                      Edit in Files
+                      Open in Files
                     </button>
                     <button
                       type="button"
                       onClick={() => setGalaxyInspectorOpen(false)}
                       aria-label="Close inspector"
-                      className="rounded-md p-1 text-slate-400 hover:bg-white/[0.06] hover:text-white"
+                      className="rounded-lg p-1 text-slate-400 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -3676,10 +3704,10 @@ export default function App() {
                     <img
                       src={selectedItem.previewDataUrl}
                       alt={selectedItem.title}
-                      className="mb-3 max-h-40 rounded-lg border border-white/[0.08] object-contain"
+                      className="mb-3 max-h-40 rounded-xl border border-white/[0.08] object-contain"
                     />
                   )}
-                  <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-slate-300">
+                  <pre className="whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-[#CBD9EA]">
                     {selectedItem.content.slice(0, 3500)}
                   </pre>
                 </div>
@@ -4066,42 +4094,41 @@ export default function App() {
 
       {/* Privacy Authorization Modal */}
       {pendingVisionAuth && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-          <div className="relative w-full max-w-md rounded-2xl border border-sky-400/40 bg-[#070C15]/95 p-6 shadow-2xl ring-1 ring-sky-400/20">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-150">
+          <div className="jarvis-glass relative w-full max-w-md rounded-2xl p-6">
             <div className="flex items-start gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-400/40 bg-sky-500/10 text-[#59CCFF]">
-                {pendingVisionAuth.target === 'screen' ? <Monitor className="h-6 w-6" /> : <Camera className="h-6 w-6" />}
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
+                {pendingVisionAuth.target === 'screen' ? <Monitor className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="pointer-events-auto flex items-center gap-2">
-                  <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#59CCFF] tracking-wider uppercase">
-                    Privacy Authorization
-                  </span>
+                <div className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[var(--hud-accent)]">
+                  Privacy Authorization
                 </div>
-                <h3 className="mt-1 font-display text-base font-semibold text-slate-100">
+                <h3 className="mt-1 font-display text-base font-semibold text-[#F0F6FD]">
                   {pendingVisionAuth.target === 'screen' ? 'Allow Screen Sharing?' : 'Allow Camera Access?'}
                 </h3>
-                <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
+                <p className="mt-1.5 text-xs text-[#B5C6DB] leading-relaxed">
                   J.A.R.V.I.S. is requesting permission to open your {pendingVisionAuth.target === 'screen' ? 'screen share' : 'webcam camera'} for live perception and 3D modeling.
                 </p>
-                <p className="mt-2 text-[11px] text-[#78859A]">
-                  You can change automatic authorization policy anytime in Settings.
+                <p className="mt-2 text-[11px] text-[#788EA8]">
+                  You can adjust this authorization policy anytime in Settings.
                 </p>
               </div>
             </div>
 
-            <div className="mt-6 flex items-center justify-end gap-3 border-t border-white/[0.08] pt-4">
+            <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-white/[0.07] pt-4">
               <button
                 type="button"
                 onClick={handleDeclinePendingVision}
-                className="rounded-lg border border-slate-700 bg-slate-800/80 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-700 transition-colors"
+                className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.07] transition-colors cursor-pointer"
               >
                 Deny Access
               </button>
               <button
                 type="button"
                 onClick={() => void handleAuthorizePendingVision()}
-                className="rounded-lg border border-sky-400/50 bg-gradient-to-r from-sky-500 to-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 hover:from-sky-400 hover:to-cyan-300 shadow-md shadow-sky-500/20 transition-all"
+                style={{ backgroundColor: hudTheme.accent }}
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-[#04070D] hover:brightness-110 transition-all cursor-pointer"
               >
                 Authorize {pendingVisionAuth.target === 'screen' ? 'Screen Share' : 'Camera'}
               </button>
@@ -4131,8 +4158,8 @@ export default function App() {
             : 'transition-all duration-300 ease-[cubic-bezier(0.19,1,0.22,1)] opacity-100 scale-100 pointer-events-auto'
         } ${
           activeView === 'home' && !hasConversation
-            ? `top-[36%] ${sidebarCollapsed ? 'left-[calc(36px+50%)]' : 'left-[calc(106px+50%)]'} -translate-x-1/2 -translate-y-1/2`
-            : `top-4 ${sidebarCollapsed ? 'left-[calc(36px+50%)]' : 'left-[calc(106px+50%)]'} -translate-x-1/2 translate-y-0`
+            ? `top-[36%] ${sidebarCollapsed ? 'left-[calc(36px+50%)]' : 'left-[calc(112px+50%)]'} -translate-x-1/2 -translate-y-1/2`
+            : `top-4 ${sidebarCollapsed ? 'left-[calc(36px+50%)]' : 'left-[calc(112px+50%)]'} -translate-x-1/2 translate-y-0`
         }`}
       >
         <JarvisDynamicIsland
@@ -4299,15 +4326,15 @@ export default function App() {
 
       {/* Per-Action Safety Approval Modal */}
       {pendingToolApproval && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border border-amber-400/35 bg-[#070d18] p-5 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
+          <div className="jarvis-glass w-full max-w-md rounded-2xl border-amber-400/30 p-5 space-y-4">
             <div className="flex items-center gap-2.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse" />
-              <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-amber-300">
-                Action Approval Required · {pendingToolApproval.tool}
+              <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
+              <h3 className="font-display text-sm font-semibold text-amber-200">
+                Action Approval · <span className="font-mono text-xs">{pendingToolApproval.tool}</span>
               </h3>
             </div>
-            <pre className="max-h-48 overflow-auto rounded-xl border border-white/[0.08] bg-[#03060c] p-3 font-mono text-[11px] text-slate-200 whitespace-pre-wrap break-words">
+            <pre className="max-h-48 overflow-auto rounded-xl border border-white/[0.08] bg-[#040810] p-3 font-mono text-[11px] text-slate-200 whitespace-pre-wrap break-words">
               {pendingToolApproval.tool === 'run_code'
                 ? `[${String(pendingToolApproval.args.language ?? 'python')}]\n${String(pendingToolApproval.args.code ?? '')}`
                 : JSON.stringify(pendingToolApproval.args, null, 2)}
@@ -4320,7 +4347,7 @@ export default function App() {
                   setPendingToolApproval(null);
                   cur.resolve(false);
                 }}
-                className="rounded-lg border border-rose-500/35 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                className="rounded-xl border border-rose-500/30 bg-rose-500/12 px-3.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/22 transition-colors cursor-pointer"
               >
                 Deny
               </button>
@@ -4332,7 +4359,7 @@ export default function App() {
                   setPendingToolApproval(null);
                   cur.resolve(true);
                 }}
-                className="rounded-lg border border-[#38d4e0]/35 bg-[#38d4e0]/15 px-3 py-1.5 text-xs font-medium text-[#7ceeff] hover:bg-[#38d4e0]/25 cursor-pointer"
+                className="rounded-xl border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/14 px-3.5 py-1.5 text-xs font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/24 transition-colors cursor-pointer"
               >
                 Allow Session
               </button>
@@ -4343,7 +4370,7 @@ export default function App() {
                   setPendingToolApproval(null);
                   cur.resolve(true);
                 }}
-                className="rounded-lg bg-emerald-500/25 border border-emerald-400/40 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/35 cursor-pointer"
+                className="rounded-xl bg-emerald-500/22 border border-emerald-400/35 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/32 transition-colors cursor-pointer"
               >
                 Allow Once
               </button>
@@ -4363,18 +4390,18 @@ export default function App() {
 
       {/* Proactive Watcher Alert Toast */}
       {watcherAlert && (
-        <div className="fixed bottom-6 left-6 z-50 max-w-sm rounded-2xl border border-amber-400/40 bg-[#07101e]/95 px-4 py-3 text-xs text-slate-100 shadow-2xl backdrop-blur-xl animate-in fade-in slide-in-from-bottom-3 duration-200">
+        <div className="jarvis-glass fixed bottom-6 left-6 z-50 max-w-sm rounded-2xl border-amber-400/30 px-4 py-3 text-xs text-slate-100 animate-in fade-in slide-in-from-bottom-3 duration-200">
           <div className="flex items-center justify-between gap-3">
-            <span className="font-mono text-[11px] font-semibold text-amber-300">{watcherAlert.title}</span>
+            <span className="font-display text-xs font-semibold text-amber-200">{watcherAlert.title}</span>
             <button
               type="button"
               onClick={() => setWatcherAlert(null)}
-              className="text-slate-400 hover:text-white cursor-pointer"
+              className="rounded-md p-0.5 text-slate-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-slate-300">{watcherAlert.body}</p>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-[#B6C7DC]">{watcherAlert.body}</p>
         </div>
       )}
     </div>

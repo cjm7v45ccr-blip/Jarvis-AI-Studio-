@@ -450,15 +450,14 @@ export function HomeStage({
               className={`jarvis-msg-enter flex flex-col w-full ${isUser ? 'items-end' : 'items-start'}`}
             >
               {isUser ? (
-                /* User prompt: clean unboxed writing accented gently on the right */
-                <div className="max-w-[85%] ml-auto border-r-2 border-[#78ffe2]/30 pr-3.5 py-0.5 text-right text-[14px] leading-relaxed text-[#a6dbe8] space-y-2">
-                  {/* Berto-Style message attached file chips */}
+                /* User prompt: sleek elevated obsidian glass bubble */
+                <div className="max-w-[78%] ml-auto rounded-2xl border border-white/[0.09] bg-[#0B1424]/92 px-4 py-2.5 text-[14px] leading-relaxed text-[#E8F1FB] shadow-md space-y-2">
                   {m.attachedFiles && m.attachedFiles.length > 0 && (
-                    <div className="flex flex-wrap justify-end gap-2 pt-1 pb-1">
+                    <div className="flex flex-wrap justify-end gap-2 pb-1">
                       {m.attachedFiles.map((file) => (
                         <div
                           key={file.id}
-                          className="flex items-center gap-2 rounded-xl border border-[#38d4e0]/30 bg-[#071322] px-2.5 py-1.5 text-xs text-[#d5ebf5]"
+                          className="flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#070E1A] px-2.5 py-1.5 text-xs text-[#DCE9F6]"
                         >
                           {file.previewUrl && file.isImage ? (
                             <img
@@ -467,8 +466,8 @@ export function HomeStage({
                               className="h-7 w-7 rounded-lg object-cover border border-white/[0.1]"
                             />
                           ) : (
-                            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#38d4e0]/15 text-[#38d4e0]">
-                              <span className="font-mono text-[10px] font-bold">
+                            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--hud-accent)]/14 text-[var(--hud-accent)]">
+                              <span className="font-mono text-[10px] font-semibold">
                                 {(file.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 4)}
                               </span>
                             </div>
@@ -477,7 +476,7 @@ export function HomeStage({
                             <span className="max-w-[140px] truncate font-medium text-xs">
                               {file.name}
                             </span>
-                            <span className="font-mono text-[10px] text-[#6d8a9e]">
+                            <span className="font-mono text-[10px] text-[#7A94B0] tabular-nums">
                               {(file.size / 1024).toFixed(1)} KB
                             </span>
                           </div>
@@ -485,13 +484,13 @@ export function HomeStage({
                       ))}
                     </div>
                   )}
-                  <div>{cleanText.replace(/\[Attached Document:[\s\S]*?User Question:\s*/, '')}</div>
+                  <div className="whitespace-pre-wrap">{cleanText.replace(/\[Attached Document:[\s\S]*?User Question:\s*/, '')}</div>
                 </div>
               ) : (
-                /* Jarvis reply: borderless right on canvas + Live Agentic Step Timeline + v2 hover actions */
+                /* Jarvis reply: clean editorial canvas prose + execution steps + hover actions */
                 <div className="group/msg w-full">
                   {m.agentSteps && m.agentSteps.length > 0 && (
-                    <div className="mb-2.5 max-w-[720px]">
+                    <div className="mb-3 max-w-[720px]">
                       <button
                         type="button"
                         onClick={() =>
@@ -500,7 +499,7 @@ export function HomeStage({
                             [m.id]: !(prev[m.id] ?? (!cleanText && (m.agentSteps?.length ?? 0) > 1)),
                           }))
                         }
-                        className="inline-flex items-center gap-2 rounded-full border border-[#38d4e0]/20 bg-[#070d18]/75 px-3 py-1 text-[11px] font-mono text-[#8fb8d1] hover:border-[#38d4e0]/45 hover:text-[#dffaff] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-2 rounded-xl border border-white/[0.09] bg-[#080F1C]/80 px-3 py-1.5 text-[11.5px] font-mono text-[#9CB4CE] hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
                       >
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${
@@ -516,7 +515,7 @@ export function HomeStage({
                         </span>
                       </button>
                       {(expandedStepsMsgId[m.id] ?? (!cleanText && m.agentSteps.length > 1)) && (
-                        <div className="mt-2 ml-2 space-y-1 border-l border-[#38d4e0]/25 pl-3 text-[11.5px] font-mono text-[#7c9bb3]">
+                        <div className="mt-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5 space-y-1.5 text-[11.5px] font-mono text-[#8AA4BE]">
                           {m.agentSteps.map((st) => (
                             <div key={st.id} className="flex items-center gap-2">
                               <span
@@ -530,7 +529,7 @@ export function HomeStage({
                               >
                                 {st.status === 'running' ? '●' : st.status === 'error' ? '✕' : '✓'}
                               </span>
-                              <span className={st.status === 'running' ? 'text-[#dffaff]' : ''}>{st.label}</span>
+                              <span className={st.status === 'running' ? 'text-[#EEF5FD]' : ''}>{st.label}</span>
                             </div>
                           ))}
                         </div>
@@ -547,7 +546,7 @@ export function HomeStage({
                     />
                   )}
                   {cleanText && (
-                    <div className="mt-2 flex items-center gap-1.5 opacity-0 group-hover/msg:opacity-100 transition-opacity duration-150">
+                    <div className="mt-2.5 flex items-center gap-1.5 opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
                       <button
                         type="button"
                         onClick={() => {
@@ -555,7 +554,7 @@ export function HomeStage({
                           setCopiedMsgId(m.id);
                           window.setTimeout(() => setCopiedMsgId((prev) => (prev === m.id ? null : prev)), 1800);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.07] bg-[#070d18]/80 px-2 py-1 text-[11px] text-[#8aa4bc] hover:border-[#38d4e0]/35 hover:text-[#dffaff] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#080F1C]/85 px-2.5 py-1 text-[11px] font-medium text-[#95ACC6] hover:border-white/[0.18] hover:text-white transition-colors cursor-pointer"
                       >
                         {copiedMsgId === m.id ? (
                           <>
@@ -577,12 +576,12 @@ export function HomeStage({
                             setSavedMsgId(m.id);
                             window.setTimeout(() => setSavedMsgId((prev) => (prev === m.id ? null : prev)), 2000);
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/[0.07] bg-[#070d18]/80 px-2 py-1 text-[11px] text-[#8aa4bc] hover:border-[#38d4e0]/35 hover:text-[#dffaff] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#080F1C]/85 px-2.5 py-1 text-[11px] font-medium text-[#95ACC6] hover:border-white/[0.18] hover:text-white transition-colors cursor-pointer"
                         >
                           {savedMsgId === m.id ? (
                             <>
                               <Check className="h-3 w-3 text-emerald-400" />
-                              <span className="text-emerald-300">Saved to Vault</span>
+                              <span className="text-emerald-300">Saved</span>
                             </>
                           ) : (
                             <>
@@ -597,12 +596,12 @@ export function HomeStage({
                         onClick={() => {
                           setPresentRequest({
                             id: `${m.id}-${Date.now()}`,
-                            title: 'J.A.R.V.I.S. // PRESENT',
+                            title: 'J.A.R.V.I.S. Presentation',
                             body: cleanText,
                           });
                           setBarehandsActive(true);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#38d4e0]/25 bg-[#070d18]/80 px-2 py-1 text-[11px] text-[#78ffe2] hover:border-[#38d4e0]/60 hover:bg-[#38d4e0]/15 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 px-2.5 py-1 text-[11px] font-medium text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/50 hover:bg-[var(--hud-accent)]/18 transition-colors cursor-pointer"
                       >
                         <Hand className="h-3 w-3" />
                         <span>Present in AR</span>
@@ -620,7 +619,7 @@ export function HomeStage({
                             type="button"
                             onClick={() => onPinWidgetToCanvas(w)}
                             title="Pin drawing onto adaptive canvas"
-                            className="absolute top-0 right-0 z-10 flex items-center gap-1 rounded-full border border-[#78ffe2]/25 bg-[#05101b]/80 px-2 py-0.5 font-mono text-[10px] text-[#78ffe2] opacity-0 group-hover/math:opacity-100 hover:bg-[#0b1f33] transition-opacity cursor-pointer"
+                            className="absolute top-0 right-0 z-10 flex items-center gap-1 rounded-lg border border-[var(--hud-accent)]/30 bg-[#070E1A]/90 px-2 py-1 font-mono text-[10px] text-[var(--hud-accent)] opacity-0 group-hover/math:opacity-100 hover:bg-[var(--hud-accent)]/14 transition-opacity cursor-pointer"
                           >
                             <ArrowUpRight className="h-2.5 w-2.5" />
                             <span>Pin to canvas</span>
@@ -630,7 +629,7 @@ export function HomeStage({
                       </div>
                     ))}
 
-                  {/* Collapsible non-internal tool receipts (filters out internal UI drawing/widget logs) */}
+                  {/* Collapsible non-internal tool receipts */}
                   {(() => {
                     const visibleReceipts = (m.toolReceipts ?? []).filter(
                       (r) =>
@@ -643,12 +642,12 @@ export function HomeStage({
                     );
                     if (visibleReceipts.length === 0) return null;
                     return (
-                      <details className="group mt-2 text-[10px] font-mono text-[#5f8691]">
-                        <summary className="cursor-pointer select-none hover:text-[#46e8f6] transition-colors flex items-center gap-1 opacity-70 hover:opacity-100">
+                      <details className="group mt-2.5 text-[10.5px] font-mono text-[#6F87A1]">
+                        <summary className="cursor-pointer select-none hover:text-[var(--hud-accent)] transition-colors flex items-center gap-1.5">
                           <span className="inline-block transition-transform group-open:rotate-90">▸</span>
                           <span>Tool receipts ({visibleReceipts.length})</span>
                         </summary>
-                        <div className="mt-1 space-y-0.5 pl-3 border-l border-white/[0.08]">
+                        <div className="mt-1.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 space-y-1">
                           {visibleReceipts.map((r, idx) => (
                             <div key={idx}>
                               <span className={r.ok ? 'text-emerald-400' : 'text-rose-400'}>
@@ -670,7 +669,7 @@ export function HomeStage({
       {/* Live voice input transcript */}
       {liveInputTranscript && (
         <div className="flex justify-end w-full">
-          <div className="max-w-[85%] rounded-2xl border border-[#38d4e0]/15 bg-[#0c1826]/60 backdrop-blur-md px-4 py-2 text-xs italic text-[#cde6ec]">
+          <div className="max-w-[78%] rounded-2xl border border-[var(--hud-accent)]/25 bg-[#0B1525]/85 backdrop-blur-md px-4 py-2 text-xs italic text-[#D4E6F5]">
             {liveInputTranscript}
           </div>
         </div>
@@ -679,7 +678,7 @@ export function HomeStage({
       {/* Live voice output transcript */}
       {liveOutputTranscript && (
         <div className="flex justify-start w-full">
-          <div className="w-full font-sans text-[15px] leading-[1.65] text-[#eef9fb]">
+          <div className="w-full font-sans text-[14.5px] leading-[1.68] text-[#EEF5FD]">
             <ModernAIMessage text={liveOutputTranscript} />
           </div>
         </div>
@@ -715,33 +714,44 @@ export function HomeStage({
           onAddChatAttachments(files);
         }
       }}
-      className="relative flex h-full w-full flex-col overflow-hidden bg-[#03060b]"
+      className="relative flex h-full w-full flex-col overflow-hidden bg-[#04070D]"
       style={{
-        background: `radial-gradient(ellipse 110% 80% at 50% 0%, ${hudAccentSoft} 0%, #03060B 68%, #020408 100%)`,
+        background: `radial-gradient(ellipse 110% 75% at 50% 0%, ${hudAccentSoft} 0%, #04070D 66%, #03050A 100%)`,
       }}
     >
-      {/* Holographic Full-Screen Drag-and-Drop Glow Zone */}
+      {/* Drag-and-Drop Overlay */}
       {isDraggingOver && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#05111ee6] border-2 border-dashed border-[#38d4e0] backdrop-blur-md animate-in fade-in duration-150 pointer-events-none">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#38d4e0]/20 text-[#38d4e0] shadow-[0_0_30px_rgba(56,212,224,0.4)] mb-4 animate-bounce">
-            <span className="font-mono text-2xl font-bold">+</span>
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#040914]/92 border-2 border-dashed border-[var(--hud-accent)]/70 backdrop-blur-md animate-in fade-in duration-150 pointer-events-none">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/15 text-[var(--hud-accent)] mb-3.5">
+            <Plus className="h-6 w-6" />
           </div>
-          <h3 className="font-display text-lg font-semibold text-[#f0f8ff] tracking-wide">
-            Drop into J.A.R.V.I.S. Chat
+          <h3 className="font-display text-lg font-semibold text-[#F0F6FD] tracking-tight">
+            Drop files into J.A.R.V.I.S.
           </h3>
-          <p className="mt-1 text-xs text-[#7bb1cc]">
-            Images, videos, documents, spreadsheets & code
+          <p className="mt-1 text-xs text-[#8BA4C0]">
+            Images, documents, spreadsheets, and source code
           </p>
         </div>
       )}
-      {/* Permanent Cybernetic Ambient Glow & Blueprint Grid */}
+
+      {/* Subtle Spatial Dot Matrix */}
       <div
-        className="pointer-events-none absolute inset-0 opacity-60"
+        className="pointer-events-none absolute inset-0 opacity-40"
         style={{
-          backgroundImage: `radial-gradient(${hudAccent}18 1.2px, transparent 1.2px), linear-gradient(to bottom, ${hudAccent}08 1px, transparent 1px)`,
-          backgroundSize: '28px 28px, 100% 120px',
+          backgroundImage: `radial-gradient(${hudAccent}18 1px, transparent 1px)`,
+          backgroundSize: '28px 28px',
         }}
       />
+
+      {/* Precision Corner Reticles (Home Standby Only) */}
+      {!hasConversation && (
+        <div className="pointer-events-none absolute inset-4 z-[5]" aria-hidden="true">
+          <span style={{ borderColor: `${hudAccent}38` }} className="absolute top-0 left-0 h-4 w-4 border-t border-l rounded-tl-sm" />
+          <span style={{ borderColor: `${hudAccent}38` }} className="absolute top-0 right-0 h-4 w-4 border-t border-r rounded-tr-sm" />
+          <span style={{ borderColor: `${hudAccent}38` }} className="absolute bottom-0 left-0 h-4 w-4 border-b border-l rounded-bl-sm" />
+          <span style={{ borderColor: `${hudAccent}38` }} className="absolute bottom-0 right-0 h-4 w-4 border-b border-r rounded-br-sm" />
+        </div>
+      )}
 
       {/* Atmospheric Workbench Glow Arcs (Animated Drift) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -894,81 +904,92 @@ export function HomeStage({
               </div>
             </div>
 
-            {/* Chamfered Status Badge + Orbit Toggle cleanly below J.A.R.V.I.S. / Orbit */}
+            {/* Cohesive Floating Core Control Dock */}
             <div
-              className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 flex items-center gap-2 z-[45] transition-all duration-300 ${
-                coreOrbitOpen ? 'top-[calc(36%+234px)]' : 'top-[calc(36%+178px)]'
+              className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 z-[45] transition-all duration-300 ${
+                coreOrbitOpen ? 'top-[calc(36%+234px)]' : 'top-[calc(36%+176px)]'
               }`}
             >
-              <button
-                type="button"
-                onClick={() => {
-                  soundFx.play('target_lock');
-                  onToggleVoiceOrMic();
-                }}
-                style={{
-                  borderColor: `${hudAccent}88`,
-                  boxShadow: `0 0 20px ${hudAccentSoft}`,
-                  clipPath: 'polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px)',
-                }}
-                className="inline-flex items-center gap-2 border bg-[#061220]/90 px-5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.24em] text-white hover:bg-[#0b1f36] transition-all cursor-pointer"
-              >
-                {liveState === 'connected' && !micMuted ? (
-                  <Mic className="h-3 w-3 animate-pulse" style={{ color: hudAccent }} />
-                ) : (
-                  <MicOff className="h-3 w-3" style={{ color: hudAccent }} />
-                )}
-                <span>
-                  {isJarvisSpeaking
-                    ? 'SPEAKING'
-                    : isThinking
-                      ? 'PROCESSING'
-                      : liveState === 'connected' && !micMuted
-                        ? 'LISTENING'
-                        : 'STANDBY'}
-                </span>
-              </button>
+              <div className="jarvis-glass inline-flex items-center gap-0.5 rounded-2xl p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.play('target_lock');
+                    onToggleVoiceOrMic();
+                  }}
+                  style={
+                    liveState === 'connected' && !micMuted
+                      ? {
+                          backgroundColor: hudAccentSoft,
+                          color: hudAccent,
+                        }
+                      : undefined
+                  }
+                  className="inline-flex h-8 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-[#EEF5FD] hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {liveState === 'connected' && !micMuted ? (
+                    <Mic className="h-3.5 w-3.5" style={{ color: hudAccent }} />
+                  ) : (
+                    <MicOff className="h-3.5 w-3.5 text-[#8AA2BD]" />
+                  )}
+                  <span>
+                    {isJarvisSpeaking
+                      ? 'Speaking'
+                      : isThinking
+                        ? 'Processing'
+                        : liveState === 'connected' && !micMuted
+                          ? 'Listening'
+                          : 'Voice Standby'}
+                  </span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  soundFx.play('repulsor');
-                  setCoreOrbitOpen((v) => !v);
-                }}
-                style={{ borderColor: `${hudAccent}55` }}
-                className="rounded-full border bg-[#061220]/90 px-3 py-1.5 font-mono text-[10px] tracking-widest text-slate-300 hover:text-white transition-colors cursor-pointer"
-                title="Toggle 20-Node Radial Orbit"
-              >
-                {coreOrbitOpen ? 'CLOSE ORBIT' : 'ORBIT'}
-              </button>
+                <span className="mx-0.5 h-4 w-px bg-white/[0.09]" aria-hidden="true" />
 
-              <button
-                type="button"
-                onClick={() => {
-                  soundFx.play('hud_click');
-                  onOpenWidgetCreator?.();
-                }}
-                style={{ borderColor: `${hudAccent}55` }}
-                className="inline-flex items-center gap-1 rounded-full border bg-[#061220]/90 px-3 py-1.5 font-mono text-[10px] tracking-widest text-slate-300 hover:text-white transition-colors cursor-pointer"
-                title="Create a custom persistent HUD widget"
-              >
-                <Plus className="h-3 w-3" style={{ color: hudAccent }} />
-                <span>WIDGET</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.play('repulsor');
+                    setCoreOrbitOpen((v) => !v);
+                  }}
+                  className={`inline-flex h-8 items-center rounded-xl px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    coreOrbitOpen
+                      ? 'bg-white/[0.09] text-white'
+                      : 'text-[#A2B7CE] hover:bg-white/[0.06] hover:text-white'
+                  }`}
+                  title="Toggle 20-Node Radial Orbit"
+                >
+                  {coreOrbitOpen ? 'Close Orbit' : 'Orbit'}
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  soundFx.play('repulsor');
-                  onTogglePersona?.();
-                }}
-                style={{ borderColor: `${hudAccent}66`, color: hudAccent }}
-                className="inline-flex items-center gap-1 rounded-full border bg-[#061220]/90 px-3 py-1.5 font-mono text-[10px] tracking-widest hover:text-white transition-colors cursor-pointer"
-                title="Switch HUD Theme (J.A.R.V.I.S. / F.R.I.D.A.Y. / U.L.T.R.O.N. / E.D.I.T.H.)"
-              >
-                <Zap className="h-3 w-3" />
-                <span>{theme.label}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.play('hud_click');
+                    onOpenWidgetCreator?.();
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-xl px-3 text-xs font-medium text-[#A2B7CE] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                  title="Create a custom persistent HUD widget"
+                >
+                  <Plus className="h-3.5 w-3.5" style={{ color: hudAccent }} />
+                  <span>Widget</span>
+                </button>
+
+                <span className="mx-0.5 h-4 w-px bg-white/[0.09]" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.play('repulsor');
+                    onTogglePersona?.();
+                  }}
+                  style={{ color: hudAccent }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 font-mono text-[11px] font-medium tracking-wider hover:bg-white/[0.06] transition-colors cursor-pointer whitespace-nowrap"
+                  title="Switch HUD Theme (J.A.R.V.I.S. / F.R.I.D.A.Y. / U.L.T.R.O.N. / E.D.I.T.H.)"
+                >
+                  <Zap className="h-3 w-3" />
+                  <span>{theme.label}</span>
+                </button>
+              </div>
             </div>
           </>
         )}
@@ -983,29 +1004,26 @@ export function HomeStage({
         {/* Empty Screen Flex Spacer to keep the bottom input bar grounded */}
         {!hasConversation && <div className="flex-1 w-full pointer-events-none" />}
 
-          {/* Empty Screen: Left Tactical Waveform + Clock + Compact Lab SITREP */}
+          {/* Empty Screen: Left Signal Activity + Clock + Executive Sitrep */}
           {!hasConversation && (
-            <div className={`hidden lg:flex absolute left-6 xl:left-10 top-[42%] -translate-y-1/2 w-[225px] xl:w-[272px] flex-col gap-3.5 z-10 transition-opacity duration-300 ${coreOrbitOpen ? 'opacity-20' : 'opacity-100'}`}>
-              {/* Live IN/OUT Waveform Card */}
-              <div
-                style={{ borderColor: `${hudAccent}30` }}
-                className="rounded-xl border bg-[#050d17]/82 p-3.5 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.5)]"
-              >
-                <div className="mb-2 flex items-center justify-between font-mono text-[10px] tracking-wider text-slate-400">
+            <div className={`hidden lg:flex absolute left-6 xl:left-9 top-[43%] -translate-y-1/2 w-[232px] xl:w-[276px] flex-col gap-3.5 z-10 transition-opacity duration-300 ${coreOrbitOpen ? 'opacity-20' : 'opacity-100'}`}>
+              {/* Live Signal Waveform Card */}
+              <div className="jarvis-glass rounded-2xl p-4">
+                <div className="mb-2.5 flex items-center justify-between font-mono text-[10.5px] text-[#7F96B1] tabular-nums">
                   <span>
-                    IN:{' '}
-                    <span className="text-slate-200">
+                    In{' '}
+                    <span className="text-[#E6F0FA] font-medium">
                       {(0.4 + (wavePoints[wavePoints.length - 1] ?? 0.3) * 1.6).toFixed(1)} MB/s
                     </span>
                   </span>
                   <span>
-                    OUT:{' '}
-                    <span className="text-slate-200">
+                    Out{' '}
+                    <span className="text-[#E6F0FA] font-medium">
                       {(0.2 + Math.max(getOutputLevel(), getInputLevel()) * 1.4).toFixed(1)} MB/s
                     </span>
                   </span>
                 </div>
-                <div className="relative h-20 w-full overflow-hidden rounded border border-white/[0.05] bg-[#020710]">
+                <div className="relative h-20 w-full overflow-hidden rounded-xl border border-white/[0.06] bg-[#040811]">
                   <svg viewBox="0 0 240 84" className="h-full w-full">
                     <defs>
                       <linearGradient id="homeWaveFill" x1="0" y1="0" x2="0" y2="1">
@@ -1033,28 +1051,28 @@ export function HomeStage({
                 </div>
               </div>
 
-              {/* Large Clean Digital Clock + Date */}
-              <div className="pl-1">
-                <div className="flex items-start font-mono tracking-tight text-white">
-                  <span className="text-5xl font-light leading-none">
+              {/* Clean Digital Clock + Date */}
+              <div className="px-1 py-0.5">
+                <div className="flex items-baseline font-display tabular-nums tracking-tight text-[#F3F8FE]">
+                  <span className="text-[46px] font-light leading-none">
                     {String(hudNow.getHours()).padStart(2, '0')}
                   </span>
-                  <span className="mx-0.5 text-5xl font-light leading-none animate-pulse" style={{ color: hudAccent }}>
+                  <span className="mx-0.5 text-[42px] font-light leading-none opacity-75" style={{ color: hudAccent }}>
                     :
                   </span>
-                  <span className="text-5xl font-light leading-none">
+                  <span className="text-[46px] font-light leading-none">
                     {String(hudNow.getMinutes()).padStart(2, '0')}
                   </span>
-                  <span style={{ color: hudAccent }} className="ml-1.5 mt-0.5 text-sm font-medium">
+                  <span style={{ color: hudAccent }} className="ml-2 font-mono text-xs font-medium opacity-85">
                     {String(hudNow.getSeconds()).padStart(2, '0')}
                   </span>
                 </div>
-                <div className="mt-1.5 font-mono text-[10px] tracking-[0.2em] text-slate-400">
-                  {hudNow.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}
+                <div className="mt-1.5 text-xs font-medium text-[#7F96B1]">
+                  {hudNow.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
                 </div>
               </div>
 
-              {/* Compact Lab SITREP Pill */}
+              {/* Executive Sitrep Action Card */}
               <button
                 type="button"
                 onClick={() =>
@@ -1062,32 +1080,35 @@ export function HomeStage({
                     'Jarvis, give me an ambient lab SITREP on my active projects, hardware blockers, and system readiness.'
                   )
                 }
-                style={{ borderColor: `${hudAccent}30` }}
-                className="flex items-center justify-between rounded-xl border bg-[#050d17]/80 px-3.5 py-2.5 text-left hover:bg-[#091728] transition-colors cursor-pointer"
+                className="jarvis-glass group flex items-center justify-between rounded-2xl px-4 py-3 text-left hover:border-white/[0.16] transition-all cursor-pointer"
               >
                 <div>
-                  <div className="font-mono text-[10px] font-semibold tracking-wider" style={{ color: hudAccent }}>
-                    LAB SITREP // SEC-01
+                  <div className="font-display text-xs font-semibold text-[#EEF5FD] group-hover:text-white">
+                    Executive Sitrep
                   </div>
-                  <div className="mt-0.5 font-mono text-[10px] text-slate-400">
-                    {vaultItems.length} vault · {pendingTasks.length} directives
+                  <div className="mt-0.5 font-mono text-[10.5px] text-[#7D94AF] tabular-nums">
+                    {vaultItems.length} notes · {pendingTasks.length} directives
                   </div>
                 </div>
-                <Volume2 className="h-3.5 w-3.5 shrink-0" style={{ color: hudAccent }} />
+                <div
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] group-hover:bg-[var(--hud-accent)]/12 transition-colors"
+                >
+                  <Volume2 className="h-3.5 w-3.5 shrink-0" style={{ color: hudAccent }} />
+                </div>
               </button>
 
               {/* Live Now Playing Card (shown whenever music/video is loaded) */}
               {media.currentTrack && (
-                <div className="relative flex flex-col rounded-2xl border border-[#38d4e0]/25 bg-[#070D18]/85 p-4 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-left-4 duration-300">
-                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.06]">
+                <div className="jarvis-glass relative flex flex-col rounded-2xl p-4 animate-in fade-in slide-in-from-left-4 duration-300">
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
                     <div className="flex items-center gap-2">
                       <JarvisMusicVisualizerPill isPlaying={media.isPlaying} variant="inline" />
-                      <span className="font-mono text-[10.5px] font-semibold tracking-wider text-[#38d4e0]">
-                        {media.isPlaying ? 'NOW PLAYING' : 'PAUSED'}
+                      <span className="text-[11px] font-medium" style={{ color: hudAccent }}>
+                        {media.isPlaying ? 'Now Playing' : 'Paused'}
                       </span>
                     </div>
-                    <span className="rounded-full border border-[#38d4e0]/25 bg-[#38d4e0]/10 px-2 py-0.5 font-mono text-[9px] uppercase text-[#7ceeff]">
-                      {media.currentTrack.isVideo ? 'VIDEO' : 'AUDIO'}
+                    <span className="font-mono text-[10px] text-[#7A94B0]">
+                      {media.currentTrack.isVideo ? 'Video' : 'Audio'}
                     </span>
                   </div>
 
@@ -1099,7 +1120,7 @@ export function HomeStage({
                         className="h-11 w-11 rounded-xl object-cover border border-white/[0.1] shrink-0"
                       />
                     ) : (
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#38d4e0]/25 bg-[#38d4e0]/10 text-[#38d4e0] shrink-0">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)] shrink-0">
                         <Music className="h-5 w-5" />
                       </div>
                     )}
@@ -1107,7 +1128,7 @@ export function HomeStage({
                       <div className="truncate text-xs font-semibold text-[#EEF4FC]">
                         {media.currentTrack.title}
                       </div>
-                      <div className="truncate font-mono text-[10.5px] text-[#7c97ae] mt-0.5">
+                      <div className="truncate text-[11px] text-[#7D94AF] mt-0.5">
                         {media.currentTrack.artist}
                       </div>
                     </div>
@@ -1117,8 +1138,9 @@ export function HomeStage({
                   <div className="mt-3 space-y-1">
                     <div className="h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
                       <div
-                        className="h-full rounded-full bg-[#38d4e0] transition-all duration-300"
+                        className="h-full rounded-full transition-all duration-300"
                         style={{
+                          backgroundColor: hudAccent,
                           width: `${Math.min(
                             100,
                             Math.max(
@@ -1129,7 +1151,7 @@ export function HomeStage({
                         }}
                       />
                     </div>
-                    <div className="flex justify-between font-mono text-[9.5px] text-[#6d859c]">
+                    <div className="flex justify-between font-mono text-[9.5px] text-[#6E85A0] tabular-nums">
                       <span>{formatMmSs(media.positionMs)}</span>
                       <span>{formatMmSs(media.currentTrack.durationMs)}</span>
                     </div>
@@ -1141,7 +1163,7 @@ export function HomeStage({
                       type="button"
                       onClick={() => void mediaControl.prevTrack()}
                       title="Previous Track"
-                      className="rounded-lg border border-white/[0.07] bg-white/[0.03] p-1.5 text-[#9cb6c9] hover:border-[#38d4e0]/40 hover:text-white transition-colors cursor-pointer"
+                      className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-1.5 text-[#9CB4CE] hover:border-white/[0.18] hover:text-white transition-colors cursor-pointer"
                     >
                       <SkipBack className="h-3.5 w-3.5" />
                     </button>
@@ -1149,7 +1171,8 @@ export function HomeStage({
                       type="button"
                       onClick={() => mediaControl.togglePlay()}
                       title={media.isPlaying ? 'Pause' : 'Play'}
-                      className="rounded-full bg-[#38d4e0] p-2 text-[#03121a] shadow-[0_0_14px_rgba(56,212,224,0.45)] hover:bg-[#67e4f9] transition-transform hover:scale-105 cursor-pointer"
+                      style={{ backgroundColor: hudAccent }}
+                      className="rounded-xl p-2 text-[#04070D] hover:brightness-110 transition-all cursor-pointer"
                     >
                       {media.isPlaying ? (
                         <Pause className="h-3.5 w-3.5" />
@@ -1161,7 +1184,7 @@ export function HomeStage({
                       type="button"
                       onClick={() => void mediaControl.nextTrack()}
                       title="Next Track"
-                      className="rounded-lg border border-white/[0.07] bg-white/[0.03] p-1.5 text-[#9cb6c9] hover:border-[#38d4e0]/40 hover:text-white transition-colors cursor-pointer"
+                      className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-1.5 text-[#9CB4CE] hover:border-white/[0.18] hover:text-white transition-colors cursor-pointer"
                     >
                       <SkipForward className="h-3.5 w-3.5" />
                     </button>
@@ -1171,23 +1194,22 @@ export function HomeStage({
             </div>
           )}
 
-          {/* Empty Screen: Right SYSTEM STATUS + Holographic World Map & Knowledge Galaxy */}
+          {/* Empty Screen: Right System Telemetry + World Map */}
           {!hasConversation && (
-            <div className={`hidden lg:flex absolute right-6 xl:right-10 top-[42%] -translate-y-1/2 w-[235px] xl:w-[288px] flex-col gap-3.5 z-10 transition-opacity duration-300 ${coreOrbitOpen ? 'opacity-20' : 'opacity-100'}`}>
-              {/* Card 1: SYSTEM STATUS Segmented Telemetry Plate */}
-              <div
-                style={{ borderColor: `${hudAccent}30` }}
-                className="rounded-xl border bg-[#050d17]/82 p-4 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.5)]"
-              >
-                <div className="mb-3 flex items-center gap-2 font-mono text-[10.5px] font-semibold tracking-[0.2em] text-slate-200">
-                  <span className="h-1.5 w-1.5 rotate-45" style={{ backgroundColor: hudAccent }} />
-                  <span>SYSTEM STATUS</span>
+            <div className={`hidden lg:flex absolute right-6 xl:right-9 top-[43%] -translate-y-1/2 w-[238px] xl:w-[288px] flex-col gap-3.5 z-10 transition-opacity duration-300 ${coreOrbitOpen ? 'opacity-20' : 'opacity-100'}`}>
+              {/* Card 1: System Telemetry Plate */}
+              <div className="jarvis-glass rounded-2xl p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: hudAccent }} />
+                  <span className="font-display text-[11px] font-medium tracking-[0.06em] text-[#DCE8F6]">
+                    System Telemetry
+                  </span>
                 </div>
 
-                <div className="space-y-2.5 font-mono text-[10px]">
+                <div className="space-y-2.5 font-mono text-[10.5px] tabular-nums">
                   {[
                     {
-                      label: `CPU load · ${osTelemetry?.cpuCores ?? '--'} cores`,
+                      label: `CPU · ${osTelemetry?.cpuCores ?? '--'} cores`,
                       pct: osTelemetry?.cpuPercent ?? 0,
                     },
                     {
@@ -1202,9 +1224,9 @@ export function HomeStage({
                     const filled = Math.round((Math.max(0, Math.min(100, row.pct)) / 100) * 26);
                     return (
                       <div key={row.label}>
-                        <div className="mb-1 flex justify-between text-slate-400">
+                        <div className="mb-1 flex justify-between text-[#88A0BB]">
                           <span>{row.label}</span>
-                          <span className="text-slate-200">{row.pct}%</span>
+                          <span className="text-[#EEF5FD] font-medium">{row.pct}%</span>
                         </div>
                         <div className="flex items-center gap-[2px]">
                           {Array.from({ length: 26 }).map((_, idx) => (
@@ -1212,9 +1234,9 @@ export function HomeStage({
                               key={idx}
                               style={{
                                 backgroundColor: idx < filled ? hudAccent : 'rgba(255,255,255,0.07)',
-                                boxShadow: idx < filled ? `0 0 5px ${hudAccent}66` : undefined,
+                                opacity: idx < filled ? 0.92 : 1,
                               }}
-                              className="h-[5px] flex-1 rounded-[1px]"
+                              className="h-[5px] flex-1 rounded-[1.5px]"
                             />
                           ))}
                         </div>
@@ -1223,18 +1245,18 @@ export function HomeStage({
                   })}
                 </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2 font-mono">
+                <div className="mt-3.5 flex items-center justify-between border-t border-white/[0.07] pt-2.5 font-mono tabular-nums">
                   <div>
-                    <div className="text-[9px] text-slate-500">Uptime</div>
-                    <div className="text-xs text-slate-200">
+                    <div className="text-[10px] text-[#6B829D]">Uptime</div>
+                    <div className="text-xs font-medium text-[#E5EFFA]">
                       {osTelemetry
                         ? `${Math.floor(osTelemetry.uptimeSec / 86400)}d ${Math.floor((osTelemetry.uptimeSec % 86400) / 3600)}h`
                         : '--'}
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-[9px] text-slate-500">Processes</div>
-                    <div className="text-xs text-slate-200">{osTelemetry?.processCount ?? '--'}</div>
+                    <div className="text-[10px] text-[#6B829D]">Processes</div>
+                    <div className="text-xs font-medium text-[#E5EFFA]">{osTelemetry?.processCount ?? '--'}</div>
                   </div>
                 </div>
               </div>
@@ -1297,15 +1319,17 @@ export function HomeStage({
               {hasConversation && (
                 <div
                   ref={threadRef}
-                  className={`chat-scroll-area relative flex-1 w-full overflow-y-auto pt-3 pb-6 space-y-6 ${
-                    hasCanvasWidgets ? 'px-5 sm:px-6' : 'px-6 sm:px-10 lg:px-16'
+                  className={`chat-scroll-area relative flex-1 w-full overflow-y-auto pt-4 pb-6 ${
+                    hasCanvasWidgets ? 'px-5 sm:px-6' : 'px-5 sm:px-8'
                   }`}
                 >
-                  {renderChatMessages()}
+                  <div className={`space-y-6 ${hasCanvasWidgets ? 'w-full' : 'mx-auto w-full max-w-[820px]'}`}>
+                    {renderChatMessages()}
+                  </div>
                 </div>
               )}
 
-              {/* Quick-Launch Stark v2 Starter Chips on Empty Home Stage */}
+              {/* Quick-Launch Starter Actions on Empty Home Stage */}
               {!hasConversation && (
                 <div className="w-full flex flex-wrap items-center justify-center gap-2 px-6 pb-3">
                   {[
@@ -1341,10 +1365,10 @@ export function HomeStage({
                         key={chip.label}
                         type="button"
                         onClick={() => onSubmitTypedMessage(chip.prompt)}
-                        style={{ animationDelay: `${idx * 55}ms` }}
-                        className="jarvis-chip-enter inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-[#070d18]/80 px-3.5 py-1.5 text-[11.5px] font-medium text-[#a3bdd4] hover:border-[var(--hud-accent)]/50 hover:bg-[var(--hud-accent)]/15 hover:text-white hover:-translate-y-0.5 hover:shadow-[0_6px_20px_-6px_var(--hud-accent-glow)] active:scale-95 transition-all duration-200 cursor-pointer backdrop-blur-xl shadow-sm"
+                        style={{ animationDelay: `${idx * 45}ms` }}
+                        className="jarvis-chip-enter inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#080F1C]/80 px-3.5 py-2 text-xs font-medium text-[#AEC3DA] hover:border-[var(--hud-accent)]/45 hover:bg-white/[0.05] hover:text-white transition-all duration-150 cursor-pointer backdrop-blur-xl whitespace-nowrap"
                       >
-                        <ChipIcon className="h-3 w-3 text-[var(--hud-accent)]" />
+                        <ChipIcon className="h-3.5 w-3.5 text-[var(--hud-accent)] shrink-0" />
                         <span>{chip.label}</span>
                       </button>
                     );
@@ -1352,9 +1376,9 @@ export function HomeStage({
                   <button
                     type="button"
                     onClick={() => setBarehandsActive(true)}
-                    className="jarvis-chip-enter inline-flex items-center gap-1.5 rounded-full border border-[var(--hud-accent)]/35 bg-[#07101d]/85 px-3.5 py-1.5 text-[11.5px] font-medium text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/70 hover:bg-[var(--hud-accent)]/20 hover:text-white hover:-translate-y-0.5 hover:shadow-[0_6px_20px_-6px_var(--hud-accent-glow)] active:scale-95 transition-all duration-200 cursor-pointer backdrop-blur-xl shadow-sm"
+                    className="jarvis-chip-enter inline-flex items-center gap-2 rounded-xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 px-3.5 py-2 text-xs font-medium text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/60 hover:bg-[var(--hud-accent)]/18 hover:text-white transition-all duration-150 cursor-pointer backdrop-blur-xl whitespace-nowrap"
                   >
-                    <Hand className="h-3 w-3 text-[var(--hud-accent)]" />
+                    <Hand className="h-3.5 w-3.5 shrink-0" />
                     <span>Barehands AR</span>
                   </button>
                 </div>

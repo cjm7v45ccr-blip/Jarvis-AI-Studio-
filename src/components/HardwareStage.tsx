@@ -414,34 +414,28 @@ export function HardwareStage() {
   });
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#03060B] text-slate-100">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#04070D] text-[#EEF4FC]">
       {/* Toast Notification */}
       {notification && (
-        <div className="absolute top-4 right-4 z-50 flex items-center gap-2 rounded-xl border border-[#38d4e0]/40 bg-[#071320]/95 px-4 py-2.5 text-xs text-[#dffaff] shadow-[0_8px_32px_rgba(0,0,0,0.6),0_0_16px_rgba(56,212,224,0.3)] backdrop-blur-md animate-in fade-in duration-200">
-          <CheckCircle2 className="h-4 w-4 text-[#46e8f6]" />
+        <div className="jarvis-glass absolute top-4 right-4 z-50 flex items-center gap-2 rounded-xl border-[var(--hud-accent)]/35 px-4 py-2.5 text-xs text-[#F1F6FC] shadow-2xl animate-in fade-in duration-200">
+          <CheckCircle2 className="h-4 w-4 text-[var(--hud-accent)] shrink-0" />
           <span>{notification}</span>
         </div>
       )}
 
       {/* Top Header Bar with User Profile Switcher */}
-      <div className="relative z-10 shrink-0 border-b border-white/[0.07] bg-[#050B14]/80 px-6 py-4 backdrop-blur-md">
+      <div className="relative z-10 shrink-0 border-b border-white/[0.07] bg-[#050A13]/92 px-6 py-4 backdrop-blur-md">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#38d4e0]/30 bg-[#38d4e0]/10 text-[#46e8f6] shadow-[0_0_16px_rgba(56,212,224,0.15)]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
               <Cpu className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-                <h1 className="font-display text-base font-semibold text-[#EEF4FC] shrink-0">
-                  Personal Hardware & Smart Home Hub
-                </h1>
-                <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wide text-emerald-400 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                  <span className="whitespace-nowrap">Local & Cloud</span>
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-[#7A879C]">
-                Connected directly to J.A.R.V.I.S. neural voice & function execution tools
+              <h1 className="font-display text-lg font-semibold tracking-tight text-[#F1F6FC]">
+                Hardware & Smart Home Hub
+              </h1>
+              <p className="mt-0.5 text-xs text-[#7F93AA]">
+                Local & cloud bridges connected directly to J.A.R.V.I.S. voice and tool execution
               </p>
             </div>
           </div>
@@ -452,9 +446,9 @@ export function HardwareStage() {
             <button
               type="button"
               onClick={() => setIsCreateDeviceOpen(true)}
-              className="flex items-center gap-1.5 rounded-xl border border-[#38d4e0]/50 bg-gradient-to-r from-[#0d2e4d] to-[#124268] px-3.5 py-1.5 text-xs font-semibold text-[#eef9fb] hover:border-[#46e8f6] hover:shadow-[0_0_16px_rgba(56,212,224,0.35)] transition-all cursor-pointer shrink-0"
+              className="flex items-center gap-1.5 rounded-xl border border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/16 px-3.5 py-1.5 text-xs font-semibold text-[#F1F6FC] hover:bg-[var(--hud-accent)]/26 transition-all whitespace-nowrap cursor-pointer shrink-0"
             >
-              <Plus className="h-3.5 w-3.5 text-[#46e8f6]" />
+              <Plus className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
               <span>Add Device</span>
             </button>
 
@@ -462,22 +456,22 @@ export function HardwareStage() {
             <button
               type="button"
               onClick={() => setIsCreatePluginOpen(true)}
-              className="flex items-center gap-1.5 rounded-xl border border-[#38d4e0]/30 bg-[#38d4e0]/10 px-3 py-1.5 text-xs font-medium text-[#46e8f6] hover:border-[#46e8f6] hover:bg-[#38d4e0]/20 hover:text-white transition-all cursor-pointer shadow-sm shrink-0"
+              className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#DCE8F4] hover:border-[var(--hud-accent)]/40 hover:text-white transition-all whitespace-nowrap cursor-pointer shrink-0"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
               <span>New Plugin</span>
             </button>
 
-            {/* Active User Switcher Pill */}
+            {/* Active User Switcher */}
             <button
               type="button"
               onClick={() => setIsProfileModalOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#081524]/80 px-3 py-1.5 text-xs text-[#eef9fb] hover:border-[#38d4e0]/40 hover:bg-[#0c1f35]/90 transition-all cursor-pointer shadow-sm shrink-0"
+              className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#070E1A]/90 px-3 py-1.5 text-xs text-[#EEF4FC] hover:border-[var(--hud-accent)]/40 transition-all whitespace-nowrap cursor-pointer shrink-0"
               title="Switch or create user hardware profiles"
             >
-              <User className="h-3.5 w-3.5 text-[#46e8f6]" />
+              <User className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
               <span className="font-medium">{activeUser.name}</span>
-              <ChevronDown className="h-3 w-3 text-[#7A879C]" />
+              <ChevronDown className="h-3 w-3 text-[#7F93AA]" />
             </button>
 
             {/* Hidden JSON file input */}
@@ -490,14 +484,14 @@ export function HardwareStage() {
             />
 
             {/* Import / Export utility group */}
-            <div className="flex items-center gap-1 bg-white/[0.02] p-0.5 rounded-xl border border-white/[0.06] shrink-0">
+            <div className="flex items-center gap-1 bg-white/[0.025] p-0.5 rounded-xl border border-white/[0.07] shrink-0">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 title="Import hardware configuration JSON"
-                className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-[#a8c7d0] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-[#9BB0C6] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
               >
-                <Upload className="h-3.5 w-3.5 text-[#38d4e0]" />
+                <Upload className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                 <span className="hidden sm:inline">Import</span>
               </button>
 
@@ -505,9 +499,9 @@ export function HardwareStage() {
                 type="button"
                 onClick={handleExportJson}
                 title="Export hardware configuration JSON"
-                className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-[#a8c7d0] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-[#9BB0C6] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5 text-[#38d4e0]" />
+                <Download className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                 <span className="hidden sm:inline">Export</span>
               </button>
             </div>
@@ -515,15 +509,15 @@ export function HardwareStage() {
         </div>
 
         {/* Tab Switcher & Filter Controls */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.05] pt-3">
-          <div className="flex items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-3">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setActiveTab('devices')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+              className={`rounded-xl border px-3.5 py-1.5 text-xs font-medium tabular-nums whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'devices'
-                  ? 'border border-[#38d4e0]/40 bg-[#38d4e0]/15 text-[#46e8f6] shadow-sm'
-                  : 'text-[#7A879C] hover:bg-white/[0.04] hover:text-white'
+                  ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 text-[#F1F6FC]'
+                  : 'border-transparent text-[#859BB2] hover:bg-white/[0.04] hover:text-white'
               }`}
             >
               Personal Devices ({devices.length})
@@ -531,10 +525,10 @@ export function HardwareStage() {
             <button
               type="button"
               onClick={() => setActiveTab('plugins')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+              className={`rounded-xl border px-3.5 py-1.5 text-xs font-medium tabular-nums whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'plugins'
-                  ? 'border border-[#38d4e0]/40 bg-[#38d4e0]/15 text-[#46e8f6] shadow-sm'
-                  : 'text-[#7A879C] hover:bg-white/[0.04] hover:text-white'
+                  ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 text-[#F1F6FC]'
+                  : 'border-transparent text-[#859BB2] hover:bg-white/[0.04] hover:text-white'
               }`}
             >
               Active Plugins ({plugins.length})
@@ -544,12 +538,12 @@ export function HardwareStage() {
           {activeTab === 'devices' && devices.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               {/* Room Filter */}
-              <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-[#07101C]/80 px-2 py-1 text-xs">
-                <span className="text-[#6F7C91] text-[11px]">Room:</span>
+              <div className="flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#060C18] px-2.5 py-1.5 text-xs">
+                <span className="text-[#758CA3] text-[11px]">Room:</span>
                 <select
                   value={selectedRoom}
                   onChange={(e) => setSelectedRoom(e.target.value)}
-                  className="bg-transparent font-medium text-[#cde6ec] outline-none cursor-pointer"
+                  className="bg-transparent font-medium text-[#E5EFFA] outline-none cursor-pointer"
                 >
                   <option value="all" className="bg-[#07101C]">All Rooms</option>
                   {rooms.map((r) => (
@@ -561,12 +555,12 @@ export function HardwareStage() {
               </div>
 
               {/* Type Filter */}
-              <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-[#07101C]/80 px-2 py-1 text-xs">
-                <span className="text-[#6F7C91] text-[11px]">Type:</span>
+              <div className="flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#060C18] px-2.5 py-1.5 text-xs">
+                <span className="text-[#758CA3] text-[11px]">Type:</span>
                 <select
                   value={selectedType}
                   onChange={(e) => setSelectedType(e.target.value)}
-                  className="bg-transparent font-medium text-[#cde6ec] outline-none cursor-pointer"
+                  className="bg-transparent font-medium text-[#E5EFFA] outline-none cursor-pointer"
                 >
                   <option value="all" className="bg-[#07101C]">All Types</option>
                   <option value="light" className="bg-[#07101C]">Lights</option>
@@ -590,30 +584,30 @@ export function HardwareStage() {
         {activeTab === 'devices' && (
           <div>
             {devices.length === 0 ? (
-              /* Completely Clean Zero-Presets Empty State */
-              <div className="my-auto flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#38d4e0]/20 bg-[#06101c]/40 p-12 text-center max-w-xl mx-auto mt-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#38d4e0]/30 bg-[#38d4e0]/10 text-[#46e8f6] shadow-[0_0_24px_rgba(56,212,224,0.2)] mb-4">
+              /* Clean Zero-Presets Empty State */
+              <div className="jarvis-panel my-auto flex flex-col items-center justify-center rounded-2xl border-dashed p-12 text-center max-w-xl mx-auto mt-8">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)] mb-4">
                   <Sliders className="h-7 w-7" />
                 </div>
-                <h3 className="font-display text-lg font-semibold text-slate-100">
+                <h3 className="font-display text-lg font-semibold text-[#F1F6FC]">
                   No devices configured for {activeUser.name}
                 </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#7A879C] max-w-md">
-                  No preset devices are installed. You have full freedom to add your personal smart home accessories, lights, thermostat, or custom hardware webhooks.
+                <p className="mt-2 text-xs leading-relaxed text-[#7F93AA] max-w-md">
+                  No preset devices are installed. Add your personal smart home accessories, lights, thermostat, or custom hardware webhooks.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                   <button
                     type="button"
                     onClick={() => setIsCreateDeviceOpen(true)}
-                    className="flex items-center gap-2 rounded-xl border border-[#38d4e0]/50 bg-[#38d4e0]/20 px-4 py-2 text-xs font-semibold text-[#eef9fb] hover:bg-[#38d4e0]/30 hover:border-[#46e8f6] transition-all cursor-pointer shadow-sm"
+                    className="flex items-center gap-2 rounded-xl border border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/16 px-4 py-2 text-xs font-semibold text-[#F1F6FC] hover:bg-[var(--hud-accent)]/26 transition-all cursor-pointer"
                   >
-                    <Plus className="h-4 w-4 text-[#46e8f6]" />
+                    <Plus className="h-4 w-4 text-[var(--hud-accent)]" />
                     <span>Add First Personal Device</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setIsCreatePluginOpen(true)}
-                    className="flex items-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.04] px-4 py-2 text-xs text-[#a8c7d0] hover:text-white transition-colors cursor-pointer"
+                    className="flex items-center gap-2 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-2 text-xs text-[#C7D7E8] hover:text-white transition-colors cursor-pointer"
                   >
                     <Cpu className="h-4 w-4" />
                     <span>Connect Bridge or Webhook</span>
@@ -635,7 +629,7 @@ export function HardwareStage() {
                   return (
                     <div
                       key={device.id}
-                      className="group relative flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#070E1A]/80 p-5 shadow-xl backdrop-blur-md transition-all duration-200 hover:border-[#38d4e0]/35 hover:bg-[#0A1424]/90"
+                      className="jarvis-panel group relative flex flex-col justify-between rounded-2xl p-5 transition-all duration-200 hover:border-[var(--hud-accent)]/35"
                     >
                       {/* Top Header: Device Name & Quick Power Toggle */}
                       <div>
@@ -830,14 +824,14 @@ export function HardwareStage() {
                       </div>
 
                       {/* Footer: Webhook/Online status & Edit/Delete actions */}
-                      <div className="mt-3 flex items-center justify-between pt-2.5 border-t border-white/[0.05] text-[10px] font-mono text-[#556377]">
+                      <div className="mt-3 flex items-center justify-between pt-2.5 border-t border-white/[0.06] text-[11px] text-[#7D92A8]">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="flex items-center gap-1.5 text-emerald-400 font-medium shrink-0">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                             <span>Online</span>
                           </span>
                           {device.webhookUrl && (
-                            <span className="text-[#38d4e0]/70 truncate max-w-[110px]" title={device.webhookUrl}>
+                            <span className="text-[var(--hud-accent)]/80 truncate max-w-[110px]" title={device.webhookUrl}>
                               · bound
                             </span>
                           )}
@@ -869,55 +863,54 @@ export function HardwareStage() {
 
                 {/* Companion Voice Telemetry & Network Card */}
                 {filteredDevices.length < 3 && (
-                  <div className="relative flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#060D18]/60 p-5 backdrop-blur-md transition-all hover:border-[#38d4e0]/30">
+                  <div className="jarvis-panel relative flex flex-col justify-between rounded-2xl p-5 transition-all hover:border-[var(--hud-accent)]/30">
                     <div>
                       <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
                         <div className="flex items-center gap-2.5">
-                          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#38d4e0]/30 bg-[#38d4e0]/10 text-[#46e8f6]">
-                            <Sparkles className="h-4.5 w-4.5 text-[#38d4e0]" />
+                          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
+                            <Sparkles className="h-4 w-4" />
                           </div>
                           <div>
-                            <h3 className="font-display text-sm font-semibold text-slate-100">
+                            <h3 className="font-display text-sm font-semibold text-[#F1F6FC]">
                               Voice & Neural Integration
                             </h3>
-                            <p className="font-mono text-[10px] text-[#7A879C]">Active Voice Controller</p>
+                            <p className="text-[11px] text-[#7F93AA]">Active Voice Controller</p>
                           </div>
                         </div>
-                        <span className="flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[9px] font-mono text-emerald-400">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          <span>SYNCHRONIZED</span>
+                        <span className="text-[11px] font-medium text-emerald-300">
+                          Synchronized
                         </span>
                       </div>
 
-                      <div className="mt-3.5 space-y-2.5 text-xs text-[#9BB0C1]">
-                        <p className="text-[11px] leading-relaxed">
-                          Your hardware is mapped directly into Jarvis's live tool execution context. Speak to Jarvis at any time:
+                      <div className="mt-3.5 space-y-2.5 text-xs text-[#9BB0C6]">
+                        <p className="text-[11.5px] leading-relaxed">
+                          Your hardware is mapped directly into J.A.R.V.I.S.&apos;s live tool execution context. Try saying:
                         </p>
                         <div className="space-y-1.5 font-mono text-[11px]">
-                          <div className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-[#03070E] px-3 py-1.5 text-[#cde6ec]">
-                            <span className="text-[#38d4e0]">›</span>
+                          <div className="flex items-center gap-2 rounded-lg border border-white/[0.06] bg-[#050A14] px-3 py-1.5 text-[#D8E7F4]">
+                            <span className="text-[var(--hud-accent)]">›</span>
                             <span>&quot;Turn on the light beam&quot;</span>
                           </div>
-                          <div className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-[#03070E] px-3 py-1.5 text-[#cde6ec]">
-                            <span className="text-[#38d4e0]">›</span>
+                          <div className="flex items-center gap-2 rounded-lg border border-white/[0.06] bg-[#050A14] px-3 py-1.5 text-[#D8E7F4]">
+                            <span className="text-[var(--hud-accent)]">›</span>
                             <span>&quot;Set light brightness to 80%&quot;</span>
                           </div>
-                          <div className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-[#03070E] px-3 py-1.5 text-[#cde6ec]">
-                            <span className="text-[#38d4e0]">›</span>
+                          <div className="flex items-center gap-2 rounded-lg border border-white/[0.06] bg-[#050A14] px-3 py-1.5 text-[#D8E7F4]">
+                            <span className="text-[var(--hud-accent)]">›</span>
                             <span>&quot;Change the beam color to cyan&quot;</span>
                           </div>
                         </div>
                       </div>
                     </div>
 
-                    <div className="mt-4 pt-3 border-t border-white/[0.04] flex items-center justify-between text-[10px] font-mono text-[#556377]">
-                      <span>{devices.length} {devices.length === 1 ? 'Device' : 'Devices'} Connected</span>
+                    <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-[#7D92A8]">
+                      <span className="tabular-nums">{devices.length} {devices.length === 1 ? 'device' : 'devices'} connected</span>
                       <button
                         type="button"
                         onClick={() => setIsCreateDeviceOpen(true)}
-                        className="text-[#38d4e0] hover:underline cursor-pointer"
+                        className="font-medium text-[var(--hud-accent)] hover:underline cursor-pointer"
                       >
-                        + Add Another Device
+                        + Add another device
                       </button>
                     </div>
                   </div>
@@ -934,23 +927,23 @@ export function HardwareStage() {
           <div>
             {plugins.length === 0 ? (
               /* Zero-Presets Plugin Empty State */
-              <div className="my-auto flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#38d4e0]/20 bg-[#06101c]/40 p-12 text-center max-w-xl mx-auto mt-8">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#38d4e0]/30 bg-[#38d4e0]/10 text-[#46e8f6] shadow-[0_0_24px_rgba(56,212,224,0.2)] mb-4">
+              <div className="jarvis-panel my-auto flex flex-col items-center justify-center rounded-2xl border-dashed p-12 text-center max-w-xl mx-auto mt-8">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)] mb-4">
                   <Cpu className="h-7 w-7" />
                 </div>
-                <h3 className="font-display text-lg font-semibold text-slate-100">
+                <h3 className="font-display text-lg font-semibold text-[#F1F6FC]">
                   No personal plugins installed for {activeUser.name}
                 </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#7A879C] max-w-md">
-                  Zero canned plugins. Add your local Home Assistant bridge, MQTT telemetry server, Shelly relays, or custom HTTP webhooks.
+                <p className="mt-2 text-xs leading-relaxed text-[#7F93AA] max-w-md">
+                  Add your local Home Assistant bridge, MQTT telemetry server, Shelly relays, or custom HTTP webhooks.
                 </p>
                 <div className="mt-6 flex items-center justify-center gap-3">
                   <button
                     type="button"
                     onClick={() => setIsCreatePluginOpen(true)}
-                    className="flex items-center gap-2 rounded-xl border border-[#38d4e0]/50 bg-[#38d4e0]/20 px-4 py-2 text-xs font-semibold text-[#eef9fb] hover:bg-[#38d4e0]/30 hover:border-[#46e8f6] transition-all cursor-pointer shadow-sm"
+                    className="flex items-center gap-2 rounded-xl border border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/16 px-4 py-2 text-xs font-semibold text-[#F1F6FC] hover:bg-[var(--hud-accent)]/26 transition-all cursor-pointer"
                   >
-                    <Plus className="h-4 w-4 text-[#46e8f6]" />
+                    <Plus className="h-4 w-4 text-[var(--hud-accent)]" />
                     <span>Create Personal Plugin</span>
                   </button>
                 </div>
@@ -965,20 +958,20 @@ export function HardwareStage() {
                   return (
                     <div
                       key={plugin.id}
-                      className="group relative flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#070E1A]/80 p-5 shadow-xl backdrop-blur-md transition-all duration-200 hover:border-[#38d4e0]/35 hover:bg-[#0A1424]/90"
+                      className="jarvis-panel group relative flex flex-col justify-between rounded-2xl p-5 transition-all duration-200 hover:border-[var(--hud-accent)]/35"
                     >
                       <div>
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-start gap-3">
-                            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#38d4e0]/30 bg-[#38d4e0]/10 text-[#46e8f6] shadow-[0_0_12px_rgba(56,212,224,0.25)]">
+                            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
                               <IconComponent className="h-5 w-5" />
                             </div>
                             <div>
-                              <h3 className="font-display text-sm font-semibold text-slate-100 group-hover:text-[#46e8f6] transition-colors">
+                              <h3 className="font-display text-sm font-semibold text-[#F1F6FC] group-hover:text-[var(--hud-accent)] transition-colors">
                                 {plugin.name}
                               </h3>
-                              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#7A879C]">
-                                <span className="uppercase text-[#38d4e0]">{plugin.protocol || plugin.category}</span>
+                              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#7F93AA]">
+                                <span className="uppercase text-[var(--hud-accent)]">{plugin.protocol || plugin.category}</span>
                                 <span>·</span>
                                 <span>By {plugin.author}</span>
                               </div>
@@ -986,30 +979,28 @@ export function HardwareStage() {
                           </div>
 
                           <span
-                            className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-semibold tracking-wider uppercase border ${
-                              plugin.enabled
-                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                                : 'border-slate-700 bg-slate-800 text-slate-400'
+                            className={`text-[11px] font-medium shrink-0 ${
+                              plugin.enabled ? 'text-emerald-300' : 'text-[#6D8298]'
                             }`}
                           >
-                            {plugin.enabled ? 'ACTIVE' : 'DISABLED'}
+                            {plugin.enabled ? 'Active' : 'Disabled'}
                           </span>
                         </div>
 
-                        <p className="mt-3 text-xs leading-relaxed text-[#8E9EB5]">
+                        <p className="mt-3 text-xs leading-relaxed text-[#8FA4BC]">
                           {plugin.description}
                         </p>
                       </div>
 
                       <div className="mt-5 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs">
-                        <span className="font-mono text-[11px] text-[#556377]">
+                        <span className="font-mono text-[11px] tabular-nums text-[#758CA3]">
                           {pluginDevices.length} bound devices
                         </span>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => togglePluginEnabled(plugin.id, !plugin.enabled)}
-                            className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs text-[#a8c7d0] hover:border-white/[0.2] hover:text-white transition-colors cursor-pointer"
+                            className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs text-[#C7D7E8] hover:border-white/[0.2] hover:text-white transition-colors cursor-pointer"
                           >
                             {plugin.enabled ? 'Disable' : 'Enable'}
                           </button>
@@ -1017,16 +1008,16 @@ export function HardwareStage() {
                             type="button"
                             onClick={() => handleOpenEditPlugin(plugin)}
                             title="Edit personal plugin configuration"
-                            className="flex items-center gap-1 rounded-lg border border-[#38d4e0]/30 bg-[#38d4e0]/10 px-2.5 py-1 text-xs font-medium text-[#46e8f6] hover:bg-[#38d4e0]/20 hover:border-[#46e8f6] transition-colors cursor-pointer"
+                            className="flex items-center gap-1 rounded-lg border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/12 px-2.5 py-1 text-xs font-medium text-[#EEF4FC] hover:bg-[var(--hud-accent)]/22 transition-colors cursor-pointer"
                           >
-                            <Pencil className="h-3 w-3" />
+                            <Pencil className="h-3 w-3 text-[var(--hud-accent)]" />
                             <span>Edit</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => deletePersonalPlugin(plugin.id)}
                             title="Delete personal plugin"
-                            className="rounded-lg border border-transparent p-1 text-[#556377] hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
+                            className="rounded-lg border border-transparent p-1 text-[#758CA3] hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

@@ -263,7 +263,7 @@ export function VaultPanel({
   };
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[#03060B] text-[#ECF2FA]">
+    <div className="flex h-full w-full overflow-hidden bg-[#04070D] text-[#EEF4FC]">
       {/* Left Directory Rail */}
       <aside
         onDragOver={(e) => {
@@ -282,27 +282,26 @@ export function VaultPanel({
             onUploadFiles(e.dataTransfer.files);
           }
         }}
-        className="relative flex w-[320px] lg:w-[350px] shrink-0 flex-col border-r border-white/[0.07] bg-[#040810]"
+        className="relative flex w-[320px] lg:w-[348px] shrink-0 flex-col border-r border-white/[0.07] bg-[#050912]"
       >
-        {/* Drag-over Holographic Drop Overlay */}
+        {/* Drag-over Drop Overlay */}
         {isDraggingOver && (
-          <div className="pointer-events-none absolute inset-2 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#38d9f5]/70 bg-[#05111e]/90 backdrop-blur-md">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#38d9f5]/15 border border-[#38d9f5]/40 text-[#38d9f5]">
+          <div className="pointer-events-none absolute inset-2 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--hud-accent)]/70 bg-[#050C18]/92 backdrop-blur-md">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--hud-accent)]/15 border border-[var(--hud-accent)]/35 text-[var(--hud-accent)]">
               <Upload className="h-5 w-5" />
             </div>
-            <span className="text-xs font-medium text-[#dffaff]">Drop files to ingest into Vault</span>
+            <span className="text-xs font-medium text-[#EEF5FD]">Drop files to ingest into Vault</span>
           </div>
         )}
 
         {/* Top Directory Header */}
-        <div className="border-b border-white/[0.06] px-4 pt-4 pb-3 bg-gradient-to-b from-[#08101c]/90 to-transparent">
+        <div className="border-b border-white/[0.07] px-4 pt-4 pb-3.5 bg-[#060B15]/85">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="h-2 w-2 rounded-full bg-[#38d9f5] shadow-[0_0_8px_#38d9f5] shrink-0" />
-              <h2 className="font-display text-sm font-semibold tracking-wide text-[#f0f6fc] truncate">
+            <div className="flex items-baseline gap-2 min-w-0">
+              <h2 className="font-display text-[15px] font-semibold tracking-tight text-[#F2F7FD] truncate">
                 Neural Vault
               </h2>
-              <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-[#7aa2b8] tabular-nums">
+              <span className="font-mono text-[11px] text-[#6F86A1] tabular-nums">
                 {items.length}
               </span>
             </div>
@@ -314,17 +313,17 @@ export function VaultPanel({
                   setCreatingNote(true);
                   setEditing(false);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[11.5px] font-medium text-slate-200 hover:border-[#38d9f5]/40 hover:bg-[#38d9f5]/10 hover:text-white transition-all cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.09] bg-white/[0.04] px-2.5 py-1.5 text-[11.5px] font-medium text-[#DCE8F6] hover:border-[var(--hud-accent)]/40 hover:bg-[var(--hud-accent)]/10 hover:text-white transition-all cursor-pointer"
                 title="Create a new knowledge note"
               >
-                <Plus className="h-3.5 w-3.5 text-[#38d9f5]" />
+                <Plus className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                 <span>Note</span>
               </button>
               <button
                 type="button"
                 disabled={uploadingFiles}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#38d9f5] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#03121a] shadow-[0_0_14px_rgba(56,217,245,0.28)] hover:bg-[#5ce3fa] disabled:opacity-50 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--hud-accent)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#04070D] hover:brightness-110 disabled:opacity-50 transition-all cursor-pointer"
                 title="Upload documents, code, spreadsheets, or images"
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -347,19 +346,19 @@ export function VaultPanel({
 
           {/* Search Input */}
           <div className="relative mt-3">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#5d7c8f]" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#647B95]" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter files, tags, or content…"
-              className="w-full rounded-xl border border-white/[0.07] bg-[#060d18] py-2 pr-8 pl-9 text-xs text-[#e6f1fa] placeholder:text-[#556d82] focus:border-[#38d9f5]/50 focus:outline-none transition-colors"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#080F1C] py-2 pr-8 pl-9 text-xs text-[#EEF5FD] placeholder:text-[#607791] focus:border-[var(--hud-accent)]/50 focus:outline-none transition-colors"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#5d7c8f] hover:text-white cursor-pointer"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#647B95] hover:text-white cursor-pointer"
                 aria-label="Clear search"
               >
                 <X className="h-3.5 w-3.5" />
@@ -379,8 +378,8 @@ export function VaultPanel({
                   onClick={() => setActiveCategory(cat.id)}
                   className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all cursor-pointer ${
                     isActive
-                      ? 'border border-[#38d9f5]/40 bg-[#38d9f5]/15 text-[#7ceeff]'
-                      : 'border border-transparent text-[#7a8fa3] hover:bg-white/[0.04] hover:text-slate-200'
+                      ? 'border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/14 text-[var(--hud-accent)]'
+                      : 'border border-transparent text-[#7D93AD] hover:bg-white/[0.04] hover:text-slate-200'
                   }`}
                 >
                   <Icon className="h-3 w-3" />
@@ -489,26 +488,18 @@ export function VaultPanel({
                   }}
                   className={`group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 transition-all cursor-pointer border ${
                     selected
-                      ? 'border-[#38d9f5]/35 bg-[#38d9f5]/[0.09] shadow-[0_0_20px_rgba(56,217,245,0.08)]'
-                      : 'border-transparent hover:border-white/[0.06] hover:bg-white/[0.03]'
+                      ? 'border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/[0.09]'
+                      : 'border-transparent hover:border-white/[0.06] hover:bg-white/[0.035]'
                   }`}
                 >
-                  {/* Active left bar */}
-                  {selected && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-r bg-[#38d9f5] shadow-[0_0_8px_#38d9f5]"
-                    />
-                  )}
-
                   {/* Select Checkbox */}
                   <button
                     type="button"
                     onClick={(e) => toggleSelectId(item.id, e)}
                     className={`shrink-0 transition-colors cursor-pointer ${
                       isChecked
-                        ? 'text-[#38d9f5]'
-                        : 'text-[#4e657a] opacity-60 group-hover:opacity-100 hover:text-[#38d9f5]'
+                        ? 'text-[var(--hud-accent)]'
+                        : 'text-[#59708A] opacity-60 group-hover:opacity-100 hover:text-[var(--hud-accent)]'
                     }`}
                     aria-label={`Select ${item.title}`}
                   >
@@ -523,8 +514,8 @@ export function VaultPanel({
                   <div
                     className={`h-8 w-8 shrink-0 rounded-lg border flex items-center justify-center overflow-hidden ${
                       selected
-                        ? 'border-[#38d9f5]/35 bg-[#071522] text-[#38d9f5]'
-                        : 'border-white/[0.07] bg-[#060d17] text-[#6d879e]'
+                        ? 'border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 text-[var(--hud-accent)]'
+                        : 'border-white/[0.07] bg-[#080F1C] text-[#7389A2]'
                     }`}
                   >
                     {item.previewDataUrl ? (
@@ -536,10 +527,10 @@ export function VaultPanel({
 
                   {/* Title & Concise Metadata */}
                   <div className="min-w-0 flex-1">
-                    <div className={`truncate text-xs font-medium ${selected ? 'text-white' : 'text-[#dbe7f3]'}`}>
+                    <div className={`truncate text-xs font-medium ${selected ? 'text-white' : 'text-[#DCE8F6]'}`}>
                       {item.title}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-[#60798f] font-mono">
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-[#68809B] font-mono tabular-nums">
                       <span>{ext || (item.kind === 'upload' ? 'FILE' : 'MD')}</span>
                       <span>·</span>
                       <span>{formatBytes(item.size)}</span>
@@ -555,7 +546,7 @@ export function VaultPanel({
                         onAttachToChat([item]);
                       }}
                       title="Attach to chat"
-                      className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-[#6f889e] hover:bg-[#38d9f5]/15 hover:text-[#38d9f5] transition-all cursor-pointer"
+                      className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-[#758EA8] hover:bg-[var(--hud-accent)]/14 hover:text-[var(--hud-accent)] transition-all cursor-pointer"
                     >
                       <Send className="h-3 w-3" />
                     </button>
@@ -694,41 +685,39 @@ export function VaultPanel({
         ) : activeItem ? (
           <>
             {/* Sleek Sticky Document Header */}
-            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.06] bg-[#050912]/85 backdrop-blur-md px-6 lg:px-8 py-4">
+            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] bg-[#060B15]/88 backdrop-blur-md px-6 lg:px-8 py-4">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-[#658098]">
-                  <span className="truncate max-w-[240px]">{activeItem.path}</span>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-[#738AA5]">
+                  <span className="truncate max-w-[260px]">{activeItem.path}</span>
                   <span>·</span>
                   <span className="tabular-nums whitespace-nowrap">{formatBytes(activeItem.size)}</span>
                   <span>·</span>
-                  <span className="whitespace-nowrap">Updated {new Date(activeItem.updatedAt).toLocaleTimeString()}</span>
+                  <span className="whitespace-nowrap">Updated {new Date(activeItem.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  {activeItem.tags && activeItem.tags.length > 0 && (
+                    <>
+                      <span>·</span>
+                      <span className="text-[var(--hud-accent)]/85">
+                        {activeItem.tags.map((t) => `#${t}`).join('  ')}
+                      </span>
+                    </>
+                  )}
                 </div>
 
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <h3 className="truncate font-display text-lg lg:text-xl font-semibold text-[#f3f8fd]">
-                    {activeItem.title}
-                  </h3>
-                  {activeItem.tags?.map((t) => (
-                    <span
-                      key={t}
-                      className="rounded-full border border-[#38d9f5]/25 bg-[#38d9f5]/10 px-2 py-0.5 text-[10px] font-mono text-[#7ceeff]"
-                    >
-                      #{t}
-                    </span>
-                  ))}
-                </div>
+                <h3 className="mt-1 truncate font-display text-lg lg:text-xl font-semibold text-[#F2F7FD]">
+                  {activeItem.title}
+                </h3>
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
                 {!editing && (
-                  <div className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#060c17] p-0.5 text-[11px]">
+                  <div className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#080F1C] p-0.5 text-[11px]">
                     <button
                       type="button"
                       onClick={() => setViewMode('preview')}
                       className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
                         viewMode === 'preview'
-                          ? 'bg-[#38d9f5]/20 text-[#7ceeff]'
-                          : 'text-[#6e879d] hover:text-slate-200'
+                          ? 'bg-[var(--hud-accent)]/18 text-[var(--hud-accent)]'
+                          : 'text-[#7A91AA] hover:text-slate-200'
                       }`}
                     >
                       Preview
@@ -738,8 +727,8 @@ export function VaultPanel({
                       onClick={() => setViewMode('raw')}
                       className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
                         viewMode === 'raw'
-                          ? 'bg-[#38d9f5]/20 text-[#7ceeff]'
-                          : 'text-[#6e879d] hover:text-slate-200'
+                          ? 'bg-[var(--hud-accent)]/18 text-[var(--hud-accent)]'
+                          : 'text-[#7A91AA] hover:text-slate-200'
                       }`}
                     >
                       Raw
@@ -751,7 +740,7 @@ export function VaultPanel({
                   <button
                     type="button"
                     onClick={() => onOpenInCode(activeItem)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#38d9f5]/35 bg-[#38d9f5]/12 px-2.5 py-1.5 text-xs font-medium text-[#7ceeff] hover:bg-[#38d9f5]/22 transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-2.5 py-1.5 text-xs font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/22 transition-all cursor-pointer"
                     title="Open & edit this file in Code tab"
                   >
                     <FileCode className="h-3.5 w-3.5" />
@@ -763,7 +752,7 @@ export function VaultPanel({
                   <button
                     type="button"
                     onClick={() => onAttachToChat([activeItem])}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#38d9f5]/35 bg-[#38d9f5]/12 px-3 py-1.5 text-xs font-medium text-[#7ceeff] hover:bg-[#38d9f5]/22 transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-3 py-1.5 text-xs font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/22 transition-all cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>Attach</span>
