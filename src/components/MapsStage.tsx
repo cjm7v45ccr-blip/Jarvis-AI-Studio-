@@ -118,29 +118,27 @@ const TILE_LAYERS: Record<
 > = {
   dark: {
     label: 'Obsidian',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    maxZoom: 20,
-    subdomains: 'abcd',
+    url: '/api/maps/tiles/dark/{z}/{x}/{y}',
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19,
   },
   street: {
     label: 'Street',
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    url: '/api/maps/tiles/street/{z}/{x}/{y}',
     attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19,
   },
   satellite: {
     label: 'Satellite',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    url: '/api/maps/tiles/satellite/{z}/{x}/{y}',
     attribution: 'Imagery &copy; Esri & OpenStreetMap contributors',
     maxZoom: 19,
   },
   terrain: {
     label: 'Terrain',
-    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    url: '/api/maps/tiles/terrain/{z}/{x}/{y}',
     attribution: '&copy; OpenStreetMap contributors, SRTM | Style: &copy; OpenTopoMap',
     maxZoom: 17,
-    subdomains: 'abc',
   },
 };
 
@@ -526,15 +524,18 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     const map = mapRef.current;
     const L = leafletRef.current;
     if (!map || !L || !mapReady) return;
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-    }
+    const prevLayer = tileLayerRef.current;
     const cfg = TILE_LAYERS[tileLayer];
-    tileLayerRef.current = L.tileLayer(cfg.url, {
+    const nextLayer = L.tileLayer(cfg.url, {
       attribution: cfg.attribution,
       maxZoom: cfg.maxZoom,
       ...(cfg.subdomains ? { subdomains: cfg.subdomains } : {}),
     }).addTo(map);
+    tileLayerRef.current = nextLayer;
+    if (prevLayer) {
+      map.removeLayer(prevLayer);
+    }
+    map.invalidateSize();
   }, [tileLayer, mapReady]);
 
   // Render markers (selected place, nearby POIs, route waypoints)
@@ -1314,18 +1315,23 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
   }, [trackedPoints]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#04070D] select-none">
-      {/* Full-Bleed Interactive Leaflet Canvas */}
-      <div
-        ref={mapContainerRef}
-        className={`jarvis-leaflet-container h-full w-full ${
-          pickingWaypointId || (dockTab === 'track' && isTrackingActive) ? 'cursor-crosshair' : ''
-        }`}
-      />
+    <div
+      className={`jarvis-leaflet-container relative h-full w-full overflow-hidden bg-[#04070D] select-none ${
+        tileLayer === 'dark' ? 'jarvis-osm-dark' : ''
+      } ${
+        pickingWaypointId || (dockTab === 'track' && isTrackingActive) ? 'cursor-crosshair' : ''
+      }`}
+    >
+      {/* Full-Bleed Interactive Leaflet Canvas — keep className static so React never wipes Leaflet's DOM classes */}
+      <div ref={mapContainerRef} className="h-full w-full" />
 
       {/* Live Route Tracker Floating Telemetry Pill (when Track mode is active) */}
       {dockTab === 'track' && !pickingWaypointId && (
-        <div className="pointer-events-auto absolute top-20 left-1/2 z-[440] -translate-x-1/2">
+        <div
+          className={`pointer-events-auto absolute bottom-5 z-[440] -translate-x-1/2 transition-all ${
+            dockOpen ? 'left-1/2 md:left-[calc(50%+196px)]' : 'left-1/2'
+          }`}
+        >
           <div className="jarvis-glass flex items-center gap-3 rounded-xl border-[var(--hud-accent)]/35 px-3.5 py-2 text-xs text-[#EEF4FC] shadow-2xl">
             <Ruler className="h-3.5 w-3.5 text-[var(--hud-accent)] shrink-0" />
             <span className="whitespace-nowrap font-medium">
@@ -1734,7 +1740,7 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
                   </div>
                 )}
               </>
-            ) : (
+            ) : dockTab === 'route' ? (
               /* Plan Route Tab */
               <>
                 {/* Travel Profile Switcher */}
@@ -2064,9 +2070,7 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
                   </div>
                 )}
               </>
-            )}
-
-            {dockTab === 'track' && (
+            ) : (
               <>
                 {/* Dynamic Polyline Distance Telemetry Card */}
                 <div className="rounded-xl border border-[var(--hud-accent)]/30 bg-[#07101E]/90 p-3.5 space-y-3">

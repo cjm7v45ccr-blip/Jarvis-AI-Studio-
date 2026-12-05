@@ -376,6 +376,90 @@ async function startServer() {
     }
   });
 
+  // Server-side Map Tile Proxy (prevents localhost/iframe Referer blocking on OSM tiles, 0 API keys)
+  const tileCache = new Map<string, { ts: number; contentType: string; buf: Buffer }>();
+  const TILE_CACHE_TTL_MS = 30 * 60 * 1000;
+  const TILE_CACHE_MAX = 400;
+
+  app.get('/api/maps/tiles/:style/:z/:x/:y', async (req, res) => {
+    try {
+      const style = String(req.params.style || 'dark').toLowerCase();
+      const z = Number.parseInt(req.params.z, 10);
+      const x = Number.parseInt(req.params.x, 10);
+      const y = Number.parseInt(String(req.params.y).replace(/\.(png|jpg|jpeg)$/i, ''), 10);
+
+      if (
+        !['dark', 'street', 'satellite', 'terrain'].includes(style) ||
+        !Number.isInteger(z) ||
+        !Number.isInteger(x) ||
+        !Number.isInteger(y) ||
+        z < 0 ||
+        z > 19 ||
+        x < 0 ||
+        y < 0 ||
+        x >= 1 << z ||
+        y >= 1 << z
+      ) {
+        return res.status(400).end();
+      }
+
+      const key = `${style}/${z}/${x}/${y}`;
+      const hit = tileCache.get(key);
+      if (hit && Date.now() - hit.ts < TILE_CACHE_TTL_MS) {
+        res.setHeader('Content-Type', hit.contentType);
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.send(hit.buf);
+      }
+
+      const candidateUrls: string[] =
+        style === 'satellite'
+          ? [
+              `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+            ]
+          : style === 'terrain'
+            ? [
+                `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`,
+                `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`,
+              ]
+            : [
+                `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+                `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
+              ];
+
+      for (const upstreamUrl of candidateUrls) {
+        try {
+          const upstream = await fetch(upstreamUrl, {
+            headers: {
+              'User-Agent': OSM_USER_AGENT,
+              Accept: 'image/png,image/jpeg,image/webp,*/*;q=0.8',
+            },
+          });
+          if (!upstream.ok) continue;
+          const contentType = upstream.headers.get('content-type') || 'image/png';
+          if (!contentType.startsWith('image/')) continue;
+          const arrBuf = await upstream.arrayBuffer();
+          const buf = Buffer.from(arrBuf);
+          if (buf.length < 100) continue;
+
+          if (tileCache.size >= TILE_CACHE_MAX) {
+            const oldestKey = tileCache.keys().next().value;
+            if (oldestKey) tileCache.delete(oldestKey);
+          }
+          tileCache.set(key, { ts: Date.now(), contentType, buf });
+          res.setHeader('Content-Type', contentType);
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+          return res.send(buf);
+        } catch {
+          // Try next fallback tile provider
+        }
+      }
+
+      return res.status(502).end();
+    } catch {
+      return res.status(500).end();
+    }
+  });
+
   // Live OS / Hardware Telemetry for HUD Widget
   let prevCpuSample = os.cpus().map((c) => ({ ...c.times }));
   app.get('/api/system/telemetry', async (_req, res) => {

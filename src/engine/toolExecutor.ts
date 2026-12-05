@@ -2877,7 +2877,12 @@ export async function executeJarvisTool(
             error: 'NEARBY_FAILED',
           };
         }
-        const places = Array.isArray(payload.results) ? (payload.results as BridgeMapPlace[]) : [];
+        const rawPlaces = Array.isArray(payload.places)
+          ? payload.places
+          : Array.isArray(payload.results)
+            ? payload.results
+            : [];
+        const places = rawPlaces as BridgeMapPlace[];
         ctx.onNavigateView?.('maps');
         dispatchMapsCommand({
           type: 'show_nearby',
