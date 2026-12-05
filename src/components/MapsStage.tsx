@@ -360,6 +360,7 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     const map = L.map(el, {
       center: [37.7749, -122.4194],
       zoom: 12,
+      minZoom: 2,
       zoomControl: false,
       attributionControl: true,
     });
@@ -946,6 +947,54 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     setActiveWaypointSearchId(null);
     setWaypointSuggestions([]);
   };
+
+  const maxZoomForLayer = TILE_LAYERS[tileLayer].maxZoom;
+  const canZoomIn = mapCenter.zoom < maxZoomForLayer;
+  const canZoomOut = mapCenter.zoom > 2;
+
+  const handleZoomIn = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (map.getZoom() < maxZoomForLayer) {
+      map.zoomIn(1, { animate: true });
+    }
+  }, [maxZoomForLayer]);
+
+  const handleZoomOut = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (map.getZoom() > 2) {
+      map.zoomOut(1, { animate: true });
+    }
+  }, []);
+
+  const handleResetZoom = useCallback(() => {
+    mapRef.current?.setZoom(12, { animate: true });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        handleZoomIn();
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        handleZoomOut();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleZoomIn, handleZoomOut]);
 
   const moveWaypoint = (index: number, delta: -1 | 1) => {
     setWaypoints((prev) => {
@@ -1736,48 +1785,70 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
         )}
       </div>
 
-      {/* Bottom-Right Floating Zoom & GPS Controls */}
-      <div className="absolute right-4 bottom-8 z-[400] flex flex-col items-end gap-2">
-        <div className="jarvis-glass flex flex-col overflow-hidden rounded-xl border-white/[0.12] shadow-xl">
+      {/* Bottom-Right Custom Obsidian OpenStreetMap Zoom & GPS Controls */}
+      <div className="absolute right-4 bottom-8 z-[400] flex flex-col items-end gap-2.5">
+        {/* Custom Dark Obsidian Zoom-In / Zoom-Out Control */}
+        <div
+          role="group"
+          aria-label="OpenStreetMap zoom controls"
+          className="relative flex flex-col overflow-hidden rounded-2xl border border-white/[0.11] bg-[#050A13]/92 backdrop-blur-xl shadow-[0_14px_36px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)]"
+        >
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomIn()}
-            className="flex h-9 w-9 items-center justify-center text-[#D6E4F3] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
-            title="Zoom in"
+            onClick={handleZoomIn}
+            disabled={!canZoomIn}
+            className="group flex h-10 w-10 items-center justify-center text-[#DCE8F6] transition-all hover:bg-[var(--hud-accent)]/15 hover:text-[var(--hud-accent)] active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--hud-accent)]/60 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#DCE8F6] cursor-pointer"
+            title={`Zoom in (+)${!canZoomIn ? ' — Max zoom reached' : ''}`}
             aria-label="Zoom in"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4 stroke-[2.2]" />
           </button>
-          <div className="h-px bg-white/[0.08]" />
+
+          <div className="mx-2 h-px bg-white/[0.08]" />
+
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomOut()}
-            className="flex h-9 w-9 items-center justify-center text-[#D6E4F3] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
-            title="Zoom out"
+            onClick={handleResetZoom}
+            className="flex h-7 w-10 items-center justify-center bg-black/35 font-mono text-[10px] font-medium tabular-nums tracking-tight text-[#8EA6BF] transition-colors hover:bg-white/[0.05] hover:text-white cursor-pointer"
+            title="Current zoom level — click to reset to Z12"
+            aria-label={`Current zoom level ${mapCenter.zoom}, click to reset zoom`}
+          >
+            Z{mapCenter.zoom}
+          </button>
+
+          <div className="mx-2 h-px bg-white/[0.08]" />
+
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            disabled={!canZoomOut}
+            className="group flex h-10 w-10 items-center justify-center text-[#DCE8F6] transition-all hover:bg-[var(--hud-accent)]/15 hover:text-[var(--hud-accent)] active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--hud-accent)]/60 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#DCE8F6] cursor-pointer"
+            title={`Zoom out (-)${!canZoomOut ? ' — Min zoom reached' : ''}`}
             aria-label="Zoom out"
           >
-            <Minus className="h-4 w-4" />
-          </button>
-          <div className="h-px bg-white/[0.08]" />
-          <button
-            type="button"
-            onClick={() => handleLocateMe(false)}
-            disabled={locating}
-            className="flex h-9 w-9 items-center justify-center text-[var(--hud-accent)] hover:bg-white/[0.08] transition-colors cursor-pointer disabled:opacity-50"
-            title="Center on my location"
-            aria-label="Center on my location"
-          >
-            {locating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Crosshair className="h-4 w-4" />
-            )}
+            <Minus className="h-4 w-4 stroke-[2.2]" />
           </button>
         </div>
 
+        {/* Dedicated Obsidian Locate Me Control */}
+        <button
+          type="button"
+          onClick={() => handleLocateMe(false)}
+          disabled={locating}
+          className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/[0.11] bg-[#050A13]/92 text-[var(--hud-accent)] backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.08)] transition-all hover:border-[var(--hud-accent)]/45 hover:bg-[var(--hud-accent)]/14 active:scale-95 disabled:opacity-50 cursor-pointer"
+          title="Center on my location"
+          aria-label="Center on my location"
+        >
+          {locating ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Crosshair className="h-4 w-4" />
+          )}
+        </button>
+
         {/* Live Coordinate Readout */}
-        <div className="jarvis-glass rounded-lg border-white/[0.08] px-2.5 py-1 font-mono text-[10.5px] tabular-nums text-[#8EA6BF]">
-          {mapCenter.lat.toFixed(4)}, {mapCenter.lon.toFixed(4)} · Z{mapCenter.zoom}
+        <div className="rounded-xl border border-white/[0.09] bg-[#050A13]/88 px-2.5 py-1 font-mono text-[10.5px] tabular-nums text-[#8EA6BF] backdrop-blur-xl shadow-lg">
+          {mapCenter.lat.toFixed(4)}, {mapCenter.lon.toFixed(4)}
         </div>
       </div>
     </div>
