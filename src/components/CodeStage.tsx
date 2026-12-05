@@ -678,11 +678,11 @@ export function CodeStage({
             {/* File Tabs + Actions */}
             <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#050912] px-3 py-1.5">
               <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-                {activeProject.files.map((file) => {
+                {activeProject.files.map((file, idx) => {
                   const isActive = file.path === activeFile?.path;
                   return (
                     <button
-                      key={file.path}
+                      key={`${file.path}::${idx}`}
                       type="button"
                       onClick={() => setSelectedFilePath(file.path)}
                       className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer ${

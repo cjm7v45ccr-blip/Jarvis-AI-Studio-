@@ -35,22 +35,32 @@ import {
   MessageSquare,
   Minus,
   Navigation,
+  Pause,
+  Play,
   Plus,
   Route,
+  Ruler,
   Save,
   Search,
   ShoppingBag,
   Trash2,
   Trees,
+  Undo2,
   Utensils,
   X,
 } from 'lucide-react';
 import { HUD_THEMES, type HudPersona } from '../engine/hudTheme';
+import {
+  calculatePolylineDistanceMeters,
+  subscribeMapsCommands,
+  updateMapsStateSnapshot,
+  type BridgeTrackedPoint,
+} from '../engine/mapsBridge';
 
 type TileLayerKey = 'dark' | 'street' | 'satellite' | 'terrain';
 type TravelProfile = 'driving' | 'cycling' | 'walking';
 type NearbyCategory = 'coffee' | 'food' | 'fuel' | 'park' | 'hospital' | 'hotel' | 'groceries';
-type DockTab = 'explore' | 'route';
+type DockTab = 'explore' | 'route' | 'track';
 
 interface MapPlace {
   id: string;
@@ -267,6 +277,24 @@ function createStopIcon(
   });
 }
 
+function createTrackPointIcon(
+  L: LeafletNamespace,
+  indexNumber: number,
+  accentHex: string,
+  isFirstOrLast: boolean
+): LeafletDivIcon {
+  const safeNum = String(Math.max(1, Math.min(999, Math.round(indexNumber))));
+  const bg = isFirstOrLast ? accentHex : '#08111F';
+  const fg = isFirstOrLast ? '#04070D' : '#EEF4FC';
+  const border = isFirstOrLast ? '#04070D' : accentHex;
+  return L.divIcon({
+    className: 'jarvis-map-marker',
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    html: `<div style="width:26px;height:26px;border-radius:9999px;background:${bg};color:${fg};border:2px solid ${border};font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 0 14px ${accentHex}66,0 4px 12px rgba(0,0,0,0.85);">${safeNum}</div>`,
+  });
+}
+
 export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsStageProps) {
   const accentHex = HUD_THEMES[persona]?.accent ?? '#38BDF8';
 
@@ -322,6 +350,11 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
   const [activeStepIndex, setActiveStepIndex] = useState<number | null>(null);
   const [tripSavedFlash, setTripSavedFlash] = useState(false);
 
+  // Route tracking (click-to-add markers + live polyline + dynamic distance)
+  const [trackedPoints, setTrackedPoints] = useState<BridgeTrackedPoint[]>([]);
+  const [isTrackingActive, setIsTrackingActive] = useState(true);
+  const [trackSavedFlash, setTrackSavedFlash] = useState(false);
+
   // User GPS & status banner
   const [userLocation, setUserLocation] = useState<{ lat: number; lon: number } | null>(null);
   const [locating, setLocating] = useState(false);
@@ -329,6 +362,15 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
 
   const pickingWaypointIdRef = useRef<string | null>(null);
   pickingWaypointIdRef.current = pickingWaypointId;
+  const dockTabRef = useRef<DockTab>(dockTab);
+  dockTabRef.current = dockTab;
+  const isTrackingActiveRef = useRef<boolean>(isTrackingActive);
+  isTrackingActiveRef.current = isTrackingActive;
+
+  const trackedMetrics = useMemo(
+    () => calculatePolylineDistanceMeters(trackedPoints),
+    [trackedPoints]
+  );
 
   useEffect(() => {
     try {
@@ -434,6 +476,19 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
             return;
           }
 
+          // Live Route Tracker mode: drop numbered point immediately, draw polyline & recalculate distance dynamically
+          if (dockTabRef.current === 'track' && isTrackingActiveRef.current) {
+            const pointId = `trk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+            const fallbackLabel = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+            setTrackedPoints((prev) => [...prev, { id: pointId, label: fallbackLabel, lat, lon }]);
+            void reverseGeocodePoint(lat, lon).then((place) => {
+              setTrackedPoints((prev) =>
+                prev.map((pt) => (pt.id === pointId ? { ...pt, label: place.name } : pt))
+              );
+            });
+            return;
+          }
+
           setReverseLoading(true);
           const place = await reverseGeocodePoint(lat, lon);
           setReverseLoading(false);
@@ -535,36 +590,77 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
       });
       marker.addTo(group);
     });
-  }, [nearbyPlaces, selectedPlace, waypoints, accentHex, mapReady]);
 
-  // Render route polyline
+    // Live Route Tracker numbered markers
+    trackedPoints.forEach((pt, idx) => {
+      const isEndpoint = idx === 0 || idx === trackedPoints.length - 1;
+      const segMeters = idx > 0 ? trackedMetrics.segmentMeters[idx - 1] ?? 0 : 0;
+      const subtitle =
+        idx === 0
+          ? 'Track Start'
+          : `+${formatShortDistance(segMeters)} from Point ${idx}`;
+      const marker = L.marker([pt.lat, pt.lon], {
+        icon: createTrackPointIcon(L, idx + 1, accentHex, isEndpoint),
+        zIndexOffset: 760,
+      });
+      marker.bindTooltip(createSafeTooltipNode(`Point ${idx + 1}: ${pt.label}`, subtitle), {
+        direction: 'top',
+        offset: [0, -14],
+      });
+      marker.addTo(group);
+    });
+  }, [nearbyPlaces, selectedPlace, waypoints, trackedPoints, trackedMetrics.segmentMeters, accentHex, mapReady]);
+
+  // Render route polyline & live tracked path polyline
   useEffect(() => {
     const group = routeLayerGroupRef.current;
     const L = leafletRef.current;
     if (!group || !L || !mapReady) return;
     group.clearLayers();
 
-    if (!computedRoute || computedRoute.geometry.length < 2) return;
+    if (computedRoute && computedRoute.geometry.length >= 2) {
+      // Soft glow underlay
+      L.polyline(computedRoute.geometry, {
+        color: accentHex,
+        weight: 10,
+        opacity: 0.22,
+        lineCap: 'round',
+        lineJoin: 'round',
+      }).addTo(group);
 
-    // Soft glow underlay
-    L.polyline(computedRoute.geometry, {
-      color: accentHex,
-      weight: 10,
-      opacity: 0.22,
-      lineCap: 'round',
-      lineJoin: 'round',
-    }).addTo(group);
+      // Crisp primary route path
+      L.polyline(computedRoute.geometry, {
+        color: accentHex,
+        weight: 4,
+        opacity: 0.96,
+        lineCap: 'round',
+        lineJoin: 'round',
+        dashArray: computedRoute.profile === 'walking' ? '6 8' : undefined,
+      }).addTo(group);
+    }
 
-    // Crisp primary route path
-    L.polyline(computedRoute.geometry, {
-      color: accentHex,
-      weight: 4,
-      opacity: 0.96,
-      lineCap: 'round',
-      lineJoin: 'round',
-      dashArray: computedRoute.profile === 'walking' ? '6 8' : undefined,
-    }).addTo(group);
-  }, [computedRoute, accentHex, mapReady]);
+    if (trackedPoints.length >= 2) {
+      const coords: LatLngTuple[] = trackedPoints.map((pt) => [pt.lat, pt.lon]);
+      // Soft glow underlay for tracked route polyline
+      L.polyline(coords, {
+        color: accentHex,
+        weight: 9,
+        opacity: 0.2,
+        lineCap: 'round',
+        lineJoin: 'round',
+      }).addTo(group);
+
+      // Crisp dashed-glow polyline connecting every tracked marker dynamically
+      L.polyline(coords, {
+        color: '#F8FAFC',
+        weight: 3,
+        opacity: 0.92,
+        lineCap: 'round',
+        lineJoin: 'round',
+        dashArray: '8 6',
+      }).addTo(group);
+    }
+  }, [computedRoute, trackedPoints, accentHex, mapReady]);
 
   // Render user GPS marker
   useEffect(() => {
@@ -1059,13 +1155,189 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     setWaypoints((prev) => [...prev].reverse());
   };
 
+  // Sync live map state snapshot so J.A.R.V.I.S. always knows what is currently on the map
+  useEffect(() => {
+    updateMapsStateSnapshot({
+      center: mapCenter,
+      tileLayer,
+      selectedPlace,
+      routeSummary: computedRoute
+        ? {
+            profile: computedRoute.profile,
+            stops: resolvedWaypoints.map((w) => w.label || w.query),
+            distanceMeters: computedRoute.distanceMeters,
+            durationSeconds: computedRoute.durationSeconds,
+          }
+        : null,
+      trackedPoints,
+      trackedTotalMeters: trackedMetrics.totalMeters,
+    });
+  }, [
+    mapCenter,
+    tileLayer,
+    selectedPlace,
+    computedRoute,
+    resolvedWaypoints,
+    trackedPoints,
+    trackedMetrics.totalMeters,
+  ]);
+
+  // Subscribe to J.A.R.V.I.S. live Maps commands (search, route planning, nearby POIs, route tracking, layers)
+  useEffect(() => {
+    if (!mapReady) return;
+    return subscribeMapsCommands((cmd) => {
+      if (cmd.type === 'show_place') {
+        setSelectedPlace(cmd.place);
+        if (cmd.results) setSearchResults(cmd.results);
+        if (cmd.query !== undefined) setSearchQuery(cmd.query);
+        setDockOpen(true);
+        setDockTab('explore');
+        flyToPlace(cmd.place.lat, cmd.place.lon, cmd.zoom ?? 14);
+      } else if (cmd.type === 'show_route') {
+        setProfile(cmd.profile);
+        setWaypoints(
+          cmd.waypoints.map((w) => ({
+            id: makeWaypointId(),
+            query: w.label,
+            label: w.label,
+            lat: w.lat,
+            lon: w.lon,
+          }))
+        );
+        if (cmd.route) {
+          setComputedRoute(cmd.route);
+          setActiveStepIndex(null);
+          if (cmd.route.geometry.length >= 2) {
+            fitRouteBounds(cmd.route.geometry);
+          }
+        }
+        setDockOpen(true);
+        setDockTab('route');
+      } else if (cmd.type === 'show_nearby') {
+        setActiveCategory(cmd.category);
+        setNearbyPlaces(cmd.places);
+        setDockOpen(true);
+        setDockTab('explore');
+        const map = mapRef.current;
+        const L = leafletRef.current;
+        if (map && L && cmd.places.length > 0) {
+          const bounds = L.latLngBounds(cmd.places.map((p) => [p.lat, p.lon] as LatLngTuple));
+          map.fitBounds(bounds, {
+            paddingTopLeft: [390, 84],
+            paddingBottomRight: [64, 64],
+            maxZoom: 15,
+          });
+        } else if (cmd.center) {
+          flyToPlace(cmd.center.lat, cmd.center.lon, 14);
+        }
+      } else if (cmd.type === 'track_points') {
+        setDockOpen(true);
+        setDockTab('track');
+        setIsTrackingActive(true);
+        if (cmd.clear) {
+          setTrackedPoints([]);
+          return;
+        }
+        const incoming: BridgeTrackedPoint[] = cmd.points.map((pt, i) => ({
+          id: `trk_ai_${Date.now().toString(36)}_${i}`,
+          label: pt.label || `${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`,
+          lat: pt.lat,
+          lon: pt.lon,
+        }));
+        setTrackedPoints((prev) => (cmd.append ? [...prev, ...incoming] : incoming));
+        const map = mapRef.current;
+        const L = leafletRef.current;
+        if (map && L && incoming.length >= 2) {
+          const bounds = L.latLngBounds(incoming.map((p) => [p.lat, p.lon] as LatLngTuple));
+          map.fitBounds(bounds, {
+            paddingTopLeft: [390, 84],
+            paddingBottomRight: [64, 64],
+            maxZoom: 15,
+          });
+        } else if (incoming.length === 1) {
+          flyToPlace(incoming[0].lat, incoming[0].lon, 14);
+        }
+      } else if (cmd.type === 'set_layer') {
+        setTileLayer(cmd.layer);
+      } else if (cmd.type === 'fly_to') {
+        flyToPlace(cmd.lat, cmd.lon, cmd.zoom ?? 14);
+      }
+    });
+  }, [mapReady, flyToPlace, fitRouteBounds]);
+
+  const handleSaveTrackToVault = useCallback(async () => {
+    if (trackedPoints.length < 2) return;
+    const title = `Tracked Route (${trackedPoints.length} points · ${formatShortDistance(trackedMetrics.totalMeters)})`;
+    const pointsMd = trackedPoints
+      .map((pt, idx) => {
+        const seg = idx > 0 ? trackedMetrics.segmentMeters[idx - 1] ?? 0 : 0;
+        const segText = idx === 0 ? 'Start' : `+${formatDistance(seg)}`;
+        return `${idx + 1}. **${pt.label}** (\`${pt.lat.toFixed(5)}, ${pt.lon.toFixed(5)}\`) — *${segText}*`;
+      })
+      .join('\n');
+
+    const content = [
+      `# ${title}`,
+      '',
+      `- **Total Tracked Distance**: ${formatDistance(trackedMetrics.totalMeters)}`,
+      `- **Markers**: ${trackedPoints.length}`,
+      `- **Recorded**: ${new Date().toLocaleString()}`,
+      '',
+      '## Tracked Markers',
+      pointsMd,
+      '',
+    ].join('\n');
+
+    await onSaveTripToVault({
+      title,
+      content,
+      summary: `Tracked polyline · ${trackedPoints.length} markers · ${formatDistance(trackedMetrics.totalMeters)}`,
+      tags: ['maps', 'track', 'polyline'],
+    });
+    setTrackSavedFlash(true);
+    window.setTimeout(() => setTrackSavedFlash(false), 2400);
+  }, [trackedPoints, trackedMetrics, onSaveTripToVault]);
+
+  const handleConvertTrackToRoadRoute = useCallback(() => {
+    if (trackedPoints.length < 2) return;
+    const sliced = trackedPoints.slice(0, 8);
+    setWaypoints(
+      sliced.map((pt) => ({
+        id: makeWaypointId(),
+        query: pt.label,
+        label: pt.label,
+        lat: pt.lat,
+        lon: pt.lon,
+      }))
+    );
+    setDockTab('route');
+  }, [trackedPoints]);
+
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#04070D] select-none">
       {/* Full-Bleed Interactive Leaflet Canvas */}
       <div
         ref={mapContainerRef}
-        className={`jarvis-leaflet-container h-full w-full ${pickingWaypointId ? 'cursor-crosshair' : ''}`}
+        className={`jarvis-leaflet-container h-full w-full ${
+          pickingWaypointId || (dockTab === 'track' && isTrackingActive) ? 'cursor-crosshair' : ''
+        }`}
       />
+
+      {/* Live Route Tracker Floating Telemetry Pill (when Track mode is active) */}
+      {dockTab === 'track' && !pickingWaypointId && (
+        <div className="pointer-events-auto absolute top-20 left-1/2 z-[440] -translate-x-1/2">
+          <div className="jarvis-glass flex items-center gap-3 rounded-xl border-[var(--hud-accent)]/35 px-3.5 py-2 text-xs text-[#EEF4FC] shadow-2xl">
+            <Ruler className="h-3.5 w-3.5 text-[var(--hud-accent)] shrink-0" />
+            <span className="whitespace-nowrap font-medium">
+              {isTrackingActive ? 'Click map to drop markers' : 'Tracking paused'}
+            </span>
+            <span className="h-3.5 w-px bg-white/[0.12]" />
+            <span className="font-mono text-[11px] tabular-nums text-[var(--hud-accent)] whitespace-nowrap">
+              {trackedPoints.length} pts · {formatDistance(trackedMetrics.totalMeters)}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Picking-on-map floating guidance banner */}
       {pickingWaypointId && (
@@ -1131,11 +1403,11 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 gap-1.5 border-b border-white/[0.07] p-2.5">
+          <div className="grid grid-cols-3 gap-1.5 border-b border-white/[0.07] p-2.5">
             <button
               type="button"
               onClick={() => setDockTab('explore')}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                 dockTab === 'explore'
                   ? 'bg-[var(--hud-accent)]/16 text-white border border-[var(--hud-accent)]/35'
                   : 'text-[#8CA2B9] border border-transparent hover:bg-white/[0.04] hover:text-[#DCE8F5]'
@@ -1147,14 +1419,26 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
             <button
               type="button"
               onClick={() => setDockTab('route')}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                 dockTab === 'route'
                   ? 'bg-[var(--hud-accent)]/16 text-white border border-[var(--hud-accent)]/35'
                   : 'text-[#8CA2B9] border border-transparent hover:bg-white/[0.04] hover:text-[#DCE8F5]'
               }`}
             >
               <Route className="h-3.5 w-3.5" />
-              Plan Route
+              Route
+            </button>
+            <button
+              type="button"
+              onClick={() => setDockTab('track')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
+                dockTab === 'track'
+                  ? 'bg-[var(--hud-accent)]/16 text-white border border-[var(--hud-accent)]/35'
+                  : 'text-[#8CA2B9] border border-transparent hover:bg-white/[0.04] hover:text-[#DCE8F5]'
+              }`}
+            >
+              <Ruler className="h-3.5 w-3.5" />
+              Track
             </button>
           </div>
 
@@ -1777,6 +2061,186 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
                 {!computedRoute && !routeLoading && (
                   <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5 text-xs leading-relaxed text-[#8399B0]">
                     Type an address and press Enter, or click the crosshair icon beside any stop to pick it directly on the map.
+                  </div>
+                )}
+              </>
+            )}
+
+            {dockTab === 'track' && (
+              <>
+                {/* Dynamic Polyline Distance Telemetry Card */}
+                <div className="rounded-xl border border-[var(--hud-accent)]/30 bg-[#07101E]/90 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[10.5px] uppercase tracking-[0.08em] text-[#7890A8]">
+                        Tracked Polyline Distance
+                      </div>
+                      <div className="mt-0.5 font-display text-lg font-semibold tabular-nums text-white">
+                        {formatDistance(trackedMetrics.totalMeters)}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10.5px] uppercase tracking-[0.08em] text-[#7890A8]">
+                        Markers
+                      </div>
+                      <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[var(--hud-accent)]">
+                        {trackedPoints.length}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tracker Controls */}
+                  <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-white/[0.06]">
+                    <button
+                      type="button"
+                      onClick={() => setIsTrackingActive((v) => !v)}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                        isTrackingActive
+                          ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/16 text-white'
+                          : 'border-white/[0.1] bg-white/[0.04] text-[#B8CAE0] hover:bg-white/[0.08]'
+                      }`}
+                    >
+                      {isTrackingActive ? (
+                        <>
+                          <Pause className="h-3 w-3" />
+                          Pause
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3 w-3" />
+                          Resume
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={trackedPoints.length === 0}
+                      onClick={() => setTrackedPoints((prev) => prev.slice(0, -1))}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1.5 text-[11px] font-medium text-[#DCE8F5] hover:bg-white/[0.08] disabled:opacity-35 whitespace-nowrap cursor-pointer"
+                    >
+                      <Undo2 className="h-3 w-3" />
+                      Undo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={trackedPoints.length === 0}
+                      onClick={() => setTrackedPoints([])}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1.5 text-[11px] font-medium text-[#DCE8F5] hover:bg-rose-500/15 hover:text-rose-200 disabled:opacity-35 whitespace-nowrap cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Clear
+                    </button>
+                  </div>
+
+                  {trackedPoints.length >= 2 && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleConvertTrackToRoadRoute}
+                        className="flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#DCE8F5] hover:border-[var(--hud-accent)]/40 hover:text-white whitespace-nowrap cursor-pointer"
+                      >
+                        <Route className="h-3 w-3 text-[var(--hud-accent)]" />
+                        Snap to Roads
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveTrackToVault()}
+                        className="flex items-center justify-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/15 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-[var(--hud-accent)]/25 whitespace-nowrap cursor-pointer"
+                      >
+                        {trackSavedFlash ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-300" />
+                            Saved
+                          </>
+                        ) : (
+                          <>
+                            <Save className="h-3 w-3" />
+                            Save to Vault
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Tracked Markers & Per-Leg Distances */}
+                {trackedPoints.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#7D94AC]">
+                        Tracked Markers ({trackedPoints.length})
+                      </span>
+                      {trackedPoints.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const map = mapRef.current;
+                            const L = leafletRef.current;
+                            if (!map || !L) return;
+                            const bounds = L.latLngBounds(
+                              trackedPoints.map((p) => [p.lat, p.lon] as LatLngTuple)
+                            );
+                            map.fitBounds(bounds, {
+                              paddingTopLeft: [390, 84],
+                              paddingBottomRight: [64, 64],
+                              maxZoom: 16,
+                            });
+                          }}
+                          className="text-[11px] text-[var(--hud-accent)] hover:underline cursor-pointer"
+                        >
+                          Fit Path
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      {trackedPoints.map((pt, idx) => {
+                        const segMeters = idx > 0 ? trackedMetrics.segmentMeters[idx - 1] ?? 0 : 0;
+                        return (
+                          <div
+                            key={pt.id}
+                            className="flex items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 hover:border-white/[0.14] transition-colors"
+                          >
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--hud-accent)]/20 font-mono text-[10.5px] font-semibold text-[var(--hud-accent)]">
+                              {idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => flyToPlace(pt.lat, pt.lon, 15)}
+                              className="min-w-0 flex-1 text-left cursor-pointer"
+                            >
+                              <div className="truncate text-xs font-medium text-[#ECF3FB]">
+                                {pt.label}
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] tabular-nums text-[#748BA3]">
+                                <span>
+                                  {pt.lat.toFixed(4)}, {pt.lon.toFixed(4)}
+                                </span>
+                                {idx > 0 && (
+                                  <span className="text-[var(--hud-accent)]">
+                                    +{formatShortDistance(segMeters)}
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setTrackedPoints((prev) => prev.filter((item) => item.id !== pt.id))
+                              }
+                              className="rounded-md p-1 text-[#7088A1] hover:bg-white/[0.07] hover:text-rose-300 cursor-pointer"
+                              aria-label={`Remove tracked marker ${idx + 1}`}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5 text-xs leading-relaxed text-[#8399B0]">
+                    Click anywhere on the map to drop sequential markers. A glowing polyline connects each point and dynamically updates leg-by-leg and total distance as you click.
                   </div>
                 )}
               </>

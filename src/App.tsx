@@ -402,7 +402,17 @@ export default function App() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          return parsed.map((p: CodeProject) => ({ ...p, isGenerating: false }));
+          return parsed.map((p: CodeProject) => {
+            const dedupMap = new Map<string, CodeFile>();
+            if (Array.isArray(p.files)) {
+              for (const f of p.files) {
+                if (f && typeof f.path === 'string') {
+                  dedupMap.set(f.path, f);
+                }
+              }
+            }
+            return { ...p, files: Array.from(dedupMap.values()), isGenerating: false };
+          });
         }
       }
     } catch {}
@@ -1549,7 +1559,6 @@ export default function App() {
         let resolvedModel = 'gemini-4-hydrogen';
 
         const mergeFiles = (base: CodeFile[], incoming: CodeFile[]): CodeFile[] => {
-          if (base.length === 0) return incoming;
           const map = new Map<string, CodeFile>();
           for (const f of base) map.set(f.path, f);
           for (const f of incoming) map.set(f.path, f);

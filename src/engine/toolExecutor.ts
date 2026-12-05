@@ -33,6 +33,76 @@ import { mediaControl, parseTimestampToSeconds } from './mediaControl';
 import { clipboardEngine } from './clipboardEngine';
 import { dailyBriefingEngine } from './dailyBriefing';
 import { addWatcher, getWatchers, removeWatcher } from './watcherEngine';
+import {
+  calculatePolylineDistanceMeters,
+  dispatchMapsCommand,
+  getMapsStateSnapshot,
+  type BridgeComputedRoute,
+  type BridgeMapPlace,
+  type MapNearbyCategory,
+  type MapTileLayerKey,
+  type MapTravelProfile,
+} from './mapsBridge';
+
+function parseLatLonInput(raw: string): { lat: number; lon: number } | null {
+  const m = raw.trim().match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lon = Number(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    return null;
+  }
+  return { lat, lon };
+}
+
+function formatMapDistanceSummary(meters: number): string {
+  if (!Number.isFinite(meters) || meters <= 0) return '0 m';
+  const miles = meters / 1609.344;
+  const km = meters / 1000;
+  if (meters < 500) {
+    return `${Math.round(meters)} m (${Math.round(meters * 3.28084)} ft)`;
+  }
+  return `${miles.toFixed(2)} mi (${km.toFixed(2)} km)`;
+}
+
+function formatMapDurationSummary(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0 min';
+  const totalMin = Math.max(1, Math.round(seconds / 60));
+  if (totalMin < 60) return `${totalMin} min`;
+  const hrs = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return mins > 0 ? `${hrs} hr ${mins} min` : `${hrs} hr`;
+}
+
+async function geocodeMapQuery(query: string): Promise<{ primary: BridgeMapPlace; results: BridgeMapPlace[] } | null> {
+  const coords = parseLatLonInput(query);
+  if (coords) {
+    const place: BridgeMapPlace = {
+      id: `coord-${coords.lat.toFixed(5)}-${coords.lon.toFixed(5)}`,
+      name: `${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}`,
+      displayName: `${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}`,
+      lat: coords.lat,
+      lon: coords.lon,
+    };
+    return { primary: place, results: [place] };
+  }
+  const resp = await fetch(`/api/maps/search?q=${encodeURIComponent(query)}&limit=6`);
+  const payload = await resp.json();
+  const list = Array.isArray(payload?.results) ? (payload.results as BridgeMapPlace[]) : [];
+  if (!resp.ok || list.length === 0) return null;
+  return { primary: list[0], results: list };
+}
+
+function normalizeNearbyCategory(raw: string): MapNearbyCategory {
+  const lower = raw.trim().toLowerCase();
+  if (lower.includes('coffee') || lower.includes('cafe') || lower.includes('espresso')) return 'coffee';
+  if (lower.includes('fuel') || lower.includes('gas') || lower.includes('ev') || lower.includes('charg')) return 'fuel';
+  if (lower.includes('park') || lower.includes('trail') || lower.includes('garden')) return 'park';
+  if (lower.includes('hospital') || lower.includes('clinic') || lower.includes('medical') || lower.includes('doctor') || lower.includes('pharmacy')) return 'hospital';
+  if (lower.includes('hotel') || lower.includes('motel') || lower.includes('lodg') || lower.includes('inn')) return 'hotel';
+  if (lower.includes('grocer') || lower.includes('supermarket') || lower.includes('market')) return 'groceries';
+  return 'food';
+}
 
 export interface ToolExecutionContext {
   getVaultItems: () => VaultItem[];
@@ -41,7 +111,7 @@ export interface ToolExecutionContext {
   refreshTasks: () => Promise<TaskItem[]>;
   refreshDownloads: () => Promise<DownloadableFile[]>;
   onSourceFocus: (sourceIds: string[]) => void;
-  onNavigateView?: (view: 'home' | 'galaxy' | 'workshop' | 'code' | 'hardware' | 'vault' | 'agent' | 'settings') => void;
+  onNavigateView?: (view: 'home' | 'galaxy' | 'workshop' | 'code' | 'maps' | 'hardware' | 'vault' | 'agent' | 'settings') => void;
   onSwitchPersona?: (persona: 'jarvis' | 'friday' | 'ultron' | 'edith') => void;
   onStart3DBuild: (prompt: string, useVisionFrame?: boolean, modelOverride?: string) => void;
   onEdit3DBuild: (instruction: string) => void;
@@ -194,6 +264,16 @@ export function describeToolActivity(name: string, args: Record<string, unknown>
     case 'highlight_ui':
     case 'point_to_ui':
       return 'Drawing visual HUD…';
+    case 'map_search_places':
+      return args.query ? `Locating "${short(args.query)}" on Maps…` : 'Searching OpenStreetMap…';
+    case 'map_plan_route':
+      return args.destination ? `Routing to "${short(args.destination)}" on Maps…` : 'Planning route on Maps…';
+    case 'map_find_nearby':
+      return args.category ? `Scanning nearby ${short(args.category)} on Maps…` : 'Scanning nearby places on Maps…';
+    case 'map_track_route':
+      return 'Plotting tracked route polyline on Maps…';
+    case 'map_control':
+      return 'Updating OpenStreetMap view…';
     case 'calculate':
       return 'Computing calculation…';
     case 'run_agent_task':
@@ -592,13 +672,15 @@ export async function executeJarvisTool(
       case 'open_view':
       case 'show_view': {
         const rawView = String(args.view ?? args.tab ?? args.target ?? '').trim().toLowerCase();
-        let targetView: 'home' | 'galaxy' | 'workshop' | 'code' | 'hardware' | 'vault' | 'agent' | 'settings' = 'home';
+        let targetView: 'home' | 'galaxy' | 'workshop' | 'code' | 'maps' | 'hardware' | 'vault' | 'agent' | 'settings' = 'home';
         if (rawView.includes('galaxy') || rawView.includes('graph') || rawView.includes('stars') || rawView.includes('universe')) {
           targetView = 'galaxy';
         } else if (rawView.includes('workshop') || rawView.includes('3d') || rawView.includes('model') || rawView.includes('stage')) {
           targetView = 'workshop';
         } else if (rawView.includes('code') || rawView.includes('ide') || rawView.includes('editor')) {
           targetView = 'code';
+        } else if (rawView.includes('map') || rawView.includes('route') || rawView.includes('navigation') || rawView.includes('gps') || rawView.includes('direction')) {
+          targetView = 'maps';
         } else if (rawView.includes('hardware') || rawView.includes('plugin') || rawView.includes('printer')) {
           targetView = 'hardware';
         } else if (rawView.includes('vault') || rawView.includes('file') || rawView.includes('notes')) {
@@ -2629,6 +2711,375 @@ export async function executeJarvisTool(
           summary: data.summary || 'Rover command executed.',
           data: data.data ?? data,
           error: data.error,
+        };
+      }
+
+      // =========================================================================
+      // OpenStreetMap + Leaflet Maps Workspace Control
+      // =========================================================================
+      case 'map_search_places':
+      case 'search_map': {
+        const query = String(args.query ?? args.place ?? args.location ?? '').trim();
+        if (!query) {
+          return { ok: false, tool: name, summary: 'Provide a place or address to locate on the map.', error: 'MISSING_QUERY' };
+        }
+        const zoom = Number.isFinite(Number(args.zoom)) ? Math.max(3, Math.min(18, Number(args.zoom))) : 14;
+        const openMap = args.open_map !== false;
+        const found = await geocodeMapQuery(query);
+        if (!found) {
+          return {
+            ok: false,
+            tool: name,
+            summary: `No OpenStreetMap matches found for "${query}".`,
+            error: 'NOT_FOUND',
+          };
+        }
+        if (openMap) {
+          ctx.onNavigateView?.('maps');
+        }
+        dispatchMapsCommand({
+          type: 'show_place',
+          place: found.primary,
+          results: found.results,
+          query,
+          zoom,
+        });
+        return {
+          ok: true,
+          tool: name,
+          summary: `Located "${found.primary.name}" (${found.primary.lat.toFixed(4)}, ${found.primary.lon.toFixed(4)}) and centered the Maps tab, sir.`,
+          data: {
+            place: found.primary,
+            results: found.results.slice(0, 5),
+          },
+        };
+      }
+
+      case 'map_plan_route':
+      case 'plan_route':
+      case 'get_directions': {
+        const originRaw = String(args.origin ?? args.from ?? '').trim();
+        const destRaw = String(args.destination ?? args.to ?? '').trim();
+        const extraStops = Array.isArray(args.stops)
+          ? (args.stops as unknown[]).map((s) => String(s ?? '').trim()).filter(Boolean)
+          : [];
+        if (!originRaw || !destRaw) {
+          return {
+            ok: false,
+            tool: name,
+            summary: 'Provide both an origin and a destination to compute a route.',
+            error: 'MISSING_WAYPOINTS',
+          };
+        }
+        const rawProfile = String(args.profile ?? args.mode ?? 'driving').trim().toLowerCase();
+        const profile: MapTravelProfile =
+          rawProfile.includes('walk') || rawProfile.includes('foot')
+            ? 'walking'
+            : rawProfile.includes('cycl') || rawProfile.includes('bike')
+              ? 'cycling'
+              : 'driving';
+
+        const stopQueries = [originRaw, ...extraStops, destRaw];
+        const resolvedStops: Array<{ label: string; lat: number; lon: number }> = [];
+        for (const q of stopQueries) {
+          const geo = await geocodeMapQuery(q);
+          if (!geo) {
+            return {
+              ok: false,
+              tool: name,
+              summary: `Could not locate route stop "${q}" on OpenStreetMap.`,
+              error: 'GEOCODE_FAILED',
+            };
+          }
+          resolvedStops.push({
+            label: geo.primary.name || q,
+            lat: geo.primary.lat,
+            lon: geo.primary.lon,
+          });
+        }
+
+        const resp = await fetch('/api/maps/route', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            waypoints: resolvedStops.map((s) => ({ lat: s.lat, lon: s.lon })),
+            profile,
+          }),
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload?.ok || !payload?.route) {
+          return {
+            ok: false,
+            tool: name,
+            summary: payload?.error || 'Unable to compute an OSRM route between those locations.',
+            error: 'ROUTE_FAILED',
+          };
+        }
+
+        const route = payload.route as BridgeComputedRoute;
+        ctx.onNavigateView?.('maps');
+        dispatchMapsCommand({
+          type: 'show_route',
+          waypoints: resolvedStops,
+          profile,
+          route,
+        });
+
+        const distText = formatMapDistanceSummary(route.distanceMeters);
+        const durText = formatMapDurationSummary(route.durationSeconds);
+        return {
+          ok: true,
+          tool: name,
+          summary: `Plotted ${profile} route from ${resolvedStops[0].label} to ${resolvedStops[resolvedStops.length - 1].label} on Maps: ${distText}, approx. ${durText}.`,
+          data: {
+            profile,
+            stops: resolvedStops,
+            distanceMeters: route.distanceMeters,
+            distanceFormatted: distText,
+            durationSeconds: route.durationSeconds,
+            durationFormatted: durText,
+            steps: route.steps.slice(0, 12).map((s) => s.instruction),
+          },
+        };
+      }
+
+      case 'map_find_nearby':
+      case 'find_nearby_places': {
+        const category = normalizeNearbyCategory(String(args.category ?? args.type ?? 'food'));
+        const locationRaw = String(args.location ?? args.near ?? '').trim();
+        const radius = Math.max(250, Math.min(10000, Number(args.radius ?? 2500) || 2500));
+
+        let center = getMapsStateSnapshot().center;
+        let centerLabel = `${center.lat.toFixed(4)}, ${center.lon.toFixed(4)}`;
+        if (locationRaw) {
+          const geo = await geocodeMapQuery(locationRaw);
+          if (!geo) {
+            return {
+              ok: false,
+              tool: name,
+              summary: `Could not locate "${locationRaw}" to search nearby ${category}.`,
+              error: 'GEOCODE_FAILED',
+            };
+          }
+          center = { lat: geo.primary.lat, lon: geo.primary.lon, zoom: 14 };
+          centerLabel = geo.primary.name;
+        }
+
+        const resp = await fetch(
+          `/api/maps/nearby?lat=${center.lat}&lon=${center.lon}&category=${encodeURIComponent(category)}&radius=${radius}`
+        );
+        const payload = await resp.json();
+        if (!resp.ok || !payload?.ok) {
+          return {
+            ok: false,
+            tool: name,
+            summary: payload?.error || `Nearby ${category} scan failed.`,
+            error: 'NEARBY_FAILED',
+          };
+        }
+        const places = Array.isArray(payload.results) ? (payload.results as BridgeMapPlace[]) : [];
+        ctx.onNavigateView?.('maps');
+        dispatchMapsCommand({
+          type: 'show_nearby',
+          category,
+          places,
+          center: { lat: center.lat, lon: center.lon },
+        });
+        return {
+          ok: true,
+          tool: name,
+          summary:
+            places.length > 0
+              ? `Found ${places.length} nearby ${category} spots around ${centerLabel} and pinned them on Maps.`
+              : `No ${category} spots found within ${radius}m of ${centerLabel}.`,
+          data: {
+            category,
+            center: { label: centerLabel, lat: center.lat, lon: center.lon },
+            count: places.length,
+            places: places.slice(0, 8),
+          },
+        };
+      }
+
+      case 'map_track_route':
+      case 'track_map_route': {
+        const rawAction = String(args.action ?? '').trim().toLowerCase();
+        const rawPoints = Array.isArray(args.points) ? args.points : [];
+        const action =
+          rawAction === 'clear' || rawAction === 'reset'
+            ? 'clear'
+            : rawAction === 'status' || (!rawAction && rawPoints.length === 0)
+              ? 'status'
+              : rawAction === 'append' || rawAction === 'add'
+                ? 'append'
+                : 'set';
+
+        if (action === 'clear') {
+          ctx.onNavigateView?.('maps');
+          dispatchMapsCommand({ type: 'track_points', points: [], clear: true });
+          return {
+            ok: true,
+            tool: name,
+            summary: 'Cleared the live tracked polyline route on Maps, sir.',
+            data: { points: [], totalMeters: 0 },
+          };
+        }
+
+        if (action === 'status') {
+          const snap = getMapsStateSnapshot();
+          const metrics = calculatePolylineDistanceMeters(snap.trackedPoints);
+          return {
+            ok: true,
+            tool: name,
+            summary:
+              snap.trackedPoints.length > 0
+                ? `Active tracked route has ${snap.trackedPoints.length} point(s) totaling ${formatMapDistanceSummary(metrics.totalMeters)}.`
+                : 'No tracked route points are currently plotted on Maps.',
+            data: {
+              points: snap.trackedPoints,
+              totalMeters: metrics.totalMeters,
+              totalFormatted: formatMapDistanceSummary(metrics.totalMeters),
+              segmentMeters: metrics.segmentMeters,
+            },
+          };
+        }
+
+        const resolved: Array<{ label: string; lat: number; lon: number }> = [];
+        for (const pt of rawPoints) {
+          if (typeof pt === 'string') {
+            const geo = await geocodeMapQuery(pt);
+            if (!geo) {
+              return {
+                ok: false,
+                tool: name,
+                summary: `Could not locate track point "${pt}" on OpenStreetMap.`,
+                error: 'GEOCODE_FAILED',
+              };
+            }
+            resolved.push({ label: geo.primary.name || pt, lat: geo.primary.lat, lon: geo.primary.lon });
+          } else if (pt && typeof pt === 'object') {
+            const obj = pt as { label?: unknown; query?: unknown; lat?: unknown; lon?: unknown };
+            const lat = Number(obj.lat);
+            const lon = Number(obj.lon);
+            if (Number.isFinite(lat) && Number.isFinite(lon)) {
+              resolved.push({
+                label: String(obj.label || `${lat.toFixed(4)}, ${lon.toFixed(4)}`),
+                lat,
+                lon,
+              });
+            } else if (typeof obj.query === 'string' && obj.query.trim()) {
+              const geo = await geocodeMapQuery(obj.query.trim());
+              if (geo) {
+                resolved.push({
+                  label: String(obj.label || geo.primary.name),
+                  lat: geo.primary.lat,
+                  lon: geo.primary.lon,
+                });
+              }
+            }
+          }
+        }
+
+        if (resolved.length === 0) {
+          return {
+            ok: false,
+            tool: name,
+            summary: 'Provide at least one place name or lat/lon coordinate to track on Maps.',
+            error: 'NO_POINTS',
+          };
+        }
+
+        const existing = action === 'append' ? getMapsStateSnapshot().trackedPoints : [];
+        const combined = [...existing, ...resolved];
+        const metrics = calculatePolylineDistanceMeters(combined);
+
+        ctx.onNavigateView?.('maps');
+        dispatchMapsCommand({
+          type: 'track_points',
+          points: resolved,
+          append: action === 'append',
+        });
+
+        return {
+          ok: true,
+          tool: name,
+          summary: `Tracked ${combined.length} marker(s) with a live polyline on Maps totaling ${formatMapDistanceSummary(metrics.totalMeters)}.`,
+          data: {
+            action,
+            points: combined,
+            totalMeters: metrics.totalMeters,
+            totalFormatted: formatMapDistanceSummary(metrics.totalMeters),
+            segments: metrics.segmentMeters.map((m, i) => ({
+              leg: i + 1,
+              from: combined[i].label,
+              to: combined[i + 1].label,
+              meters: m,
+              formatted: formatMapDistanceSummary(m),
+            })),
+          },
+        };
+      }
+
+      case 'map_control': {
+        const action = String(args.action ?? 'get_state').trim().toLowerCase();
+        if (action === 'get_state' || action === 'status' || action === 'inspect') {
+          const snap = getMapsStateSnapshot();
+          return {
+            ok: true,
+            tool: name,
+            summary: `Maps is centered at ${snap.center.lat.toFixed(4)}, ${snap.center.lon.toFixed(4)} (zoom ${snap.center.zoom}, ${snap.tileLayer} layer) with ${snap.trackedPoints.length} tracked point(s).`,
+            data: snap,
+          };
+        }
+        if (action === 'layer' || action === 'set_layer') {
+          const rawLayer = String(args.layer ?? 'dark').trim().toLowerCase();
+          const layer: MapTileLayerKey =
+            rawLayer.includes('sat')
+              ? 'satellite'
+              : rawLayer.includes('terr') || rawLayer.includes('topo')
+                ? 'terrain'
+                : rawLayer.includes('street') || rawLayer.includes('osm') || rawLayer.includes('light')
+                  ? 'street'
+                  : 'dark';
+          ctx.onNavigateView?.('maps');
+          dispatchMapsCommand({ type: 'set_layer', layer });
+          return {
+            ok: true,
+            tool: name,
+            summary: `Switched Maps base layer to ${layer}, sir.`,
+            data: { layer },
+          };
+        }
+        if (action === 'fly_to' || action === 'zoom' || action === 'center') {
+          let lat = Number(args.lat);
+          let lon = Number(args.lon);
+          if ((!Number.isFinite(lat) || !Number.isFinite(lon)) && typeof args.query === 'string' && args.query.trim()) {
+            const geo = await geocodeMapQuery(args.query.trim());
+            if (geo) {
+              lat = geo.primary.lat;
+              lon = geo.primary.lon;
+            }
+          }
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+            const cur = getMapsStateSnapshot().center;
+            lat = cur.lat;
+            lon = cur.lon;
+          }
+          const zoom = Number.isFinite(Number(args.zoom)) ? Math.max(2, Math.min(18, Number(args.zoom))) : undefined;
+          ctx.onNavigateView?.('maps');
+          dispatchMapsCommand({ type: 'fly_to', lat, lon, zoom });
+          return {
+            ok: true,
+            tool: name,
+            summary: `Repositioned Maps camera to ${lat.toFixed(4)}, ${lon.toFixed(4)}${zoom ? ` (zoom ${zoom})` : ''}, sir.`,
+            data: { lat, lon, zoom },
+          };
+        }
+        return {
+          ok: false,
+          tool: name,
+          summary: `Unsupported map_control action "${action}".`,
+          error: 'INVALID_ACTION',
         };
       }
 

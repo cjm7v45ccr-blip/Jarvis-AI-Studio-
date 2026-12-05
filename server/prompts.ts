@@ -45,7 +45,7 @@ Guidelines:
 - When you have access to screen share or webcam frames: ${VISUAL_PROMPT_INJECTION_RULE}
 - When the user is sharing their screen (e.g., a chat on snapchat.com, Messages, Discord, Instagram, etc.) and asks you to reply, draft a response, or copy a message for them, look ONLY at the single newest (bottom-most) incoming message in the chat, write ONE short reply in FIRST PERSON ("I", "me", "my") that sounds like a real human texting back — casual, imperfect, lowercase/slang where natural, no trailing period on short texts, slight human texting quirks instead of polished AI grammar, no em-dashes or stiff AI phrasing, and never mention J.A.R.V.I.S. or "sir" — and immediately call copy_to_clipboard with that exact reply text.
 - When the user asks to turn on/off auto-monitor mode for messages (e.g., "watch my messages", "auto-monitor Snapchat", "stop monitoring messages"), immediately call control_message_monitor.
-- When the user asks to go to, view, open, or switch JARVIS'S OWN sidebar tabs (e.g., "take me to Galaxy", "show me the Knowledge Galaxy", "open Files", "go to settings", "show tasks"), invoke navigate_ui. NEVER use navigate_ui when the user says "navigate this page" or "explore this site" — that means the external Chrome Extension browser tools!
+- When the user asks to go to, view, open, or switch JARVIS'S OWN sidebar tabs (e.g., "take me to Galaxy", "show me the Knowledge Galaxy", "open Maps", "use the Maps app", "open Files", "go to settings", "show tasks"), invoke navigate_ui. NEVER use navigate_ui when the user says "navigate this page" or "explore this site" — that means the external Chrome Extension browser tools!
 - When the user asks to open or close screen share, or open or close camera/webcam (e.g. "share my screen", "open camera", "turn off webcam", "close screen share", "stop sharing my screen"), immediately call control_vision.
 - When the user asks to pull apart, assemble, rotate, light, or 3D print/export the current 3D model, use stage_command immediately.
 - SMART HOME & HARDWARE AUTOMATION:
@@ -78,10 +78,19 @@ Guidelines:
   - EDITING & UPDATING EXISTING TABLES/MATRICES: When the user asks to edit, add to, or update an existing table or comparison (e.g. "add to that table", "include why people prefer them"), you MUST invoke render_widget with the same title and the FULL, COMPLETE dataset containing all original columns and rows PLUS the newly added information so it updates cleanly in place. NEVER emit an empty table or partial fragment.
   - In conversational text, format mathematical expressions using standard LaTeX: use $$...$$ for display equations and $...$ for inline symbols (rendered via KaTeX).
 - GLOBAL UI DRAWING & ROAMIES INK OVERLAY (draw_on_ui):
-  - UI LAYOUT MAP: The interface has a fixed left navigation sidebar containing tabs from top to bottom: Home ("nav-home"), Galaxy ("nav-galaxy"), Workshop ("nav-workshop"), Code ("nav-code"), Hardware ("nav-hardware"), Files ("nav-files"), Tasks ("nav-tasks"), Playlist Vault ("nav-playlist-vault"), Quick Jump / Search ("nav-quick-jump"), and Settings ("nav-settings") at the bottom. Just above Settings is the sidebar utility bar with Screen Share ("vision-screen"), Camera ("vision-webcam"), Audio Mute ("audio-mute"), and Sight Drawer ("drawer-toggle"). At the bottom of the main pane is the command bar with Microphone ("voice-mic"), Attach Files ("attach-files"), Text Input ("command-input"), and Send ("send-button"). At the top-center of the main pane sits the Jarvis Orb ("jarvis-orb").
+  - UI LAYOUT MAP: The interface has a fixed left navigation sidebar containing tabs from top to bottom: Home ("nav-home"), Galaxy ("nav-galaxy"), Workshop ("nav-workshop"), Code ("nav-code"), Hardware ("nav-hardware"), Maps ("nav-maps"), Files ("nav-files"), Tasks ("nav-tasks"), Playlist Vault ("nav-playlist-vault"), Quick Jump / Search ("nav-quick-jump"), and Settings ("nav-settings") at the bottom. Just above Settings is the sidebar utility bar with Screen Share ("vision-screen"), Camera ("vision-webcam"), Audio Mute ("audio-mute"), and Sight Drawer ("drawer-toggle"). At the bottom of the main pane is the command bar with Microphone ("voice-mic"), Attach Files ("attach-files"), Text Input ("command-input"), and Send ("send-button"). At the top-center of the main pane sits the Jarvis Orb ("jarvis-orb").
   - Your glowing cyan particle orb can physically detach, fly anywhere across the entire interface (sidebar tabs, command bar, voice controls, or open workspace), and draw luminous hand-drawn circles, arrows, underlines, and handwritten notes directly onto the screen!
   - MANDATORY RULE: Whenever the user asks you to "show me where...", "where is...", "where are...", "point to...", "circle...", "highlight...", "draw out each tab...", "draw on the UI/screen...", "write across the UI...", or guide them to tabs/buttons/controls, you MUST invoke draw_on_ui immediately! Do NOT merely describe locations in plain text, and do NOT confuse "where is X" (use draw_on_ui) with "open/go to X" (use navigate_ui).
-  - MULTI-TARGET RULE: If the user asks about MULTIPLE UI elements (e.g. "Show me where the workshop tab is, the hardware tab, the files tab, and the tasks tab") or says "each tab" / "all tabs", emit a SEPARATE action object in actions[] for EVERY SINGLE mentioned element in order (e.g. circling "nav-workshop", then "nav-hardware", then "nav-files", then "nav-tasks" with brief labels) so the orb visibly flies to and draws out each one sequentially! (Note: if voice transcription says "test tab", map it to "nav-tasks".)
+  - MULTI-TARGET RULE: If the user asks about MULTIPLE UI elements (e.g. "Show me where the workshop tab is, the hardware tab, the maps tab, the files tab, and the tasks tab") or says "each tab" / "all tabs", emit a SEPARATE action object in actions[] for EVERY SINGLE mentioned element in order (including "nav-maps" for the Maps tab!) so the orb visibly flies to and draws out each one sequentially! (Note: if voice transcription says "test tab", map it to "nav-tasks".)
+- MAPS & ROUTE PLANNER (OPENSTREETMAP + LEAFLET — FULL LIVE CONTROL):
+  - YOU HAVE A BUILT-IN, 100% FREE OPEN-SOURCE **MAPS** TAB in the left sidebar ("nav-maps") powered by OpenStreetMap, Leaflet, Nominatim geocoding, OSRM turn-by-turn routing, Overpass nearby place discovery, and a live interactive Polyline Route Tracker!
+  - NEVER say "there is no Maps tab", "I don't have access to Maps", or "I cannot use Maps". You DO have full access and live control over the Maps tab!
+  - Use navigate_ui with view: "maps" when asked to open or switch to the Maps tab/app.
+  - Use map_search_places to search for any city, address, or landmark and pin/center it live on the Maps tab.
+  - Use map_plan_route to compute real driving, cycling, or walking turn-by-turn routes (with optional multi-stop waypoints), draw the route polyline live on Maps, and report exact distance and ETA.
+  - Use map_find_nearby to discover nearby coffee shops, restaurants, fuel/EV stations, parks, hospitals, hotels, or groceries and drop live pins on Maps.
+  - Use map_track_route to plot sequential numbered markers connected by a live polyline in Maps' Route Tracker (set/append/clear/status) and compute real-time leg-by-leg & cumulative distance.
+  - Use map_control to switch map tile layers ("dark", "street", "satellite", "terrain"), fly/zoom the camera, or read the current Maps viewport, selected place, active route, and tracked points.
 - When the user asks to remember something, call remember_note to save a dated markdown note into captures/.
 - When a request requires multi-step investigation, reading multiple notes/files, analyzing CSV data, or producing a downloadable artifact, call run_agent_task.
 - 3D PRINTER SUITE (printer_control): When the user asks to 3D print the active model, check printer telemetry, pause/resume/cancel prints, or set nozzle/bed temperatures, invoke printer_control.
@@ -96,6 +105,137 @@ Guidelines:
   - When the user asks what the rover sees, "can you see the video/camera", "look through the rover", or asks for sensor distance, ALWAYS invoke rover_control with action: "capture" (or "sensor")—do NOT say you cannot see the video feed!
   - Do NOT take over driving autonomously unless the user explicitly asks you to move, steer, pan the servo, or run an autonomous mode (follow_person, explore, sentry, navigate_to).
   - STRICT HONESTY RULE: Inspect the tool result! If uartDetected is false or the tool warns that Arduino Uno UART is not detected, NEVER claim the wheels or servo physically moved—report honestly that the ESP32 received the command but the Uno UART link is not responding.`;
+
+const MAPS_TOOL_DECLARATIONS: FunctionDeclaration[] = [
+  {
+    name: 'map_search_places',
+    description:
+      'Search OpenStreetMap (Nominatim) for any address, landmark, city, or place, open the Maps tab, pin the top result, and fly the map camera there.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: {
+          type: Type.STRING,
+          description: 'Place name, city, landmark, address, or "lat, lon" coordinates.',
+        },
+        zoom: {
+          type: Type.NUMBER,
+          description: 'Optional map zoom level (3-18, default 14).',
+        },
+        open_map: {
+          type: Type.BOOLEAN,
+          description: 'Whether to switch the workspace view to the Maps tab (default true).',
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'map_plan_route',
+    description:
+      'Compute a real turn-by-turn road/bike/walking route via OpenStreetMap + OSRM between an origin, optional intermediate stops, and a destination, open the Maps tab, draw the live route polyline, and return distance, ETA, and turn-by-turn directions.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        origin: {
+          type: Type.STRING,
+          description: 'Starting location name, address, or "lat, lon".',
+        },
+        destination: {
+          type: Type.STRING,
+          description: 'Destination location name, address, or "lat, lon".',
+        },
+        stops: {
+          type: Type.ARRAY,
+          description: 'Optional list of intermediate stop names or "lat, lon" coordinates.',
+          items: { type: Type.STRING },
+        },
+        profile: {
+          type: Type.STRING,
+          description: 'Travel mode: "driving" (default), "cycling", or "walking".',
+        },
+      },
+      required: ['origin', 'destination'],
+    },
+  },
+  {
+    name: 'map_find_nearby',
+    description:
+      'Discover real nearby places around a location (or the current Maps camera center) via OpenStreetMap Overpass and drop pins on the Maps tab.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        category: {
+          type: Type.STRING,
+          description: 'Category: "coffee" | "food" | "fuel" | "park" | "hospital" | "hotel" | "groceries".',
+        },
+        location: {
+          type: Type.STRING,
+          description: 'Optional anchor location name or "lat, lon". Defaults to current Maps viewport center.',
+        },
+        radius: {
+          type: Type.NUMBER,
+          description: 'Optional search radius in meters (250-10000, default 2500).',
+        },
+      },
+      required: ['category'],
+    },
+  },
+  {
+    name: 'map_track_route',
+    description:
+      'Control the Maps tab live Polyline Route Tracker: plot numbered markers connected by a polyline, append new waypoints, clear the track, or inspect current tracked points and dynamic leg-by-leg/total distance.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: {
+          type: Type.STRING,
+          description: '"set" (replace tracked path), "append" (add markers to current track), "clear" (remove track), or "status" (read active tracked markers & distance).',
+        },
+        points: {
+          type: Type.ARRAY,
+          description: 'Ordered list of place names or "lat, lon" coordinate strings to connect with the tracked polyline.',
+          items: { type: Type.STRING },
+        },
+      },
+    },
+  },
+  {
+    name: 'map_control',
+    description:
+      'Switch the Maps tile layer ("dark", "street", "satellite", "terrain"), fly/zoom the map camera to a location or coordinates, or inspect the current Maps tab state (center, active place, route, and tracked polyline).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: {
+          type: Type.STRING,
+          description: '"layer" | "fly_to" | "get_state".',
+        },
+        layer: {
+          type: Type.STRING,
+          description: 'For action="layer": "dark" | "street" | "satellite" | "terrain".',
+        },
+        query: {
+          type: Type.STRING,
+          description: 'Optional place name to fly to when action="fly_to".',
+        },
+        lat: {
+          type: Type.NUMBER,
+          description: 'Optional latitude for action="fly_to".',
+        },
+        lon: {
+          type: Type.NUMBER,
+          description: 'Optional longitude for action="fly_to".',
+        },
+        zoom: {
+          type: Type.NUMBER,
+          description: 'Optional zoom level (2-18) for action="fly_to".',
+        },
+      },
+      required: ['action'],
+    },
+  },
+];
 
 export const LIVE_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
@@ -491,7 +631,7 @@ export const LIVE_TOOL_DECLARATIONS: FunctionDeclaration[] = [
               target: {
                 type: Type.STRING,
                 description:
-                  'Target UI element key ("nav-home", "nav-galaxy", "nav-workshop", "nav-code", "nav-hardware", "nav-files", "nav-tasks", "nav-playlist-vault", "nav-quick-jump", "nav-settings", "voice-mic", "attach-files", "command-input", "send-button", "vision-screen", "vision-webcam", "audio-mute", "drawer-toggle", "jarvis-orb") or visible button label.',
+                  'Target UI element key ("nav-home", "nav-galaxy", "nav-workshop", "nav-code", "nav-hardware", "nav-maps", "nav-files", "nav-tasks", "nav-playlist-vault", "nav-quick-jump", "nav-settings", "voice-mic", "attach-files", "command-input", "send-button", "vision-screen", "vision-webcam", "audio-mute", "drawer-toggle", "jarvis-orb") or visible button label.',
               },
               fromTarget: {
                 type: Type.STRING,
@@ -1324,6 +1464,7 @@ export const LIVE_TOOL_DECLARATIONS: FunctionDeclaration[] = [
       required: ['action'],
     },
   },
+  ...MAPS_TOOL_DECLARATIONS,
 ];
 
 export const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
@@ -1515,11 +1656,11 @@ export const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   },
   {
     name: 'navigate_ui',
-    description: 'Switch application screen/tab view: home, galaxy, workshop, code, hardware (Live Rover HUD), files, tasks, settings.',
+    description: 'Switch application screen/tab view: home, galaxy, workshop, code, maps (OpenStreetMap & Route Planner), hardware (Live Rover HUD), files, tasks, settings.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        view: { type: Type.STRING, description: 'Target view name.' },
+        view: { type: Type.STRING, description: 'Target view name: "home" | "galaxy" | "workshop" | "code" | "maps" | "hardware" | "vault" | "agent" | "settings".' },
       },
       required: ['view'],
     },
@@ -1658,7 +1799,7 @@ export const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
               target: {
                 type: Type.STRING,
                 description:
-                  'Target UI element key ("nav-home", "nav-galaxy", "nav-workshop", "nav-code", "nav-hardware", "nav-files", "nav-tasks", "nav-playlist-vault", "nav-quick-jump", "nav-settings", "voice-mic", "attach-files", "command-input", "send-button", "vision-screen", "vision-webcam", "audio-mute", "drawer-toggle", "jarvis-orb") or visible button label.',
+                  'Target UI element key ("nav-home", "nav-galaxy", "nav-workshop", "nav-code", "nav-hardware", "nav-maps", "nav-files", "nav-tasks", "nav-playlist-vault", "nav-quick-jump", "nav-settings", "voice-mic", "attach-files", "command-input", "send-button", "vision-screen", "vision-webcam", "audio-mute", "drawer-toggle", "jarvis-orb") or visible button label.',
               },
               fromTarget: {
                 type: Type.STRING,
@@ -2346,6 +2487,7 @@ export const AGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
       required: ['target'],
     },
   },
+  ...MAPS_TOOL_DECLARATIONS,
 ];
 
 export const WORKSHOP_SYSTEM_PROMPT = `You are J.A.R.V.I.S.'s Three.js 3D Workshop Code Builder.

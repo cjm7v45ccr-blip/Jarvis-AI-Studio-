@@ -53,6 +53,11 @@ async function startServer() {
     res.sendFile(vendorPath);
   });
 
+  // Prevent browser 404 noise on direct /favicon.ico probes (inline SVG icon is set in index.html)
+  app.get('/favicon.ico', (_req, res) => {
+    res.status(204).end();
+  });
+
   // Health & active model status
   app.get('/api/health', (_req, res) => {
     res.json({
