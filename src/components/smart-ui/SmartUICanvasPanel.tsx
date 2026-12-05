@@ -1,4 +1,3 @@
-import { X, Sparkles, Maximize2 } from 'lucide-react';
 import type { SmartUIWidget } from '../../types/jarvis';
 import { SmartUIRenderer } from './SmartUIRenderer';
 

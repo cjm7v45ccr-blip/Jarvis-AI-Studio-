@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, AudioLines, Box, Calendar, CheckSquare, Clock, Code2, Film, Folder, Hand, Home, Lock, MessageSquare, Mic, MicOff, MoonStar, Network, Newspaper, Globe, ArrowUpRight, Plus, Sparkles, Radio, AlertTriangle, CheckCircle2, Volume2, Cpu, ShieldCheck, Copy, Check, BookmarkPlus, RotateCcw, TrendingUp, Tag, Music, Pause, Play, Printer, SkipBack, SkipForward, Zap } from 'lucide-react';
+import { AudioLines, Box, Calendar, CheckSquare, Code2, Film, Folder, Hand, Home, Lock, MessageSquare, Mic, MicOff, MoonStar, Network, Newspaper, Globe, ArrowUpRight, Plus, Sparkles, Volume2, Cpu, Copy, Check, BookmarkPlus, TrendingUp, Tag, Music, Pause, Play, Printer, SkipBack, SkipForward, Zap } from 'lucide-react';
 import { mediaControl, type MediaState } from '../engine/mediaControl';
 import { JarvisMusicVisualizerPill } from './JarvisMusicVisualizerPill';
 import { HolographicWorldMap } from './HolographicWorldMap';
@@ -14,15 +14,12 @@ import type {
   TaskItem,
   VaultItem,
 } from '../types/jarvis';
-import { JarvisRing } from './JarvisRing';
 import { CommandBar, type PromptAttachment } from './CommandBar';
 import {
   extractSmartUIWidgets,
   SmartUIRenderer,
 } from './smart-ui/SmartUIRenderer';
 import { detectAndSynthesizeMathWidget } from './smart-ui/mathParser';
-import { SmartUICanvasPanel } from './smart-ui/SmartUICanvasPanel';
-import { SmartUIChip } from './smart-ui/SmartUIChip';
 import { AdaptiveDrawingCanvas } from './smart-ui/AdaptiveDrawingCanvas';
 import { ModernAIMessage } from './smart-ui/MarkdownMessage';
 import type { SmartUIWidget } from '../types/jarvis';
@@ -111,15 +108,12 @@ export function HomeStage({
   onOpenWidgetCreator,
 }: HomeStageProps) {
   const threadRef = useRef<HTMLDivElement | null>(null);
-  const [activityBars, setActivityBars] = useState<number[]>([0.42, 0.72, 1.0, 0.68, 0.46]);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [savedMsgId, setSavedMsgId] = useState<string | null>(null);
   const [expandedStepsMsgId, setExpandedStepsMsgId] = useState<Record<string, boolean>>({});
   const [media, setMedia] = useState<MediaState>(() => mediaControl.getState());
-  const [localBarehandsOpen, setLocalBarehandsOpen] = useState(false);
-  const [presentRequest, setPresentRequest] = useState<{ title: string; body: string; id: string } | null>(null);
-  const isBarehandsActive = barehandsOpen ?? localBarehandsOpen;
+  const [, setLocalBarehandsOpen] = useState(false);
   const setBarehandsActive = onSetBarehandsOpen ?? setLocalBarehandsOpen;
 
   // Unified Tactical HUD State
@@ -255,80 +249,6 @@ export function HomeStage({
     return `${m}:${String(s).padStart(2, '0')}`;
   };
 
-  // Subtle live audio reactivity for the Recent Activity card bars
-  useEffect(() => {
-    let rafId = 0;
-    let last = 0;
-    const sample = (t: number) => {
-      if (t - last > 70) {
-        last = t;
-        const lvl = isJarvisSpeaking ? getOutputLevel() : getInputLevel();
-        if (lvl > 0.02) {
-          setActivityBars([
-            Math.max(0.28, Math.min(1, 0.35 + lvl * 0.75 * (0.7 + 0.3 * Math.sin(t * 0.012)))),
-            Math.max(0.42, Math.min(1, 0.55 + lvl * 0.85 * (0.7 + 0.3 * Math.cos(t * 0.015)))),
-            Math.max(0.55, Math.min(1, 0.75 + lvl * 0.9)),
-            Math.max(0.38, Math.min(1, 0.5 + lvl * 0.8 * (0.7 + 0.3 * Math.sin(t * 0.017 + 1)))),
-            Math.max(0.25, Math.min(1, 0.32 + lvl * 0.7 * (0.7 + 0.3 * Math.cos(t * 0.011 + 2)))),
-          ]);
-        } else {
-          setActivityBars([0.42, 0.72, 1.0, 0.68, 0.46]);
-        }
-      }
-      rafId = requestAnimationFrame(sample);
-    };
-    rafId = requestAnimationFrame(sample);
-    return () => cancelAnimationFrame(rafId);
-  }, [isJarvisSpeaking, getOutputLevel, getInputLevel]);
-
-  // Compute deterministic mini-constellation positions from the REAL IndexedDB vault items & wikilinks
-  const miniConstellation = useMemo(() => {
-    const count = Math.min(12, Math.max(1, vaultItems.length));
-    const slice = vaultItems.slice(0, count);
-    const pts = slice.map((item, i) => {
-      const angle = i * 2.39996 + 0.6;
-      const rx = 24 + ((i * 53) % 210);
-      const ry = 18 + Math.round(((Math.sin(angle) * 0.5 + 0.5) * 72 + (i * 19) % 30) % 82);
-      return {
-        id: item.id,
-        path: item.path,
-        x: Math.max(16, Math.min(244, rx)),
-        y: Math.max(14, Math.min(96, ry)),
-        bright: item.kind === 'upload' || i === 0 || i === 3 || i === 6,
-      };
-    });
-
-    const stemToIdx = new Map<string, number>();
-    slice.forEach((item, idx) => {
-      const stem = item.path.replace(/^.*\//, '').replace(/\.[^.]+$/, '').toLowerCase();
-      stemToIdx.set(stem, idx);
-    });
-
-    const edges: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-    const seen = new Set<string>();
-    slice.forEach((item, idx) => {
-      for (const lk of item.links) {
-        const target = stemToIdx.get(lk.replace(/\.md$/i, '').toLowerCase());
-        if (target !== undefined && target !== idx) {
-          const key = [idx, target].sort().join('-');
-          if (!seen.has(key)) {
-            seen.add(key);
-            edges.push({ x1: pts[idx].x, y1: pts[idx].y, x2: pts[target].x, y2: pts[target].y });
-          }
-        }
-      }
-      if (idx + 1 < pts.length) {
-        const key = [idx, idx + 1].sort().join('-');
-        if (!seen.has(key)) {
-          seen.add(key);
-          edges.push({ x1: pts[idx].x, y1: pts[idx].y, x2: pts[idx + 1].x, y2: pts[idx + 1].y });
-        }
-      }
-    });
-
-    return { pts, edges };
-  }, [vaultItems]);
-
   // Show conversation / canvas once the user has sent a prompt, voice turn, or projected any drawing
   const hasCanvasWidgets = canvasWidgets.length > 0;
   const hasConversation =
@@ -352,32 +272,7 @@ export function HomeStage({
     };
   }, [messages, liveInputTranscript, liveOutputTranscript]);
 
-  const latestActivityLine = useMemo(() => {
-    if (agentRuns.length > 0) {
-      const latest = agentRuns[0];
-      return `${latest.status === 'running' ? 'Running' : 'Completed'}: ${latest.goal}`;
-    }
-    const lastJarvis = [...messages].reverse().find((m) => m.role === 'jarvis' && m.id !== 'welcome');
-    if (lastJarvis) return lastJarvis.text;
-    return `${vaultItems.length} vault notes indexed`;
-  }, [agentRuns, messages, vaultItems.length]);
-
   const pendingTasks = useMemo(() => tasks.filter((t) => !t.completed), [tasks]);
-  const primaryBlocker = useMemo(
-    () => pendingTasks[0]?.title ?? 'All directives clear — no pending blockers.',
-    [pendingTasks]
-  );
-
-  const subtitle =
-    liveState === 'connecting'
-      ? 'Establishing Gemini Live audio link…'
-      : liveState === 'connected'
-        ? isJarvisSpeaking
-          ? 'Speaking…'
-          : 'Listening — speak or type anytime'
-        : isChatBusy
-          ? activityStatus || 'Thinking…'
-          : 'How can I help you today?';
 
   // Memoize synthesized math widgets so 60fps audio visualizer re-renders do NOT recreate widget references,
   // and prevent duplicate synthesis when an earlier assistant message in the same turn already projected math!
@@ -594,11 +489,6 @@ export function HomeStage({
                       <button
                         type="button"
                         onClick={() => {
-                          setPresentRequest({
-                            id: `${m.id}-${Date.now()}`,
-                            title: 'J.A.R.V.I.S. Presentation',
-                            body: cleanText,
-                          });
                           setBarehandsActive(true);
                         }}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 px-2.5 py-1 text-[11px] font-medium text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/50 hover:bg-[var(--hud-accent)]/18 transition-colors cursor-pointer"

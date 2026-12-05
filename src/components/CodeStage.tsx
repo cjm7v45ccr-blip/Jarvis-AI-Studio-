@@ -10,7 +10,6 @@ import {
   FolderOpen,
   FolderPlus,
   Loader2,
-  Pause,
   Pencil,
   Play,
   Send,

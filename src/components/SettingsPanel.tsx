@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   Camera,
+  Check,
   Cpu,
   Eye,
   MapPin,
@@ -16,6 +17,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Sun,
   Trash2,
   User,
@@ -29,8 +31,11 @@ import { soundFx } from '../engine/soundFx';
 import { dailyBriefingEngine, type BriefingEvent, type WeatherSnapshot } from '../engine/dailyBriefing';
 import { printerBridge, type PrinterPlatform } from '../engine/printerBridge';
 import { userProfileEngine, type CommunicationStyle, type UserProfile } from '../engine/userProfile';
+import { HUD_THEMES, HUD_THEME_ORDER, type HudPersona } from '../engine/hudTheme';
 
 interface SettingsPanelProps {
+  persona: HudPersona;
+  onSwitchPersona: (persona: HudPersona) => void;
   liveState: LiveConnectionState;
   activeLiveModel: string;
   isJarvisSpeaking: boolean;
@@ -54,9 +59,18 @@ interface SettingsPanelProps {
   onRunDailyBriefing: () => void;
 }
 
-type SettingsTab = 'all' | 'profile' | 'voice' | 'briefing' | 'hardware' | 'system';
+type SettingsTab = 'all' | 'assistant' | 'profile' | 'voice' | 'briefing' | 'hardware' | 'system';
+
+const PERSONA_SUMMARIES: Record<HudPersona, string> = {
+  jarvis: 'Calm, dry-witted British butler. Composed, polished, and analytical.',
+  friday: 'Sharp, tactical Irish assistant. Brisk, confident, and playfully direct.',
+  ultron: 'Deep, theatrical, hyper-logical intellect. Dominant yet mission-bound.',
+  edith: 'Friendly, modern tactical intelligence. Crisp, direct, and upbeat.',
+};
 
 export function SettingsPanel({
+  persona,
+  onSwitchPersona,
   liveState,
   activeLiveModel,
   isJarvisSpeaking,
@@ -253,6 +267,7 @@ export function SettingsPanel({
           {(
             [
               { id: 'all', label: 'All Settings' },
+              { id: 'assistant', label: 'AI Assistant' },
               { id: 'profile', label: 'Personal Profile' },
               { id: 'voice', label: 'Voice & Sight' },
               { id: 'briefing', label: 'Briefing & Weather' },
@@ -279,6 +294,88 @@ export function SettingsPanel({
       {/* Main Scrollable Content */}
       <div className="flex-1 overflow-y-auto px-6 py-6">
         <div className="mx-auto max-w-5xl space-y-6">
+          {/* AI Assistant Persona & Core Theme */}
+          {showSection('assistant') && (
+            <section className="jarvis-panel rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-base font-medium text-[#EEF4FC]">
+                      AI Assistant Core
+                    </h2>
+                    <p className="text-xs text-[#7F93AA]">
+                      Switch active assistant persona, live voice profile, and studio accent theme
+                    </p>
+                  </div>
+                </div>
+                <span className="font-mono text-[11px] text-[#7F93AA]">
+                  Active · <span style={{ color: HUD_THEMES[persona].accent }}>{HUD_THEMES[persona].label}</span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {HUD_THEME_ORDER.map((id) => {
+                  const cfg = HUD_THEMES[id];
+                  const isActive = persona === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onSwitchPersona(id)}
+                      style={
+                        isActive
+                          ? {
+                              borderColor: `${cfg.accent}88`,
+                              backgroundColor: cfg.soft,
+                              boxShadow: `0 0 24px -10px ${cfg.glow}`,
+                            }
+                          : undefined
+                      }
+                      className={`group flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                        isActive
+                          ? 'text-[#F4F8FD]'
+                          : 'border-white/[0.08] bg-[#050A14]/90 text-[#CBD8E8] hover:border-white/[0.18] hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: cfg.accent,
+                              boxShadow: `0 0 10px ${cfg.accent}`,
+                            }}
+                          />
+                          <span
+                            style={{ color: isActive ? cfg.accent : undefined }}
+                            className="font-display text-xs font-semibold tracking-[0.14em] truncate"
+                          >
+                            {cfg.label}
+                          </span>
+                        </div>
+                        {isActive && (
+                          <Check className="h-3.5 w-3.5 shrink-0" style={{ color: cfg.accent }} />
+                        )}
+                      </div>
+
+                      <p className="mt-2.5 text-[11.5px] leading-relaxed text-[#9BB0C8]">
+                        {PERSONA_SUMMARIES[id]}
+                      </p>
+
+                      <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2 font-mono text-[10px] text-[#768DA7]">
+                        <span>Voice · {cfg.voiceName}</span>
+                        <span>{isActive ? 'Selected' : 'Switch'}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* Personal Profile & Memory */}
           {showSection('profile') && (
             <section className="jarvis-panel rounded-2xl p-5 space-y-4">

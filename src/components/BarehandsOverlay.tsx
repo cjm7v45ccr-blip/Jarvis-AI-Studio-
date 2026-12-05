@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box,
   Bug,
-  Camera,
   CheckSquare,
   Eye,
   EyeOff,
@@ -27,7 +26,6 @@ import {
   beginItemGrab,
   createCursor,
   endItemGrab,
-  hitTestSpatialItems,
   loadHandLandmarker,
   processBarehandsFrame,
   type ClapState,

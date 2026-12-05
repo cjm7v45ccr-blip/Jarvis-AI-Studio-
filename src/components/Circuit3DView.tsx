@@ -314,8 +314,6 @@ export function Circuit3DView(props: Circuit3DViewProps) {
     selectedCompId,
     selectedWireId,
     activeWireColor,
-    onSelectComponent,
-    onSelectWire,
     onToggleSwitch,
     onChangePotValue,
     onRotateComponent,
@@ -323,11 +321,6 @@ export function Circuit3DView(props: Circuit3DViewProps) {
     onDeleteWire,
     onChangeWireColor,
     onActiveWireColorChange,
-    onPinClick,
-    onPlaceComponentAt,
-    onMoveComponent,
-    onDragStartSnapshot,
-    onClearPendingWire,
   } = props;
 
   const mountRef = useRef<HTMLDivElement | null>(null);

@@ -1,5 +1,5 @@
 // Floating Visual Timer HUD for J.A.R.V.I.S. (100% In-Browser)
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, Clock, Pause, Play, X } from 'lucide-react';
 import { timerEngine, type JarvisTimer } from '../engine/timerEngine';
 

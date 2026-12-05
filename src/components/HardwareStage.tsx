@@ -8,17 +8,12 @@ import {
   Unlock,
   Radio,
   Thermometer,
-  Activity,
   Power,
-  Settings2,
   Plus,
-  RefreshCw,
   CheckCircle2,
-  AlertCircle,
   Sliders,
   Sun,
   ShieldCheck,
-  Check,
   X,
   User,
   Users,
@@ -26,9 +21,7 @@ import {
   Upload,
   Trash2,
   Bot,
-  Layers,
   Sparkles,
-  Link,
   ChevronDown,
   Pencil,
 } from 'lucide-react';
@@ -43,7 +36,6 @@ import {
   deleteProfile,
   addPersonalPlugin,
   deletePersonalPlugin,
-  syncLifxTelemetry,
   updatePersonalPlugin,
   addPersonalDevice,
   deletePersonalDevice,
@@ -51,7 +43,6 @@ import {
   subscribeSmartHome,
   executeSmartHomeAction,
   updateDeviceState,
-  updatePluginConfig,
   togglePluginEnabled,
   exportUserData,
   importUserData,
@@ -97,7 +88,6 @@ export function HardwareStage() {
   const [isCreatePluginOpen, setIsCreatePluginOpen] = useState(false);
   const [isCreateDeviceOpen, setIsCreateDeviceOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-  const [configuringPlugin, setConfiguringPlugin] = useState<HardwarePlugin | null>(null);
 
   // Edit Modals
   const [editingPlugin, setEditingPlugin] = useState<HardwarePlugin | null>(null);
@@ -111,7 +101,7 @@ export function HardwareStage() {
   const [newPluginDesc, setNewPluginDesc] = useState('');
   const [newPluginCategory, setNewPluginCategory] = useState<HardwarePlugin['category']>('smarthome');
   const [newPluginProtocol, setNewPluginProtocol] = useState<ProtocolType>('homeassistant');
-  const [newPluginIcon, setNewPluginIcon] = useState('Home');
+  const [newPluginIcon] = useState('Home');
   const [newPluginEndpoint, setNewPluginEndpoint] = useState('');
   const [newPluginToken, setNewPluginToken] = useState('');
 
@@ -139,33 +129,7 @@ export function HardwareStage() {
 
   // Feedback notifications
   const [notification, setNotification] = useState<string | null>(null);
-  const [isScanningLifx, setIsScanningLifx] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleScanLifx = async (target: 'new' | 'edit') => {
-    setIsScanningLifx(true);
-    showNotification('Broadcasting UDP discovery packet to local network (port 56700)...');
-    try {
-      const res = await fetch('/api/lifx/discover');
-      const data = await res.json();
-      if (data?.ok && Array.isArray(data.devices) && data.devices.length > 0) {
-        const found = data.devices[0];
-        const label = found.label ? ` ("${found.label}")` : '';
-        if (target === 'new') {
-          setNewPluginEndpoint(found.ip);
-        } else {
-          setEditPluginEndpoint(found.ip);
-        }
-        showNotification(`Found LIFX device${label} at IP: ${found.ip}`);
-      } else {
-        showNotification('No reply yet. Tap again in 2 seconds or check your LIFX app.');
-      }
-    } catch {
-      showNotification('LIFX local backend is offline. Run "npm run dev".');
-    } finally {
-      setIsScanningLifx(false);
-    }
-  };
 
   useEffect(() => {
     return subscribeSmartHome(() => {

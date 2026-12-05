@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Calculator, DollarSign, Percent, Calendar, Sparkles, ChevronDown, X } from 'lucide-react';
+import { Calculator, DollarSign, Calendar, Sparkles, ChevronDown, X } from 'lucide-react';
 
 export interface CalculatorData {
   title?: string;

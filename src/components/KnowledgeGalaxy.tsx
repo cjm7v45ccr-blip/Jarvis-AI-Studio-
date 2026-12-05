@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ForceGraph3D, { type ForceGraph3DInstance } from '3d-force-graph';
 import * as THREE from 'three';
-import { Search, Sparkles, Target, X } from 'lucide-react';
+import { Search, Target, X } from 'lucide-react';
 import type { VaultFolder, VaultItem } from '../types/jarvis';
 import { searchVaultItems } from '../vault/vaultDb';
 

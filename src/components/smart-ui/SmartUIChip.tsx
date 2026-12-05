@@ -6,7 +6,6 @@ import {
   Sliders,
   Compass,
   FileSpreadsheet,
-  Layers,
   ArrowUpRight,
 } from 'lucide-react';
 import type { SmartUIWidget } from '../../types/jarvis';

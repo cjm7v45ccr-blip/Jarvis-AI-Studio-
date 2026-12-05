@@ -21,7 +21,6 @@ import {
   X,
 } from 'lucide-react';
 import type { DownloadableFile, VaultFolder, VaultItem } from '../types/jarvis';
-import { ACCEPTED_UPLOAD_EXTENSIONS } from '../vault/fileProcessor';
 import { triggerBrowserDownload } from '../engine/toolExecutor';
 import { ModernAIMessage } from './smart-ui/MarkdownMessage';
 

@@ -24,10 +24,11 @@ import {
 } from 'lucide-react';
 import type { ActiveWorkspaceView, VaultItem } from '../types/jarvis';
 import { mediaControl } from '../engine/mediaControl';
+import { HUD_THEMES, HUD_THEME_ORDER, type HudPersona } from '../engine/hudTheme';
 
 export interface CommandPaletteAction {
   id: string;
-  category: 'Navigation' | 'System' | 'Vault' | 'Playlists' | 'Quick Prompt';
+  category: 'Navigation' | 'Assistant' | 'System' | 'Vault' | 'Playlists' | 'Quick Prompt';
   label: string;
   subtitle?: string;
   shortcut?: string;
@@ -38,6 +39,8 @@ export interface CommandPaletteAction {
 interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
+  persona: HudPersona;
+  onSwitchPersona: (persona: HudPersona) => void;
   vaultItems: VaultItem[];
   onNavigate: (view: ActiveWorkspaceView) => void;
   onOpenVaultItem: (item: VaultItem) => void;
@@ -53,6 +56,8 @@ interface CommandPaletteProps {
 export function CommandPalette({
   isOpen,
   onClose,
+  persona,
+  onSwitchPersona,
   vaultItems,
   onNavigate,
   onOpenVaultItem,
@@ -226,6 +231,18 @@ export function CommandPalette({
       },
     ];
 
+    const assistantActions: CommandPaletteAction[] = HUD_THEME_ORDER.map((id) => {
+      const cfg = HUD_THEMES[id];
+      return {
+        id: `assistant-${id}`,
+        category: 'Assistant',
+        label: `Switch Assistant: ${cfg.label}`,
+        subtitle: `${persona === id ? 'Active · ' : ''}Voice: ${cfg.voiceName}`,
+        icon: Sparkles,
+        run: () => onSwitchPersona(id),
+      };
+    });
+
     const playlistActions: CommandPaletteAction[] = mediaControl.getPlaylists().map((pl) => ({
       id: `pl-${pl.id}`,
       category: 'Playlists',
@@ -244,8 +261,10 @@ export function CommandPalette({
       run: () => onOpenVaultItem(item),
     }));
 
-    return [...base, ...playlistActions, ...vaultActions];
+    return [...base, ...assistantActions, ...playlistActions, ...vaultActions];
   }, [
+    persona,
+    onSwitchPersona,
     vaultItems,
     onNavigate,
     onOpenVaultItem,
@@ -254,6 +273,7 @@ export function CommandPalette({
     onToggleVoice,
     onToggleMute,
     onToggleScreen,
+    onOpenShortcuts,
     onSendPrompt,
   ]);
 

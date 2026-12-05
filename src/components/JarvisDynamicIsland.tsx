@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveConnectionState } from '../types/jarvis';
 import { JarvisRing } from './JarvisRing';
 import { JarvisMusicVisualizerPill } from './JarvisMusicVisualizerPill';
-import { mediaControl, type MediaState, type MediaTrack, type Playlist } from '../engine/mediaControl';
+import { mediaControl, type MediaState, type Playlist } from '../engine/mediaControl';
 import { getHudTheme, type HudPersona } from '../engine/hudTheme';
 
 interface JarvisDynamicIslandProps {

@@ -30,7 +30,6 @@ import {
   setActiveWorkshopModel,
   streamCodeGeneration,
   streamWorkshopBuild,
-  WORKSHOP_MODEL,
 } from './server/gemini.ts';
 import { attachLiveWebSocketHandler } from './server/liveBridge.ts';
 

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box,
   Camera,
+  Check,
   CheckSquare,
+  ChevronDown,
   ClipboardCheck,
   Code2,
   Cpu,
@@ -97,6 +99,7 @@ import {
   getHudTheme,
   getNextHudPersona,
   getTimeOfDayGreeting,
+  HUD_THEMES,
   HUD_THEME_ORDER,
   matchPersonaSwitchCommand,
   type HudPersona,
@@ -323,6 +326,7 @@ export default function App() {
     }
   });
   const hudTheme = getHudTheme(hudPersona);
+  const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
   const [hudPin] = useState<string>(() => {
     try {
       return localStorage.getItem('jarvis_hud_pin') || '1234';
@@ -1972,7 +1976,7 @@ export default function App() {
     const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
     const recentHistory = messagesRef.current
       .slice(-12)
-      .map((m) => `${m.role === 'user' ? 'User' : 'J.A.R.V.I.S.'}: ${m.text}`)
+      .map((m) => `${m.role === 'user' ? 'User' : hudTheme.label}: ${m.text}`)
       .join('\n');
     try {
       await client.connect(
@@ -2006,7 +2010,7 @@ export default function App() {
       const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
       const recentHistory = messagesRef.current
         .slice(-12)
-        .map((m) => `${m.role === 'user' ? 'User' : 'J.A.R.V.I.S.'}: ${m.text}`)
+        .map((m) => `${m.role === 'user' ? 'User' : hudTheme.label}: ${m.text}`)
         .join('\n');
       try {
         await client.connect(
@@ -3008,7 +3012,7 @@ export default function App() {
       >
         {/* Brand Header + Collapse Control */}
         <div
-          className={`flex items-center border-b border-white/[0.06] transition-all ${
+          className={`relative flex items-center border-b border-white/[0.06] transition-all ${
             sidebarCollapsed
               ? 'flex-col gap-2.5 px-2 pt-3 pb-3.5'
               : 'justify-between px-4 py-4'
@@ -3024,19 +3028,86 @@ export default function App() {
               />
             </div>
             {!sidebarCollapsed && (
-              <div className="min-w-0">
-                <div
-                  style={{ color: hudTheme.accent }}
-                  className="font-display text-[13px] font-semibold tracking-[0.22em] whitespace-nowrap truncate"
-                >
-                  {hudTheme.label}
+              <button
+                type="button"
+                onClick={() => setPersonaMenuOpen((v) => !v)}
+                className="group min-w-0 rounded-lg px-1.5 py-1 -mx-1.5 text-left transition-colors hover:bg-white/[0.05] cursor-pointer"
+                title="Switch AI Assistant"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    style={{ color: hudTheme.accent }}
+                    className="font-display text-[13px] font-semibold tracking-[0.22em] whitespace-nowrap truncate"
+                  >
+                    {hudTheme.label}
+                  </span>
+                  <ChevronDown
+                    className={`h-3 w-3 shrink-0 text-[#6E829C] transition-transform group-hover:text-slate-200 ${
+                      personaMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
                 </div>
                 <div className="text-[10.5px] text-[#6E829C] whitespace-nowrap">
-                  Personal Studio
+                  Switch Assistant
                 </div>
-              </div>
+              </button>
             )}
           </div>
+
+          {personaMenuOpen && !sidebarCollapsed && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setPersonaMenuOpen(false)}
+              />
+              <div className="jarvis-glass absolute left-3 right-3 top-full mt-1.5 z-50 rounded-2xl p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+                <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6D839F]">
+                  AI Assistant Core
+                </div>
+                {HUD_THEME_ORDER.map((id) => {
+                  const cfg = HUD_THEMES[id];
+                  const active = hudPersona === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setPersonaMenuOpen(false);
+                        void switchAiPersona(id);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-white/[0.08] text-white'
+                          : 'text-[#B9CCE0] hover:bg-white/[0.05] hover:text-white'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{
+                            backgroundColor: cfg.accent,
+                            boxShadow: `0 0 8px ${cfg.accent}`,
+                          }}
+                        />
+                        <span className="min-w-0">
+                          <span
+                            style={active ? { color: cfg.accent } : undefined}
+                            className="block font-display text-[11.5px] font-semibold tracking-[0.16em] truncate"
+                          >
+                            {cfg.label}
+                          </span>
+                          <span className="block font-mono text-[10px] text-[#6F85A0]">
+                            Voice · {cfg.voiceName}
+                          </span>
+                        </span>
+                      </span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: cfg.accent }} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
           <button
             type="button"
@@ -4004,6 +4075,8 @@ export default function App() {
 
           {activeView === 'settings' && (
             <SettingsPanel
+              persona={hudPersona}
+              onSwitchPersona={(target) => void switchAiPersona(target)}
               liveState={liveState}
               activeLiveModel={activeLiveModel}
               isJarvisSpeaking={isJarvisSpeaking}
@@ -4194,6 +4267,8 @@ export default function App() {
       <CommandPalette
         isOpen={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
+        persona={hudPersona}
+        onSwitchPersona={(target) => void switchAiPersona(target)}
         vaultItems={vaultItems}
         onNavigate={(view) => setActiveView(view)}
         onOpenVaultItem={(item) => {

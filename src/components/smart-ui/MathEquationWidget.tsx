@@ -3,16 +3,12 @@ import {
   Calculator,
   Copy,
   Check,
-  ChevronDown,
   Sparkles,
   X,
-  Play,
-  Pause,
   RotateCcw,
   Maximize2,
   Minimize2,
   TrendingUp,
-  Compass,
   Layers,
 } from 'lucide-react';
 import { OrbMathScribe, type ScribeLine } from './OrbMathScribe';
@@ -164,7 +160,6 @@ export function MathEquationWidget({
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [animProgress, setAnimProgress] = useState<number>(1.0);
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
-  const [showDrawer, setShowDrawer] = useState<boolean>(true);
   const [copied, setCopied] = useState<boolean>(false);
   const [probePos, setProbePos] = useState<{ x: number; y: number; wx: number; wy: number } | null>(null);
 
@@ -309,7 +304,6 @@ export function MathEquationWidget({
     const toScreenX = (wx: number) => ((wx - xMin) / (xMax - xMin)) * width;
     const toScreenY = (wy: number) => height - ((wy - yMin) / (yMax - yMin)) * height;
     const toWorldX = (sx: number) => xMin + (sx / width) * (xMax - xMin);
-    const toWorldY = (sy: number) => yMax - (sy / height) * (yMax - yMin);
 
     // 1. Draw Holographic Cartesian Grid
     ctx.lineWidth = 1;

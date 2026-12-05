@@ -1,7 +1,6 @@
 import { useState, useRef } from 'react';
 import { Mic, MicOff, Send, Square, Paperclip, X, FileText, Image as ImageIcon } from 'lucide-react';
 import type { LiveConnectionState } from '../types/jarvis';
-import { ACCEPTED_UPLOAD_EXTENSIONS } from '../vault/fileProcessor';
 
 export interface PromptAttachment {
   id: string;

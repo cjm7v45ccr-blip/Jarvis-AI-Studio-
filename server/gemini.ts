@@ -24,7 +24,6 @@ export const ai = new GoogleGenAI({
 // 3. 3D Workshop & Code Studio: gemini-4-hydrogen -> gemini-3.8-flash -> gemini-3.7-flash -> gemini-2.5-flash (per-request fallback, never sticky)
 
 const PRIMARY_FAST_MODEL = 'gemini-3.5-flash-lite';
-const FALLBACK_FAST_MODEL = 'gemini-3.1-flash-lite';
 export const WORKSHOP_MODEL = 'gemini-4-hydrogen';
 export const WORKSHOP_FALLBACK_MODEL = 'gemini-3.8-flash';
 
@@ -34,11 +33,6 @@ let activeWorkshopModel = WORKSHOP_MODEL;
 export function supportsThinkingLevel(model: string): boolean {
   // Gemini 2.x and legacy models do not support ThinkingLevel enum; only Gemini 3.x and 4.x preview models support thinkingLevel.
   return /gemini-(?:3|4)/i.test(model);
-}
-
-function isModelNotFoundError(err: unknown): boolean {
-  const msg = String((err as { message?: string })?.message ?? err ?? '');
-  return /404|NOT_FOUND|not found|not supported|invalid model|no longer available/i.test(msg);
 }
 
 export async function generateWithFastModel(
@@ -649,7 +643,6 @@ export async function streamCodeGeneration({
   let fullText = '';
   let usedModel = activeWorkshopModel;
   let success = false;
-  let usedWorkshopModel = activeWorkshopModel;
   let lastErr: unknown = null;
 
   for (const modelCandidate of candidateModels) {
