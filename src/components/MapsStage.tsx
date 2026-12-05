@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
+import {
+  loadLeaflet,
+  type LatLngTuple,
+  type LeafletDivIcon,
+  type LeafletLayerGroup,
+  type LeafletMap,
+  type LeafletMarker,
+  type LeafletMouseEvent,
+  type LeafletNamespace,
+  type LeafletTileLayer,
+} from '../engine/leafletLoader';
 import {
   ArrowDown,
   ArrowUp,
@@ -202,7 +212,11 @@ function createSafeTooltipNode(title: string, subtitle?: string): HTMLElement {
   return wrap;
 }
 
-function createPinIcon(accentHex: string, kind: 'selected' | 'nearby' | 'user' | 'step'): L.DivIcon {
+function createPinIcon(
+  L: LeafletNamespace,
+  accentHex: string,
+  kind: 'selected' | 'nearby' | 'user' | 'step'
+): LeafletDivIcon {
   if (kind === 'user') {
     return L.divIcon({
       className: 'jarvis-map-marker',
@@ -235,7 +249,12 @@ function createPinIcon(accentHex: string, kind: 'selected' | 'nearby' | 'user' |
   });
 }
 
-function createStopIcon(letter: string, accentHex: string, isEndpoint: boolean): L.DivIcon {
+function createStopIcon(
+  L: LeafletNamespace,
+  letter: string,
+  accentHex: string,
+  isEndpoint: boolean
+): LeafletDivIcon {
   const safeLetter = letter.slice(0, 1).replace(/[^A-Z0-9]/g, '') || 'A';
   const bg = isEndpoint ? accentHex : '#09111E';
   const fg = isEndpoint ? '#04070D' : '#F0F6FC';
@@ -252,12 +271,14 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
   const accentHex = HUD_THEMES[persona]?.accent ?? '#38BDF8';
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const routeLayerGroupRef = useRef<L.LayerGroup | null>(null);
-  const markersLayerGroupRef = useRef<L.LayerGroup | null>(null);
-  const userMarkerRef = useRef<L.Marker | null>(null);
-  const activeStepMarkerRef = useRef<L.Marker | null>(null);
+  const leafletRef = useRef<LeafletNamespace | null>(null);
+  const mapRef = useRef<LeafletMap | null>(null);
+  const tileLayerRef = useRef<LeafletTileLayer | null>(null);
+  const routeLayerGroupRef = useRef<LeafletLayerGroup | null>(null);
+  const markersLayerGroupRef = useRef<LeafletLayerGroup | null>(null);
+  const userMarkerRef = useRef<LeafletMarker | null>(null);
+  const activeStepMarkerRef = useRef<LeafletMarker | null>(null);
+  const [mapReady, setMapReady] = useState(false);
 
   const [dockOpen, setDockOpen] = useState(true);
   const [dockTab, setDockTab] = useState<DockTab>('explore');
@@ -352,84 +373,104 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     };
   }, []);
 
-  // Initialize Leaflet map
+  // Initialize Leaflet map via zero-install vendored bundle
   useEffect(() => {
     const el = mapContainerRef.current;
     if (!el || mapRef.current) return;
 
-    const map = L.map(el, {
-      center: [37.7749, -122.4194],
-      zoom: 12,
-      minZoom: 2,
-      zoomControl: false,
-      attributionControl: true,
-    });
+    let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let mountedMap: LeafletMap | null = null;
 
-    const initialCfg = TILE_LAYERS.dark;
-    const tiles = L.tileLayer(initialCfg.url, {
-      attribution: initialCfg.attribution,
-      maxZoom: initialCfg.maxZoom,
-      ...(initialCfg.subdomains ? { subdomains: initialCfg.subdomains } : {}),
-    }).addTo(map);
+    void loadLeaflet()
+      .then((L) => {
+        if (cancelled || !mapContainerRef.current || mapRef.current) return;
+        leafletRef.current = L;
 
-    const routeGroup = L.layerGroup().addTo(map);
-    const markersGroup = L.layerGroup().addTo(map);
+        const map = L.map(mapContainerRef.current, {
+          center: [37.7749, -122.4194],
+          zoom: 12,
+          minZoom: 2,
+          zoomControl: false,
+          attributionControl: true,
+        });
 
-    mapRef.current = map;
-    tileLayerRef.current = tiles;
-    routeLayerGroupRef.current = routeGroup;
-    markersLayerGroupRef.current = markersGroup;
+        const initialCfg = TILE_LAYERS.dark;
+        const tiles = L.tileLayer(initialCfg.url, {
+          attribution: initialCfg.attribution,
+          maxZoom: initialCfg.maxZoom,
+          ...(initialCfg.subdomains ? { subdomains: initialCfg.subdomains } : {}),
+        }).addTo(map);
 
-    map.on('moveend zoomend', () => {
-      const c = map.getCenter();
-      setMapCenter({ lat: c.lat, lon: c.lng, zoom: map.getZoom() });
-    });
+        const routeGroup = L.layerGroup().addTo(map);
+        const markersGroup = L.layerGroup().addTo(map);
 
-    map.on('click', async (e: L.LeafletMouseEvent) => {
-      const { lat, lng: lon } = e.latlng;
-      const targetWpId = pickingWaypointIdRef.current;
-      if (targetWpId) {
-        setPickingWaypointId(null);
-        setReverseLoading(true);
-        const place = await reverseGeocodePoint(lat, lon);
-        setReverseLoading(false);
-        setWaypoints((prev) =>
-          prev.map((wp) =>
-            wp.id === targetWpId
-              ? { ...wp, query: place.name, label: place.name, lat: place.lat, lon: place.lon }
-              : wp
-          )
-        );
-        return;
-      }
+        mountedMap = map;
+        mapRef.current = map;
+        tileLayerRef.current = tiles;
+        routeLayerGroupRef.current = routeGroup;
+        markersLayerGroupRef.current = markersGroup;
 
-      setReverseLoading(true);
-      const place = await reverseGeocodePoint(lat, lon);
-      setReverseLoading(false);
-      setSelectedPlace(place);
-    });
+        map.on('moveend zoomend', () => {
+          const c = map.getCenter();
+          setMapCenter({ lat: c.lat, lon: c.lng, zoom: map.getZoom() });
+        });
 
-    const resizeObserver = new ResizeObserver(() => {
-      map.invalidateSize();
-    });
-    resizeObserver.observe(el);
+        map.on('click', async (e: LeafletMouseEvent) => {
+          const { lat, lng: lon } = e.latlng;
+          const targetWpId = pickingWaypointIdRef.current;
+          if (targetWpId) {
+            setPickingWaypointId(null);
+            setReverseLoading(true);
+            const place = await reverseGeocodePoint(lat, lon);
+            setReverseLoading(false);
+            setWaypoints((prev) =>
+              prev.map((wp) =>
+                wp.id === targetWpId
+                  ? { ...wp, query: place.name, label: place.name, lat: place.lat, lon: place.lon }
+                  : wp
+              )
+            );
+            return;
+          }
+
+          setReverseLoading(true);
+          const place = await reverseGeocodePoint(lat, lon);
+          setReverseLoading(false);
+          setSelectedPlace(place);
+        });
+
+        resizeObserver = new ResizeObserver(() => {
+          map.invalidateSize();
+        });
+        resizeObserver.observe(mapContainerRef.current);
+        setMapReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          showTransientError('Could not initialize OpenStreetMap Leaflet engine.');
+        }
+      });
 
     return () => {
-      resizeObserver.disconnect();
-      map.remove();
+      cancelled = true;
+      resizeObserver?.disconnect();
+      mountedMap?.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
       routeLayerGroupRef.current = null;
       markersLayerGroupRef.current = null;
       userMarkerRef.current = null;
       activeStepMarkerRef.current = null;
+      setMapReady(false);
     };
-  }, [reverseGeocodePoint]);
+  }, [reverseGeocodePoint, showTransientError]);
 
   // Swap tile layer cleanly
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    const L = leafletRef.current;
+    if (!map || !L || !mapReady) return;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
@@ -439,18 +480,19 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
       maxZoom: cfg.maxZoom,
       ...(cfg.subdomains ? { subdomains: cfg.subdomains } : {}),
     }).addTo(map);
-  }, [tileLayer]);
+  }, [tileLayer, mapReady]);
 
   // Render markers (selected place, nearby POIs, route waypoints)
   useEffect(() => {
     const group = markersLayerGroupRef.current;
-    if (!group) return;
+    const L = leafletRef.current;
+    if (!group || !L || !mapReady) return;
     group.clearLayers();
 
     // Nearby POI markers
     for (const poi of nearbyPlaces) {
       const marker = L.marker([poi.lat, poi.lon], {
-        icon: createPinIcon(accentHex, 'nearby'),
+        icon: createPinIcon(L, accentHex, 'nearby'),
       });
       marker.bindTooltip(createSafeTooltipNode(poi.name, poi.displayName), {
         direction: 'top',
@@ -467,7 +509,7 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     // Selected place pin
     if (selectedPlace) {
       const marker = L.marker([selectedPlace.lat, selectedPlace.lon], {
-        icon: createPinIcon(accentHex, 'selected'),
+        icon: createPinIcon(L, accentHex, 'selected'),
         zIndexOffset: 500,
       });
       marker.bindTooltip(createSafeTooltipNode(selectedPlace.name, selectedPlace.displayName), {
@@ -484,7 +526,7 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
       const letter = STOP_LETTERS[idx] ?? String(idx + 1);
       const isEndpoint = idx === 0 || idx === waypoints.length - 1 || resolved.length <= 2;
       const marker = L.marker([wp.lat, wp.lon], {
-        icon: createStopIcon(letter, accentHex, isEndpoint),
+        icon: createStopIcon(L, letter, accentHex, isEndpoint),
         zIndexOffset: 700,
       });
       marker.bindTooltip(createSafeTooltipNode(`Stop ${letter}: ${wp.label || wp.query}`), {
@@ -493,12 +535,13 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
       });
       marker.addTo(group);
     });
-  }, [nearbyPlaces, selectedPlace, waypoints, accentHex]);
+  }, [nearbyPlaces, selectedPlace, waypoints, accentHex, mapReady]);
 
   // Render route polyline
   useEffect(() => {
     const group = routeLayerGroupRef.current;
-    if (!group) return;
+    const L = leafletRef.current;
+    if (!group || !L || !mapReady) return;
     group.clearLayers();
 
     if (!computedRoute || computedRoute.geometry.length < 2) return;
@@ -521,30 +564,32 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
       lineJoin: 'round',
       dashArray: computedRoute.profile === 'walking' ? '6 8' : undefined,
     }).addTo(group);
-  }, [computedRoute, accentHex]);
+  }, [computedRoute, accentHex, mapReady]);
 
   // Render user GPS marker
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    const L = leafletRef.current;
+    if (!map || !L || !mapReady) return;
     if (userMarkerRef.current) {
       map.removeLayer(userMarkerRef.current);
       userMarkerRef.current = null;
     }
     if (!userLocation) return;
     const marker = L.marker([userLocation.lat, userLocation.lon], {
-      icon: createPinIcon(accentHex, 'user'),
+      icon: createPinIcon(L, accentHex, 'user'),
       zIndexOffset: 800,
     });
     marker.bindTooltip(createSafeTooltipNode('Your Location'), { direction: 'top', offset: [0, -10] });
     marker.addTo(map);
     userMarkerRef.current = marker;
-  }, [userLocation, accentHex]);
+  }, [userLocation, accentHex, mapReady]);
 
   // Render highlighted step marker
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    const L = leafletRef.current;
+    if (!map || !L || !mapReady) return;
     if (activeStepMarkerRef.current) {
       map.removeLayer(activeStepMarkerRef.current);
       activeStepMarkerRef.current = null;
@@ -553,7 +598,7 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     const step = computedRoute.steps[activeStepIndex];
     if (!step) return;
     const marker = L.marker(step.location, {
-      icon: createPinIcon(accentHex, 'step'),
+      icon: createPinIcon(L, accentHex, 'step'),
       zIndexOffset: 900,
     });
     marker.bindTooltip(createSafeTooltipNode(step.instruction, formatShortDistance(step.distanceMeters)), {
@@ -562,7 +607,7 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     });
     marker.addTo(map);
     activeStepMarkerRef.current = marker;
-  }, [activeStepIndex, computedRoute, accentHex]);
+  }, [activeStepIndex, computedRoute, accentHex, mapReady]);
 
   const flyToPlace = useCallback((lat: number, lon: number, zoom = 15) => {
     mapRef.current?.flyTo([lat, lon], zoom, { duration: 0.75 });
@@ -570,8 +615,9 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
 
   const fitRouteBounds = useCallback((geometry: Array<[number, number]>) => {
     const map = mapRef.current;
-    if (!map || geometry.length < 2) return;
-    const bounds = L.latLngBounds(geometry.map(([lat, lon]) => [lat, lon] as L.LatLngTuple));
+    const L = leafletRef.current;
+    if (!map || !L || geometry.length < 2) return;
+    const bounds = L.latLngBounds(geometry.map(([lat, lon]) => [lat, lon] as LatLngTuple));
     map.fitBounds(bounds, {
       paddingTopLeft: [dockOpen ? 400 : 48, 84],
       paddingBottomRight: [64, 64],
@@ -640,8 +686,10 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
         setNearbyPlaces(places);
         if (places.length === 0) {
           showTransientError('No matching places found within 2.8 km of current map view.');
-        } else if (mapRef.current) {
-          const bounds = L.latLngBounds(places.map((p) => [p.lat, p.lon] as L.LatLngTuple));
+        } else if (mapRef.current && leafletRef.current) {
+          const bounds = leafletRef.current.latLngBounds(
+            places.map((p) => [p.lat, p.lon] as LatLngTuple)
+          );
           mapRef.current.fitBounds(bounds, {
             paddingTopLeft: [dockOpen ? 390 : 48, 84],
             paddingBottomRight: [64, 64],
