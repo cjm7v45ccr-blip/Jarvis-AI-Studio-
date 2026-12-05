@@ -87,7 +87,7 @@ Guidelines:
   - NEVER say "there is no Maps tab", "I don't have access to Maps", or "I cannot use Maps". You DO have full access and live control over the Maps tab!
   - Use navigate_ui with view: "maps" when asked to open or switch to the Maps tab/app.
   - Use map_search_places to search for any city, address, or landmark and pin/center it live on the Maps tab.
-  - Use map_plan_route to compute real driving, cycling, or walking turn-by-turn routes (with optional multi-stop waypoints), draw the route polyline live on Maps, and report exact distance and ETA.
+  - Use map_plan_route to compute real driving, cycling, or walking turn-by-turn routes by road (with optional multi-stop waypoints), draw the route polyline live on Maps, and report exact road distance and ETA. Whenever the user asks for a road route between the markers currently dropped in Track mode (e.g. "calculate by road", "driving route between those points"), call map_plan_route with use_tracked_points: true (or pass the exact "lat, lon" coordinates).
   - Use map_find_nearby to discover nearby coffee shops, restaurants, fuel/EV stations, parks, hospitals, hotels, or groceries and drop live pins on Maps.
   - Use map_track_route to plot sequential numbered markers connected by a live polyline in Maps' Route Tracker (set/append/clear/status) and compute real-time leg-by-leg & cumulative distance.
   - Use map_control to switch map tile layers ("dark", "street", "satellite", "terrain"), fly/zoom the camera, or read the current Maps viewport, selected place, active route, and tracked points.
@@ -133,29 +133,32 @@ const MAPS_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'map_plan_route',
     description:
-      'Compute a real turn-by-turn road/bike/walking route via OpenStreetMap + OSRM between an origin, optional intermediate stops, and a destination, open the Maps tab, draw the live route polyline, and return distance, ETA, and turn-by-turn directions.',
+      'Compute a real turn-by-turn road/bike/walking route via OpenStreetMap + OSRM between an origin, optional intermediate stops, and a destination (or directly across the active tracked map markers using use_tracked_points: true), open the Maps tab, draw the live road polyline, and return real road distance, ETA, and turn-by-turn directions.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         origin: {
           type: Type.STRING,
-          description: 'Starting location name, address, or "lat, lon".',
+          description: 'Starting location name, address, or "lat, lon". Optional when use_tracked_points is true.',
         },
         destination: {
           type: Type.STRING,
-          description: 'Destination location name, address, or "lat, lon".',
+          description: 'Destination location name, address, or "lat, lon". Optional when use_tracked_points is true.',
         },
         stops: {
           type: Type.ARRAY,
           description: 'Optional list of intermediate stop names or "lat, lon" coordinates.',
           items: { type: Type.STRING },
         },
+        use_tracked_points: {
+          type: Type.BOOLEAN,
+          description: 'Set true to route directly by road through the markers currently plotted in Maps Track mode.',
+        },
         profile: {
           type: Type.STRING,
           description: 'Travel mode: "driving" (default), "cycling", or "walking".',
         },
       },
-      required: ['origin', 'destination'],
     },
   },
   {

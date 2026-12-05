@@ -44,15 +44,26 @@ import {
   type MapTravelProfile,
 } from './mapsBridge';
 
-function parseLatLonInput(raw: string): { lat: number; lon: number } | null {
-  const m = raw.trim().match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
-  if (!m) return null;
-  const lat = Number(m[1]);
-  const lon = Number(m[2]);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-    return null;
+function parseLatLonInput(raw: string): { lat: number; lon: number; label?: string } | null {
+  const trimmed = raw.trim();
+  const exact = trimmed.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
+  if (exact) {
+    const lat = Number(exact[1]);
+    const lon = Number(exact[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      return { lat, lon };
+    }
   }
-  return { lat, lon };
+  const embedded = trimmed.match(/\(?(-?\d+\.\d{2,})\s*,\s*(-?\d+\.\d{2,})\)?/);
+  if (embedded) {
+    const lat = Number(embedded[1]);
+    const lon = Number(embedded[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      const cleanedLabel = trimmed.replace(embedded[0], '').replace(/[-–:|()]+$/g, '').trim();
+      return { lat, lon, label: cleanedLabel || undefined };
+    }
+  }
+  return null;
 }
 
 function formatMapDistanceSummary(meters: number): string {
@@ -79,14 +90,57 @@ async function geocodeMapQuery(query: string): Promise<{ primary: BridgeMapPlace
   if (coords) {
     const place: BridgeMapPlace = {
       id: `coord-${coords.lat.toFixed(5)}-${coords.lon.toFixed(5)}`,
-      name: `${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}`,
-      displayName: `${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}`,
+      name: coords.label || `${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}`,
+      displayName: coords.label || `${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}`,
       lat: coords.lat,
       lon: coords.lon,
     };
     return { primary: place, results: [place] };
   }
-  const resp = await fetch(`/api/maps/search?q=${encodeURIComponent(query)}&limit=6`);
+
+  // Match active tracked markers or selected place before global Nominatim search
+  // (prevents short reverse-geocoded labels like "245" from resolving to another country!)
+  const snap = getMapsStateSnapshot();
+  const normalized = query.trim().toLowerCase();
+  const markerIndexMatch = normalized.match(/^(?:point|marker|stop|pin)\s*#?(\d+)$/);
+  if (markerIndexMatch) {
+    const idx = Number(markerIndexMatch[1]) - 1;
+    const pt = snap.trackedPoints[idx];
+    if (pt) {
+      const place: BridgeMapPlace = {
+        id: pt.id,
+        name: pt.label,
+        displayName: pt.label,
+        lat: pt.lat,
+        lon: pt.lon,
+      };
+      return { primary: place, results: [place] };
+    }
+  }
+  const matchedTracked = snap.trackedPoints.find(
+    (pt) =>
+      pt.label.trim().toLowerCase() === normalized ||
+      (normalized.length >= 2 && pt.label.trim().toLowerCase().includes(normalized))
+  );
+  if (matchedTracked) {
+    const place: BridgeMapPlace = {
+      id: matchedTracked.id,
+      name: matchedTracked.label,
+      displayName: matchedTracked.label,
+      lat: matchedTracked.lat,
+      lon: matchedTracked.lon,
+    };
+    return { primary: place, results: [place] };
+  }
+  if (snap.selectedPlace && snap.selectedPlace.name.trim().toLowerCase() === normalized) {
+    return { primary: snap.selectedPlace, results: [snap.selectedPlace] };
+  }
+
+  const centerParams =
+    Number.isFinite(snap.center.lat) && Number.isFinite(snap.center.lon)
+      ? `&lat=${snap.center.lat}&lon=${snap.center.lon}`
+      : '';
+  const resp = await fetch(`/api/maps/search?q=${encodeURIComponent(query)}&limit=6${centerParams}`);
   const payload = await resp.json();
   const list = Array.isArray(payload?.results) ? (payload.results as BridgeMapPlace[]) : [];
   if (!resp.ok || list.length === 0) return null;
@@ -2763,14 +2817,11 @@ export async function executeJarvisTool(
         const extraStops = Array.isArray(args.stops)
           ? (args.stops as unknown[]).map((s) => String(s ?? '').trim()).filter(Boolean)
           : [];
-        if (!originRaw || !destRaw) {
-          return {
-            ok: false,
-            tool: name,
-            summary: 'Provide both an origin and a destination to compute a route.',
-            error: 'MISSING_WAYPOINTS',
-          };
-        }
+        const pointsArg = Array.isArray(args.points)
+          ? (args.points as unknown[]).map((s) => String(s ?? '').trim()).filter(Boolean)
+          : [];
+        const useTracked = Boolean(args.use_tracked_points) || (!originRaw && !destRaw && pointsArg.length < 2);
+
         const rawProfile = String(args.profile ?? args.mode ?? 'driving').trim().toLowerCase();
         const profile: MapTravelProfile =
           rawProfile.includes('walk') || rawProfile.includes('foot')
@@ -2779,23 +2830,49 @@ export async function executeJarvisTool(
               ? 'cycling'
               : 'driving';
 
-        const stopQueries = [originRaw, ...extraStops, destRaw];
         const resolvedStops: Array<{ label: string; lat: number; lon: number }> = [];
-        for (const q of stopQueries) {
-          const geo = await geocodeMapQuery(q);
-          if (!geo) {
+
+        if (useTracked) {
+          const tracked = getMapsStateSnapshot().trackedPoints;
+          if (tracked.length >= 2) {
+            for (const pt of tracked) {
+              resolvedStops.push({ label: pt.label, lat: pt.lat, lon: pt.lon });
+            }
+          } else {
             return {
               ok: false,
               tool: name,
-              summary: `Could not locate route stop "${q}" on OpenStreetMap.`,
-              error: 'GEOCODE_FAILED',
+              summary: 'Provide an origin and destination (or drop at least 2 markers in Track mode) to compute a road route.',
+              error: 'MISSING_WAYPOINTS',
             };
           }
-          resolvedStops.push({
-            label: geo.primary.name || q,
-            lat: geo.primary.lat,
-            lon: geo.primary.lon,
-          });
+        } else {
+          const stopQueries =
+            originRaw && destRaw ? [originRaw, ...extraStops, destRaw] : pointsArg;
+          if (stopQueries.length < 2) {
+            return {
+              ok: false,
+              tool: name,
+              summary: 'Provide both an origin and a destination to compute a route.',
+              error: 'MISSING_WAYPOINTS',
+            };
+          }
+          for (const q of stopQueries) {
+            const geo = await geocodeMapQuery(q);
+            if (!geo) {
+              return {
+                ok: false,
+                tool: name,
+                summary: `Could not locate route stop "${q}" on OpenStreetMap.`,
+                error: 'GEOCODE_FAILED',
+              };
+            }
+            resolvedStops.push({
+              label: geo.primary.name || q,
+              lat: geo.primary.lat,
+              lon: geo.primary.lon,
+            });
+          }
         }
 
         const resp = await fetch('/api/maps/route', {
