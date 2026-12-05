@@ -12,6 +12,7 @@ import {
   Folder,
   Hand,
   Home,
+  Map as MapIcon,
   MessageSquare,
   Monitor,
   MonitorOff,
@@ -89,6 +90,7 @@ import { CodeStage } from './components/CodeStage';
 import { VaultPanel } from './components/VaultPanel';
 import { AgentTasksPanel } from './components/AgentTasksPanel';
 import { HardwareStage } from './components/HardwareStage';
+import { MapsStage } from './components/MapsStage';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AssistantDrawer } from './components/AssistantDrawer';
 import { TimerHud } from './components/TimerHud';
@@ -2929,6 +2931,7 @@ export default function App() {
     { id: 'workshop', label: 'Workshop', icon: Box },
     { id: 'code', label: 'Code', icon: Code2 },
     { id: 'hardware', label: 'Hardware', icon: Cpu },
+    { id: 'maps', label: 'Maps', icon: MapIcon },
     { id: 'vault', label: 'Files', icon: Folder },
     { id: 'agent', label: 'Tasks', icon: CheckSquare },
   ];
@@ -4005,6 +4008,38 @@ export default function App() {
 
           {activeView === 'hardware' && (
             <HardwareStage />
+          )}
+
+          {activeView === 'maps' && (
+            <MapsStage
+              persona={hudPersona}
+              onSaveTripToVault={async ({ title, content, summary, tags }) => {
+                const now = Date.now();
+                const slug = slugifyFilename(title);
+                const saved = await putVaultItem({
+                  id: `map_route_${now}`,
+                  path: `notes/${slug}.md`,
+                  title,
+                  folder: 'notes',
+                  kind: 'note',
+                  mimeType: 'text/markdown;charset=utf-8',
+                  ext: '.md',
+                  size: content.length,
+                  content,
+                  summary,
+                  links: [],
+                  tags,
+                  createdAt: now,
+                  updatedAt: now,
+                });
+                await refreshVault();
+                setSelectedItemId(saved.id);
+              }}
+              onAskAboutPlace={(prompt) => {
+                setActiveView('home');
+                void handleSubmitTypedMessage(prompt);
+              }}
+            />
           )}
 
           {activeView === 'vault' && (

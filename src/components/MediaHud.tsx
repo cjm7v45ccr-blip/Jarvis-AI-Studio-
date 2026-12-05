@@ -135,17 +135,17 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
             }`
       }`}
     >
-      <div className={`relative overflow-hidden rounded-2xl border border-[#38d9f5]/25 bg-[#060C16]/95 p-3 shadow-2xl shadow-black/70 backdrop-blur-md ${fullscreen ? 'w-full max-w-6xl' : ''}`}>
+      <div className={`jarvis-glass relative overflow-hidden rounded-2xl border-white/[0.11] p-3.5 shadow-[0_28px_72px_rgba(0,0,0,0.82)] ${fullscreen ? 'w-full max-w-6xl' : ''}`}>
         {/* Header Bar */}
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="flex items-center gap-0.5 h-3 shrink-0">
-              <span className={`w-0.5 bg-[#38d9f5] rounded-full transition-all ${media.isPlaying ? 'h-3 animate-pulse' : 'h-1'}`} />
-              <span className={`w-0.5 bg-[#38d9f5] rounded-full transition-all ${media.isPlaying ? 'h-2 animate-bounce' : 'h-1.5'}`} />
-              <span className={`w-0.5 bg-[#38d9f5] rounded-full transition-all ${media.isPlaying ? 'h-3.5 animate-pulse' : 'h-1'}`} />
+            <div className="flex items-end gap-[2px] h-3 shrink-0">
+              <span className={`w-[2px] bg-[var(--hud-accent)] rounded-full transition-all ${media.isPlaying ? 'h-3 animate-pulse' : 'h-1 opacity-50'}`} />
+              <span className={`w-[2px] bg-[var(--hud-accent)] rounded-full transition-all ${media.isPlaying ? 'h-2 animate-pulse' : 'h-1.5 opacity-50'}`} />
+              <span className={`w-[2px] bg-[var(--hud-accent)] rounded-full transition-all ${media.isPlaying ? 'h-3 animate-pulse' : 'h-1 opacity-50'}`} />
             </div>
-            <span className="font-mono text-[10px] font-semibold text-[#38d9f5] tracking-wider truncate">
-              {minimized ? track.title : 'YOUTUBE VIDEO HUD'}
+            <span className="font-display text-xs font-medium text-[#EEF4FC] truncate">
+              {minimized ? track.title : 'Video Player'}
             </span>
           </div>
 
@@ -154,14 +154,14 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
               <button
                 type="button"
                 onClick={() => setAskOpen((v) => !v)}
-                title="Ask J.A.R.V.I.S. about this video"
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-mono tracking-wider uppercase border transition-colors cursor-pointer ${
+                title="Ask assistant about this video"
+                className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium border transition-colors whitespace-nowrap cursor-pointer ${
                   askOpen
-                    ? 'text-slate-950 bg-[#38d9f5] border-[#38d9f5]'
-                    : 'text-[#38d9f5] bg-[#38d9f5]/10 border-[#38d9f5]/25 hover:bg-[#38d9f5]/20'
+                    ? 'border-[var(--hud-accent)]/60 bg-[var(--hud-accent)]/22 text-[#F4F8FD]'
+                    : 'border-white/[0.08] bg-white/[0.03] text-[#C8D9EC] hover:border-[var(--hud-accent)]/40 hover:text-white'
                 }`}
               >
-                <Sparkles className="h-3 w-3" />
+                <Sparkles className="h-3 w-3 text-[var(--hud-accent)]" />
                 <span>Ask</span>
               </button>
             )}
@@ -170,7 +170,7 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
                 type="button"
                 onClick={() => setExpanded((v) => !v)}
                 title={expanded ? 'Restore Size' : 'Expand Video'}
-                className="rounded p-1 text-slate-400 hover:bg-white/[0.06] hover:text-[#38d9f5] transition-colors cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#859BB2] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
               >
                 {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
               </button>
@@ -179,7 +179,7 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
               type="button"
               onClick={() => setMinimized((v) => !v)}
               title={minimized ? 'Restore Video HUD' : 'Minimize Video HUD'}
-              className="rounded p-1 text-slate-400 hover:bg-white/[0.06] hover:text-[#38d9f5] transition-colors cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-[#859BB2] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
             >
               {minimized ? <ChevronDown className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
             </button>
@@ -193,7 +193,7 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
                 target="_blank"
                 rel="noreferrer"
                 title="Open on YouTube"
-                className="rounded p-1 text-slate-400 hover:bg-white/[0.06] hover:text-[#38d9f5] transition-colors"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#859BB2] hover:bg-white/[0.06] hover:text-white transition-colors"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
@@ -202,7 +202,7 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
               type="button"
               onClick={handleClose}
               title="Close Video HUD"
-              className="rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-[#859BB2] hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -267,7 +267,7 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
                 <button
                   type="button"
                   onClick={() => void mediaControl.playYouTubeVideo(track.title)}
-                  className="rounded-lg border border-[#38d9f5]/40 bg-[#38d9f5]/15 px-3 py-1.5 text-xs font-medium text-[#7ceeff] hover:bg-[#38d9f5]/25 cursor-pointer"
+                  className="rounded-xl border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 px-3 py-1.5 text-xs font-medium text-[#EEF4FC] hover:bg-[var(--hud-accent)]/24 cursor-pointer"
                 >
                   Retry Resolve
                 </button>
@@ -275,7 +275,7 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
                   href={`https://www.youtube.com/results?search_query=${encodeURIComponent(track.title)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-[#38d9f5]/40"
+                  className="rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#C8D9EC] hover:border-white/[0.2]"
                 >
                   Open YouTube Search
                 </a>
@@ -303,14 +303,14 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
               <button
                 type="button"
                 onClick={() => mediaControl.togglePlay()}
-                className="rounded-full bg-[#38d9f5] p-1.5 text-slate-950 hover:bg-[#67e4f9] transition-transform hover:scale-105 cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--hud-accent)] text-[#04070D] hover:brightness-110 transition-all cursor-pointer"
               >
                 {media.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
               </button>
               <button
                 type="button"
                 onClick={() => mediaControl.nextTrack()}
-                className="rounded p-1.5 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="rounded-lg p-1.5 text-[#859BB2] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
               >
                 <SkipForward className="h-3.5 w-3.5" />
               </button>
@@ -318,9 +318,9 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
           </div>
         )}
 
-        {/* Inline Gemini-Style Ask Box & Quick Action Pills */}
+        {/* Inline Ask Box & Quick Actions */}
         {!minimized && askOpen && onAnalyzeVideo && (
-          <div className="mt-2.5 pt-2.5 border-t border-white/[0.08] space-y-2">
+          <div className="mt-3 pt-3 border-t border-white/[0.07] space-y-2.5">
             <div className="flex flex-wrap gap-1.5">
               {[
                 { label: 'Summarize', prompt: 'Summarize this video and give the key takeaways with [M:SS] timestamps.' },
@@ -335,7 +335,7 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
                     onAnalyzeVideo(track, pill.prompt);
                     setAskOpen(false);
                   }}
-                  className="rounded-md border border-[#38d9f5]/25 bg-[#38d9f5]/10 px-2 py-0.5 font-mono text-[10px] text-[#7ceeff] hover:bg-[#38d9f5]/20 transition-colors cursor-pointer"
+                  className="rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-[#C8D9EC] hover:border-[var(--hud-accent)]/40 hover:bg-[var(--hud-accent)]/12 hover:text-white transition-colors cursor-pointer"
                 >
                   {pill.label}
                 </button>
@@ -356,14 +356,14 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
                 type="text"
                 value={askInput}
                 onChange={(e) => setAskInput(e.target.value)}
-                placeholder="Ask or find a moment in this video..."
-                className="min-w-0 flex-1 rounded-lg border border-white/[0.1] bg-[#040810] px-2.5 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-[#38d9f5]/50 focus:outline-none"
+                placeholder="Ask or find a moment in this video…"
+                className="min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-[#050A14] px-3 py-1.5 text-xs text-slate-100 placeholder:text-[#5F758E] focus:border-[var(--hud-accent)]/55 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!askInput.trim()}
-                title="Ask J.A.R.V.I.S."
-                className="rounded-lg bg-[#38d9f5] p-1.5 text-slate-950 hover:bg-[#67e4f9] disabled:opacity-40 transition-colors cursor-pointer"
+                title="Ask assistant"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--hud-accent)] text-[#04070D] hover:brightness-110 disabled:opacity-40 transition-all cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
               </button>

@@ -207,6 +207,6 @@ export interface CodeProject {
   updatedAt: number;
 }
 
-export type ActiveWorkspaceView = 'home' | 'galaxy' | 'workshop' | 'code' | 'hardware' | 'vault' | 'agent' | 'settings';
+export type ActiveWorkspaceView = 'home' | 'galaxy' | 'workshop' | 'code' | 'maps' | 'hardware' | 'vault' | 'agent' | 'settings';
 
 export type LiveConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';

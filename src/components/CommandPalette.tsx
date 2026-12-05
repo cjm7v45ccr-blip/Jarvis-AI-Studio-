@@ -8,6 +8,7 @@ import {
   Folder,
   Home,
   Keyboard,
+  Map as MapIcon,
   Mic,
   Monitor,
   Music,
@@ -122,6 +123,14 @@ export function CommandPalette({
         subtitle: 'Smart home bridges, 3D printer & telemetry',
         icon: Cpu,
         run: () => onNavigate('hardware'),
+      },
+      {
+        id: 'nav-maps',
+        category: 'Navigation',
+        label: 'Open Maps & Route Planner',
+        subtitle: 'Free OpenStreetMap search, nearby places & trip routing',
+        icon: MapIcon,
+        run: () => onNavigate('maps'),
       },
       {
         id: 'nav-vault',

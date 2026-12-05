@@ -147,8 +147,8 @@ export function FloatingTelemetryWidget({
 
   return (
     <div
-      style={{ right: pos.x, top: pos.y, borderColor: `${accent}35` }}
-      className="fixed z-[75] w-80 rounded-2xl border bg-[#060c16]/88 backdrop-blur-xl shadow-[0_18px_50px_rgba(0,0,0,0.6)] select-none"
+      style={{ right: pos.x, top: pos.y }}
+      className="jarvis-glass fixed z-[75] w-80 overflow-hidden rounded-2xl border-white/[0.11] shadow-[0_24px_64px_rgba(0,0,0,0.78)] select-none"
     >
       {/* Draggable Header */}
       <div
@@ -173,20 +173,20 @@ export function FloatingTelemetryWidget({
         onPointerUp={() => {
           dragRef.current = null;
         }}
-        className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2.5 cursor-grab active:cursor-grabbing"
+        className="flex items-center justify-between border-b border-white/[0.07] bg-[#060B14]/85 px-4 py-2.5 cursor-grab active:cursor-grabbing"
       >
         <div className="flex items-center gap-2">
           <Activity className="h-3.5 w-3.5" style={{ color: accent }} />
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-200">
-            OS Telemetry
+          <span className="font-display text-xs font-semibold tracking-tight text-[#EEF4FC]">
+            System Telemetry
           </span>
         </div>
-        <div className="flex items-center gap-1.5 text-slate-400">
+        <div className="flex items-center gap-1.5 text-[#7D92A8]">
           <GripHorizontal className="h-3.5 w-3.5 opacity-60" />
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-0.5 hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+            className="flex h-6 w-6 items-center justify-center rounded-lg hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
             title="Close Telemetry Widget"
           >
             <X className="h-3.5 w-3.5" />
@@ -195,14 +195,14 @@ export function FloatingTelemetryWidget({
       </div>
 
       {/* Telemetry Body */}
-      <div className="p-3.5 space-y-3.5">
+      <div className="p-4 space-y-4">
         {!data ? (
-          <div className="py-6 text-center font-mono text-xs text-slate-400">
-            Acquiring system telemetry...
+          <div className="py-6 text-center text-xs text-[#7D92A8]">
+            Acquiring system telemetry…
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               <RingGauge
                 percent={data.cpuPercent}
                 label="CPU Load"
@@ -219,12 +219,12 @@ export function FloatingTelemetryWidget({
 
             {/* Per-core activity bars */}
             <div>
-              <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-slate-400">
-                <span className="inline-flex items-center gap-1">
+              <div className="mb-2 flex items-center justify-between text-[11px] text-[#7D92A8]">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#B8CCE0]">
                   <Cpu className="h-3 w-3" style={{ color: accent }} />
-                  <span>CORE MATRIX</span>
+                  <span>Per-Core Load</span>
                 </span>
-                <span>Load: {data.loadAvg.join(' / ')}</span>
+                <span className="font-mono text-[10.5px] tabular-nums">{data.loadAvg.join(' · ')}</span>
               </div>
               <div className="grid grid-cols-8 gap-1">
                 {data.perCore.slice(0, 16).map((pct, i) => (
@@ -237,7 +237,7 @@ export function FloatingTelemetryWidget({
                       style={{
                         height: `${Math.max(8, pct)}%`,
                         backgroundColor: accent,
-                        opacity: 0.45 + (pct / 100) * 0.55,
+                        opacity: 0.4 + (pct / 100) * 0.6,
                         transition: 'height 0.4s ease',
                       }}
                       className="w-full"
@@ -248,10 +248,10 @@ export function FloatingTelemetryWidget({
             </div>
 
             {/* Host & Uptime Footer */}
-            <div className="flex items-center justify-between border-t border-white/[0.06] pt-2 font-mono text-[10px] text-slate-400">
-              <span className="inline-flex items-center gap-1 truncate max-w-[175px]">
+            <div className="flex items-center justify-between border-t border-white/[0.07] pt-2.5 font-mono text-[10.5px] tabular-nums text-[#7D92A8]">
+              <span className="inline-flex items-center gap-1.5 truncate max-w-[180px]">
                 <HardDrive className="h-3 w-3 shrink-0" />
-                <span className="truncate">{data.hostname} ({data.arch})</span>
+                <span className="truncate">{data.hostname} · {data.arch}</span>
               </span>
               <span>Up {formatUptime(data.uptimeSec)}</span>
             </div>

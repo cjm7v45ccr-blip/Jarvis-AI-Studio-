@@ -63,6 +63,314 @@ async function startServer() {
     });
   });
 
+  // ── 100% Free Open-Source Maps Proxy (OpenStreetMap Nominatim, OSRM, Overpass) ──
+  const OSM_USER_AGENT = 'JarvisAIStudio/1.0 (OpenStreetMap Leaflet Integration)';
+  const mapsCache = new Map<string, { ts: number; data: unknown }>();
+  const MAPS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+  const getCachedMapResult = (key: string) => {
+    const hit = mapsCache.get(key);
+    if (hit && Date.now() - hit.ts < MAPS_CACHE_TTL_MS) return hit.data;
+    return null;
+  };
+  const setCachedMapResult = (key: string, data: unknown) => {
+    if (mapsCache.size > 120) {
+      const oldestKey = mapsCache.keys().next().value;
+      if (oldestKey) mapsCache.delete(oldestKey);
+    }
+    mapsCache.set(key, { ts: Date.now(), data });
+  };
+
+  app.get('/api/maps/search', async (req, res) => {
+    try {
+      const q = String(req.query.q ?? '').trim();
+      if (!q || q.length > 200) {
+        return res.status(400).json({ ok: false, error: 'Provide a search query between 1 and 200 characters.' });
+      }
+      const limit = Math.max(1, Math.min(10, Number(req.query.limit ?? 6) || 6));
+      const lat = req.query.lat !== undefined ? Number(req.query.lat) : NaN;
+      const lon = req.query.lon !== undefined ? Number(req.query.lon) : NaN;
+
+      let viewboxParam = '';
+      if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+        const d = 0.6;
+        viewboxParam = `&viewbox=${(lon - d).toFixed(4)},${(lat + d).toFixed(4)},${(lon + d).toFixed(4)},${(lat - d).toFixed(4)}`;
+      }
+
+      const cacheKey = `search:${q.toLowerCase()}:${limit}:${viewboxParam}`;
+      const cached = getCachedMapResult(cacheKey);
+      if (cached) return res.json(cached);
+
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=${limit}&q=${encodeURIComponent(q)}${viewboxParam}`;
+      const resp = await fetch(url, {
+        headers: { 'User-Agent': OSM_USER_AGENT, Accept: 'application/json' },
+      });
+      if (!resp.ok) {
+        return res.status(502).json({ ok: false, error: `OpenStreetMap search returned ${resp.status}` });
+      }
+      const raw = (await resp.json()) as Array<Record<string, unknown>>;
+      const results = raw.map((item) => ({
+        id: String(item.place_id ?? `${item.lat},${item.lon}`),
+        name: String(item.name || String(item.display_name || '').split(',')[0] || 'Location'),
+        displayName: String(item.display_name || ''),
+        lat: Number(item.lat),
+        lon: Number(item.lon),
+        type: String(item.type || ''),
+        category: String(item.category || ''),
+      })).filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon));
+
+      const payload = { ok: true, results };
+      setCachedMapResult(cacheKey, payload);
+      return res.json(payload);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: `Search failed: ${String(err)}` });
+    }
+  });
+
+  app.get('/api/maps/reverse', async (req, res) => {
+    try {
+      const lat = Number(req.query.lat);
+      const lon = Number(req.query.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        return res.status(400).json({ ok: false, error: 'Valid lat and lon coordinates are required.' });
+      }
+      const cacheKey = `rev:${lat.toFixed(5)},${lon.toFixed(5)}`;
+      const cached = getCachedMapResult(cacheKey);
+      if (cached) return res.json(cached);
+
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`;
+      const resp = await fetch(url, {
+        headers: { 'User-Agent': OSM_USER_AGENT, Accept: 'application/json' },
+      });
+      if (!resp.ok) {
+        return res.status(502).json({ ok: false, error: `Reverse geocoding returned ${resp.status}` });
+      }
+      const raw = (await resp.json()) as Record<string, unknown>;
+      const displayName = String(raw.display_name || `${lat.toFixed(5)}, ${lon.toFixed(5)}`);
+      const name = String(raw.name || displayName.split(',')[0] || 'Dropped Pin');
+      const payload = {
+        ok: true,
+        place: {
+          name,
+          displayName,
+          lat,
+          lon,
+        },
+      };
+      setCachedMapResult(cacheKey, payload);
+      return res.json(payload);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: `Reverse geocode failed: ${String(err)}` });
+    }
+  });
+
+  app.post('/api/maps/route', async (req, res) => {
+    try {
+      const body = req.body as {
+        waypoints?: Array<{ lat: number; lon: number; label?: string }>;
+        profile?: string;
+      };
+      const rawWaypoints = Array.isArray(body?.waypoints) ? body.waypoints : [];
+      if (rawWaypoints.length < 2 || rawWaypoints.length > 12) {
+        return res.status(400).json({ ok: false, error: 'Provide between 2 and 12 waypoints.' });
+      }
+      const waypoints = rawWaypoints.filter(
+        (w) =>
+          Number.isFinite(Number(w.lat)) &&
+          Number.isFinite(Number(w.lon)) &&
+          Math.abs(Number(w.lat)) <= 90 &&
+          Math.abs(Number(w.lon)) <= 180
+      );
+      if (waypoints.length < 2) {
+        return res.status(400).json({ ok: false, error: 'Invalid waypoint coordinates.' });
+      }
+
+      const rawProfile = String(body?.profile ?? 'driving').toLowerCase();
+      const profile = rawProfile === 'cycling' || rawProfile === 'walking' ? rawProfile : 'driving';
+      const coordStr = waypoints.map((w) => `${Number(w.lon).toFixed(6)},${Number(w.lat).toFixed(6)}`).join(';');
+
+      const cacheKey = `route:${profile}:${coordStr}`;
+      const cached = getCachedMapResult(cacheKey);
+      if (cached) return res.json(cached);
+
+      const osmDeService =
+        profile === 'cycling' ? 'routed-bike' : profile === 'walking' ? 'routed-foot' : 'routed-car';
+      const osrmProfile = profile === 'cycling' ? 'bike' : profile === 'walking' ? 'foot' : 'driving';
+
+      const candidateUrls = [
+        `https://routing.openstreetmap.de/${osmDeService}/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true`,
+        `https://router.project-osrm.org/route/v1/${osrmProfile}/${coordStr}?overview=full&geometries=geojson&steps=true`,
+      ];
+
+      let routeData: any = null;
+      let lastStatus = 0;
+      for (const candidate of candidateUrls) {
+        try {
+          const resp = await fetch(candidate, {
+            headers: { 'User-Agent': OSM_USER_AGENT, Accept: 'application/json' },
+          });
+          lastStatus = resp.status;
+          if (!resp.ok) continue;
+          const json = await resp.json();
+          if (json?.code === 'Ok' && Array.isArray(json.routes) && json.routes.length > 0) {
+            routeData = json.routes[0];
+            break;
+          }
+        } catch {
+          // try fallback OSRM server
+        }
+      }
+
+      if (!routeData) {
+        return res.status(502).json({
+          ok: false,
+          error: `Could not compute a route between those points (${lastStatus || 'network'}).`,
+        });
+      }
+
+      const geometry: Array<[number, number]> = Array.isArray(routeData.geometry?.coordinates)
+        ? routeData.geometry.coordinates.map((pt: [number, number]) => [pt[1], pt[0]])
+        : [];
+
+      const formatStepInstruction = (step: any): string => {
+        const mType = String(step?.maneuver?.type || 'continue');
+        const mod = String(step?.maneuver?.modifier || '').replace(/_/g, ' ');
+        const road = String(step?.name || '').trim();
+        const onto = road ? ` onto ${road}` : '';
+        if (mType === 'depart') return `Head ${mod || 'out'}${onto}`.trim();
+        if (mType === 'arrive') return road ? `Arrive at destination (${road})` : 'Arrive at destination';
+        if (mType === 'turn') return `Turn ${mod || 'ahead'}${onto}`.trim();
+        if (mType === 'new name') return `Continue${onto}`.trim();
+        if (mType === 'merge') return `Merge ${mod}${onto}`.trim();
+        if (mType === 'roundabout' || mType === 'rotary') {
+          const exit = step?.maneuver?.exit ? ` and take exit ${step.maneuver.exit}` : '';
+          return `Enter roundabout${exit}${onto}`.trim();
+        }
+        if (mType === 'fork') return `Keep ${mod || 'straight'} at fork${onto}`.trim();
+        if (mType === 'on ramp' || mType === 'off ramp') return `Take ${mType}${onto}`.trim();
+        return `${mType.charAt(0).toUpperCase() + mType.slice(1)}${mod ? ` ${mod}` : ''}${onto}`.trim();
+      };
+
+      const steps: Array<{
+        instruction: string;
+        distanceMeters: number;
+        durationSeconds: number;
+        name: string;
+        maneuverType: string;
+        maneuverModifier: string;
+        location: [number, number];
+      }> = [];
+
+      const legs = Array.isArray(routeData.legs)
+        ? routeData.legs.map((leg: any) => {
+            if (Array.isArray(leg.steps)) {
+              for (const s of leg.steps) {
+                const loc = Array.isArray(s?.maneuver?.location)
+                  ? ([s.maneuver.location[1], s.maneuver.location[0]] as [number, number])
+                  : ([waypoints[0].lat, waypoints[0].lon] as [number, number]);
+                steps.push({
+                  instruction: formatStepInstruction(s),
+                  distanceMeters: Math.round(Number(s.distance || 0)),
+                  durationSeconds: Math.round(Number(s.duration || 0)),
+                  name: String(s.name || ''),
+                  maneuverType: String(s?.maneuver?.type || 'continue'),
+                  maneuverModifier: String(s?.maneuver?.modifier || ''),
+                  location: loc,
+                });
+              }
+            }
+            return {
+              distanceMeters: Math.round(Number(leg.distance || 0)),
+              durationSeconds: Math.round(Number(leg.duration || 0)),
+              summary: String(leg.summary || ''),
+            };
+          })
+        : [];
+
+      const payload = {
+        ok: true,
+        profile,
+        distanceMeters: Math.round(Number(routeData.distance || 0)),
+        durationSeconds: Math.round(Number(routeData.duration || 0)),
+        geometry,
+        legs,
+        steps,
+      };
+      setCachedMapResult(cacheKey, payload);
+      return res.json(payload);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: `Routing failed: ${String(err)}` });
+    }
+  });
+
+  app.get('/api/maps/nearby', async (req, res) => {
+    try {
+      const lat = Number(req.query.lat);
+      const lon = Number(req.query.lon);
+      const category = String(req.query.category ?? 'coffee').toLowerCase();
+      const radius = Math.max(300, Math.min(8000, Number(req.query.radius ?? 2500) || 2500));
+
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        return res.status(400).json({ ok: false, error: 'Valid lat and lon coordinates are required.' });
+      }
+
+      const OVERPASS_FILTERS: Record<string, string> = {
+        coffee: '["amenity"="cafe"]',
+        food: '["amenity"~"^(restaurant|fast_food)$"]',
+        fuel: '["amenity"~"^(fuel|charging_station)$"]',
+        park: '["leisure"="park"]',
+        hospital: '["amenity"~"^(hospital|clinic|pharmacy)$"]',
+        hotel: '["tourism"~"^(hotel|motel|hostel)$"]',
+        groceries: '["shop"~"^(supermarket|convenience|grocery)$"]',
+      };
+      const tagFilter = OVERPASS_FILTERS[category] ?? OVERPASS_FILTERS.coffee;
+
+      const cacheKey = `nearby:${category}:${lat.toFixed(3)},${lon.toFixed(3)}:${radius}`;
+      const cached = getCachedMapResult(cacheKey);
+      if (cached) return res.json(cached);
+
+      const query = `[out:json][timeout:12];(node${tagFilter}(around:${radius},${lat.toFixed(5)},${lon.toFixed(5)});way${tagFilter}(around:${radius},${lat.toFixed(5)},${lon.toFixed(5)}););out center 20;`;
+      const resp = await fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST',
+        headers: {
+          'User-Agent': OSM_USER_AGENT,
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        },
+        body: `data=${encodeURIComponent(query)}`,
+      });
+      if (!resp.ok) {
+        return res.status(502).json({ ok: false, error: `Overpass API returned ${resp.status}` });
+      }
+      const json = (await resp.json()) as { elements?: Array<any> };
+      const places = (json.elements || [])
+        .map((el) => {
+          const pLat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
+          const pLon = typeof el.lon === 'number' ? el.lon : el.center?.lon;
+          const tags = el.tags || {};
+          const name = tags.name || tags.brand || tags.operator;
+          if (!name || !Number.isFinite(pLat) || !Number.isFinite(pLon)) return null;
+          const addrParts = [tags['addr:housenumber'], tags['addr:street'], tags['addr:city']].filter(Boolean);
+          return {
+            id: String(el.id),
+            name: String(name),
+            displayName: addrParts.length > 0 ? `${name}, ${addrParts.join(' ')}` : `${name} (${category})`,
+            lat: Number(pLat),
+            lon: Number(pLon),
+            category,
+            openingHours: tags.opening_hours ? String(tags.opening_hours) : undefined,
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 18);
+
+      const payload = { ok: true, category, places };
+      setCachedMapResult(cacheKey, payload);
+      return res.json(payload);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: `Nearby search failed: ${String(err)}` });
+    }
+  });
+
   // Live OS / Hardware Telemetry for HUD Widget
   let prevCpuSample = os.cpus().map((c) => ({ ...c.times }));
   app.get('/api/system/telemetry', async (_req, res) => {
