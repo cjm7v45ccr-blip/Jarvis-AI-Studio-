@@ -2807,7 +2807,8 @@ export async function executeJarvisTool(
           }),
         });
         const payload = await resp.json();
-        if (!resp.ok || !payload?.ok || !payload?.route) {
+        const rawRoute = payload?.route ?? (Array.isArray(payload?.geometry) ? payload : null);
+        if (!resp.ok || !payload?.ok || !rawRoute) {
           return {
             ok: false,
             tool: name,
@@ -2816,7 +2817,14 @@ export async function executeJarvisTool(
           };
         }
 
-        const route = payload.route as BridgeComputedRoute;
+        const route: BridgeComputedRoute = {
+          profile: rawRoute.profile ?? profile,
+          distanceMeters: Number(rawRoute.distanceMeters || 0),
+          durationSeconds: Number(rawRoute.durationSeconds || 0),
+          geometry: Array.isArray(rawRoute.geometry) ? rawRoute.geometry : [],
+          legs: Array.isArray(rawRoute.legs) ? rawRoute.legs : [],
+          steps: Array.isArray(rawRoute.steps) ? rawRoute.steps : [],
+        };
         ctx.onNavigateView?.('maps');
         dispatchMapsCommand({
           type: 'show_route',

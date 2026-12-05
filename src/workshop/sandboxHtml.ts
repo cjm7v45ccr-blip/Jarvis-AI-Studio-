@@ -125,7 +125,7 @@ export function buildWorkshopSandboxHtml(origin: string): string {
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(stageEl.clientWidth, stageEl.clientHeight);
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     stageEl.insertBefore(renderer.domElement, leadersSvg);
 
     // Mandatory studio environment map via RoomEnvironment
