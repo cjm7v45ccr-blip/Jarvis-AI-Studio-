@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowRight,
   Box,
   CheckSquare,
   Code2,
@@ -8,6 +10,7 @@ import {
   Folder,
   Home,
   Keyboard,
+  Layers,
   Map as MapIcon,
   Mic,
   Monitor,
@@ -15,8 +18,10 @@ import {
   Network,
   PanelLeft,
   Play,
+  Radar,
   Search,
   Settings,
+  ShieldCheck,
   Shuffle,
   SkipForward,
   Sparkles,
@@ -25,11 +30,12 @@ import {
 } from 'lucide-react';
 import type { ActiveWorkspaceView, VaultItem } from '../types/jarvis';
 import { mediaControl } from '../engine/mediaControl';
-import { HUD_THEMES, HUD_THEME_ORDER, type HudPersona } from '../engine/hudTheme';
+import { getHudTheme, HUD_THEMES, HUD_THEME_ORDER, type HudPersona } from '../engine/hudTheme';
+import { soundFx } from '../engine/soundFx';
 
 export interface CommandPaletteAction {
   id: string;
-  category: 'Navigation' | 'Assistant' | 'System' | 'Vault' | 'Playlists' | 'Quick Prompt';
+  category: 'Navigation' | 'Hardware' | 'Assistant' | 'System' | 'Vault' | 'Playlists' | 'Quick Prompt';
   label: string;
   subtitle?: string;
   shortcut?: string;
@@ -46,6 +52,8 @@ interface CommandPaletteProps {
   onNavigate: (view: ActiveWorkspaceView) => void;
   onOpenVaultItem: (item: VaultItem) => void;
   onOpenPlaylistVault: () => void;
+  onOpenProtocols?: () => void;
+  onRunDiagnosticScan?: () => void;
   onToggleSidebar: () => void;
   onToggleVoice: () => void;
   onToggleMute: () => void;
@@ -63,6 +71,8 @@ export function CommandPalette({
   onNavigate,
   onOpenVaultItem,
   onOpenPlaylistVault,
+  onOpenProtocols,
+  onRunDiagnosticScan,
   onToggleSidebar,
   onToggleVoice,
   onToggleMute,
@@ -73,6 +83,8 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const activeTheme = getHudTheme(persona);
 
   useEffect(() => {
     if (isOpen) {
@@ -82,15 +94,33 @@ export function CommandPalette({
     }
   }, [isOpen]);
 
+  const openRoverHud = () => {
+    void fetch('/api/rover/hud', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visible: true }),
+    }).catch(() => {});
+    window.dispatchEvent(new CustomEvent('jarvis-rover-hud-open'));
+  };
+
   const allActions = useMemo<CommandPaletteAction[]>(() => {
+    const personaLabel = activeTheme.label;
     const base: CommandPaletteAction[] = [
       {
         id: 'nav-home',
         category: 'Navigation',
         label: 'Go to Home Stage',
-        subtitle: 'J.A.R.V.I.S. primary voice & chat interface',
+        subtitle: `${personaLabel} primary voice & conversation workspace`,
         icon: Home,
         run: () => onNavigate('home'),
+      },
+      {
+        id: 'hw-rover-hud',
+        category: 'Hardware',
+        label: 'Open Rover Pilot HUD',
+        subtitle: 'Live camera view, precision turns, path preview & steering trim',
+        icon: Radar,
+        run: openRoverHud,
       },
       {
         id: 'nav-galaxy',
@@ -112,15 +142,15 @@ export function CommandPalette({
         id: 'nav-code',
         category: 'Navigation',
         label: 'Open Code Studio',
-        subtitle: 'AI-generated code files & live preview',
+        subtitle: 'Generated code files & live preview',
         icon: Code2,
         run: () => onNavigate('code'),
       },
       {
         id: 'nav-hardware',
         category: 'Navigation',
-        label: 'Open Hardware & Plugins',
-        subtitle: 'Smart home bridges, 3D printer & telemetry',
+        label: 'Open Hardware & Robotics',
+        subtitle: 'Smart home bridges, 3D printer & Elegoo rover controls',
         icon: Cpu,
         run: () => onNavigate('hardware'),
       },
@@ -128,7 +158,7 @@ export function CommandPalette({
         id: 'nav-maps',
         category: 'Navigation',
         label: 'Open Maps & Route Planner',
-        subtitle: 'Free OpenStreetMap search, nearby places & trip routing',
+        subtitle: 'OpenStreetMap search, nearby places & trip routing',
         icon: MapIcon,
         run: () => onNavigate('maps'),
       },
@@ -164,6 +194,32 @@ export function CommandPalette({
         icon: Music,
         run: onOpenPlaylistVault,
       },
+      ...(onOpenProtocols
+        ? [
+            {
+              id: 'sys-protocols',
+              category: 'System' as const,
+              label: 'Open Stark Protocol Matrix',
+              subtitle: 'Overdrive visor, stealth mode, standby & lockdown',
+              shortcut: '⇧P',
+              icon: Layers,
+              run: onOpenProtocols,
+            },
+          ]
+        : []),
+      ...(onRunDiagnosticScan
+        ? [
+            {
+              id: 'sys-diagnostic',
+              category: 'System' as const,
+              label: 'Run System Diagnostic Sweep',
+              subtitle: 'Audit active subsystems, vault readiness & directives',
+              shortcut: '⇧S',
+              icon: ShieldCheck,
+              run: onRunDiagnosticScan,
+            },
+          ]
+        : []),
       {
         id: 'sys-sidebar',
         category: 'System',
@@ -185,7 +241,7 @@ export function CommandPalette({
         id: 'sys-mute',
         category: 'System',
         label: 'Toggle Speaker Mute',
-        subtitle: 'Mute or unmute J.A.R.V.I.S. speech output',
+        subtitle: `Mute or unmute ${personaLabel} speech output`,
         icon: Volume2,
         run: onToggleMute,
       },
@@ -193,7 +249,7 @@ export function CommandPalette({
         id: 'sys-screen',
         category: 'System',
         label: 'Toggle Screen Share',
-        subtitle: 'Share your screen with J.A.R.V.I.S.',
+        subtitle: `Share your screen with ${personaLabel}`,
         icon: Monitor,
         run: onToggleScreen,
       },
@@ -234,7 +290,7 @@ export function CommandPalette({
         id: 'prompt-briefing',
         category: 'Quick Prompt',
         label: 'Generate Executive Daily Briefing',
-        subtitle: 'Ask J.A.R.V.I.S. for today’s priorities & status',
+        subtitle: `Ask ${personaLabel} for today’s priorities & status`,
         icon: Sparkles,
         run: () => onSendPrompt('Give me my daily briefing'),
       },
@@ -272,12 +328,15 @@ export function CommandPalette({
 
     return [...base, ...assistantActions, ...playlistActions, ...vaultActions];
   }, [
+    activeTheme.label,
     persona,
     onSwitchPersona,
     vaultItems,
     onNavigate,
     onOpenVaultItem,
     onOpenPlaylistVault,
+    onOpenProtocols,
+    onRunDiagnosticScan,
     onToggleSidebar,
     onToggleVoice,
     onToggleMute,
@@ -287,140 +346,196 @@ export function CommandPalette({
   ]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const raw = query.trim();
+    const q = raw.toLowerCase();
     if (!q) return allActions.slice(0, 14);
-    return allActions
+    const matches = allActions
       .filter(
         (a) =>
           a.label.toLowerCase().includes(q) ||
           a.category.toLowerCase().includes(q) ||
           (a.subtitle && a.subtitle.toLowerCase().includes(q))
       )
-      .slice(0, 18);
-  }, [allActions, query]);
+      .slice(0, 16);
+
+    // Spotlight-style direct prompt launch whenever the user types text
+    const askDirectAction: CommandPaletteAction = {
+      id: 'direct-ask-prompt',
+      category: 'Quick Prompt',
+      label: `Ask ${activeTheme.label}: "${raw}"`,
+      subtitle: 'Send directly to Home Stage conversation',
+      shortcut: '↵',
+      icon: ArrowRight,
+      run: () => onSendPrompt(raw),
+    };
+
+    return matches.length > 0 ? [...matches, askDirectAction] : [askDirectAction];
+  }, [allActions, query, activeTheme.label, onSendPrompt]);
 
   useEffect(() => {
     setActiveIndex(0);
   }, [query]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    const el = itemRefs.current[activeIndex];
+    if (el) {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeIndex]);
 
   const execute = (action?: CommandPaletteAction) => {
     if (!action) return;
+    soundFx.play('hud_click');
     onClose();
     action.run();
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="jarvis-glass w-full max-w-xl overflow-hidden rounded-2xl border-[var(--hud-accent)]/25 shadow-[0_32px_96px_rgba(0,0,0,0.88)]"
-        role="dialog"
-        aria-label="Command Palette"
-      >
-        {/* Search Header */}
-        <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3.5">
-          <Search className="h-4 w-4 text-[var(--hud-accent)] shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                onClose();
-              } else if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setActiveIndex((i) => (filtered.length > 0 ? (i + 1) % filtered.length : 0));
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setActiveIndex((i) =>
-                  filtered.length > 0 ? (i - 1 + filtered.length) % filtered.length : 0
-                );
-              } else if (e.key === 'Enter') {
-                e.preventDefault();
-                execute(filtered[activeIndex]);
-              }
-            }}
-            placeholder="Jump to view, file, playlist, or system action…"
-            className="flex-1 bg-transparent text-sm text-[#F1F6FC] placeholder:text-[#667C94] focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-[#7D93AA] hover:bg-white/[0.06] hover:text-white cursor-pointer"
-            aria-label="Close command palette"
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed inset-0 z-[110] flex items-start justify-center pt-[11vh] px-4 bg-black/75 backdrop-blur-md"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: -12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.985 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="jarvis-hud-plate relative w-full max-w-xl overflow-hidden rounded-2xl shadow-[0_36px_100px_rgba(0,0,0,0.92)]"
+            role="dialog"
+            aria-label="Command Palette"
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+            {/* Top specular hairline */}
+            <div className="jarvis-specular pointer-events-none h-px w-full opacity-75" aria-hidden="true" />
 
-        {/* Results */}
-        <div className="max-h-[54vh] overflow-y-auto p-2 space-y-0.5">
-          {filtered.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#7389A0]">
-              No matching commands, files, or playlists for &quot;{query}&quot;.
-            </div>
-          ) : (
-            filtered.map((item, idx) => {
-              const Icon = item.icon;
-              const isSelected = idx === activeIndex;
-              return (
+            {/* Search Header */}
+            <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5">
+              <Search className="h-4 w-4 shrink-0" style={{ color: activeTheme.accent }} />
+              <input
+                ref={inputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    onClose();
+                  } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setActiveIndex((i) => (filtered.length > 0 ? (i + 1) % filtered.length : 0));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setActiveIndex((i) =>
+                      filtered.length > 0 ? (i - 1 + filtered.length) % filtered.length : 0
+                    );
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    execute(filtered[activeIndex]);
+                  }
+                }}
+                placeholder={`Jump to view, Rover HUD, file, playlist, or ask ${activeTheme.label}…`}
+                className="flex-1 bg-transparent text-sm text-[#F1F6FC] placeholder:text-[#687F98] focus:outline-none"
+              />
+              {query && (
                 <button
-                  key={item.id}
                   type="button"
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => execute(item)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--hud-accent)]/14 border border-[var(--hud-accent)]/30 text-white'
-                      : 'border border-transparent text-[#D1E0EE] hover:bg-white/[0.04]'
-                  }`}
+                  onClick={() => {
+                    setQuery('');
+                    inputRef.current?.focus();
+                  }}
+                  className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-[#7D93AA] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
-                        isSelected
-                          ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/15 text-[var(--hud-accent)]'
-                          : 'border-white/[0.07] bg-[#070E1A] text-[#7D93AA]'
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-1 text-[#7D93AA] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                aria-label="Close command palette"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Results */}
+            <div className="max-h-[54vh] overflow-y-auto p-2 space-y-0.5">
+              {filtered.map((item, idx) => {
+                const Icon = item.icon;
+                const isSelected = idx === activeIndex;
+                return (
+                  <button
+                    key={item.id}
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => execute(item)}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors cursor-pointer active:scale-[0.995] ${
+                      isSelected
+                        ? 'bg-[var(--hud-accent)]/14 border border-[var(--hud-accent)]/35 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                        : 'border border-transparent text-[#D1E0EE] hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                          isSelected
+                            ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/15 text-[var(--hud-accent)]'
+                            : 'border-white/[0.07] bg-[#070E1A] text-[#7D93AA]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-[12.5px] font-medium">{item.label}</div>
+                        {item.subtitle && (
+                          <div className="truncate text-[11px] text-[#7890A8]">{item.subtitle}</div>
+                        )}
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-medium">{item.label}</div>
-                      {item.subtitle && (
-                        <div className="truncate text-[11px] text-[#758CA3]">{item.subtitle}</div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-[10.5px] font-medium text-[#758CA3] whitespace-nowrap">
+                        {item.category}
+                      </span>
+                      {item.shortcut && (
+                        <kbd className="rounded-md border border-white/[0.1] bg-[#08101E] px-1.5 py-0.5 font-mono text-[10px] text-[var(--hud-accent)]">
+                          {item.shortcut}
+                        </kbd>
                       )}
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="text-[10.5px] font-medium text-[#758CA3]">
-                      {item.category}
-                    </span>
-                    {item.shortcut && (
-                      <kbd className="rounded-md border border-white/[0.1] bg-[#08101E] px-1.5 py-0.5 font-mono text-[10px] text-[var(--hud-accent)]">
-                        {item.shortcut}
-                      </kbd>
-                    )}
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Footer Hints */}
-        <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#040811]/90 px-4 py-2 text-[11px] text-[#6B829A]">
-          <span>Arrows to navigate · Enter to run</span>
-          <span>Esc to close</span>
-        </div>
-      </div>
-    </div>
+            {/* Footer Hints */}
+            <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#040811]/90 px-4 py-2 text-[11px] text-[#7188A0]">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <kbd className="rounded border border-white/[0.1] bg-white/[0.04] px-1 py-0.5 font-mono text-[9.5px] text-[#B7CAE0]">↑↓</kbd>
+                  <span>Navigate</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <kbd className="rounded border border-white/[0.1] bg-white/[0.04] px-1 py-0.5 font-mono text-[9.5px] text-[#B7CAE0]">↵</kbd>
+                  <span>Run</span>
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1.5">
+                <kbd className="rounded border border-white/[0.1] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-[#B7CAE0]">Esc</kbd>
+                <span>Close</span>
+              </span>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

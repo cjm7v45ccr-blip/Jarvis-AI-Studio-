@@ -796,7 +796,7 @@ export function JarvisDynamicIsland({
                 {/* Album Art (WITH REAL SONG COVER) + Track Title & Artist */}
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   {/* Real Song Cover Artwork (No mockups) */}
-                  <div className="w-[44px] h-[44px] rounded-[8px] overflow-hidden shrink-0 border border-[#38d9f5]/35 bg-[#040c14] shadow-[0_4px_16px_rgba(0,0,0,0.55),0_0_12px_rgba(56,217,245,0.15)] flex items-center justify-center">
+                  <div className="w-[44px] h-[44px] rounded-[8px] overflow-hidden shrink-0 border border-[var(--hud-accent)]/35 bg-[#040c14] shadow-[0_4px_16px_rgba(0,0,0,0.55),0_0_12px_var(--hud-accent-soft)] flex items-center justify-center">
                     {track.albumArt ? (
                       <img
                         src={track.albumArt}
@@ -804,7 +804,7 @@ export function JarvisDynamicIsland({
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0c202b] to-[#04090f] text-[#38d9f5]">
+                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0c202b] to-[#04090f] text-[var(--hud-accent)]">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                           <circle cx="12" cy="12" r="10" />
                           <circle cx="12" cy="12" r="3" />
@@ -832,8 +832,8 @@ export function JarvisDynamicIsland({
                       onClick={() => mediaControl.toggleShuffle()}
                       className={`w-6 h-6 rounded-full border inline-flex items-center justify-center cursor-pointer transition-all ${
                         media.shuffle
-                          ? 'text-[#38d9f5] bg-[#38d9f5]/15 border-[#38d9f5]/35'
-                          : 'border-transparent text-[#648296] hover:text-[#dffaff] hover:bg-[#38d9f5]/10'
+                          ? 'text-[var(--hud-accent)] bg-[var(--hud-accent)]/15 border-[var(--hud-accent)]/35'
+                          : 'border-transparent text-[#648296] hover:text-white hover:bg-[var(--hud-accent)]/10'
                       }`}
                       title={media.shuffle ? 'Shuffle On' : 'Shuffle Off'}
                       aria-label="Toggle shuffle"
@@ -851,7 +851,7 @@ export function JarvisDynamicIsland({
                     <button
                       type="button"
                       onClick={() => void mediaControl.prevTrack()}
-                      className="w-7 h-7 rounded-full border border-transparent text-[#a8c7d8] hover:text-white hover:bg-[#38d9f5]/10 hover:border-[#38d9f5]/25 inline-flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                      className="w-7 h-7 rounded-full border border-transparent text-[#a8c7d8] hover:text-white hover:bg-[var(--hud-accent)]/10 hover:border-[var(--hud-accent)]/25 inline-flex items-center justify-center cursor-pointer transition-all active:scale-95"
                       title="Previous Track"
                       aria-label="Previous track"
                     >
@@ -883,7 +883,7 @@ export function JarvisDynamicIsland({
                     <button
                       type="button"
                       onClick={() => void mediaControl.nextTrack()}
-                      className="w-7 h-7 rounded-full border border-transparent text-[#a8c7d8] hover:text-white hover:bg-[#38d9f5]/10 hover:border-[#38d9f5]/25 inline-flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                      className="w-7 h-7 rounded-full border border-transparent text-[#a8c7d8] hover:text-white hover:bg-[var(--hud-accent)]/10 hover:border-[var(--hud-accent)]/25 inline-flex items-center justify-center cursor-pointer transition-all active:scale-95"
                       title="Next Track"
                       aria-label="Next track"
                     >
@@ -899,8 +899,8 @@ export function JarvisDynamicIsland({
                       onClick={() => mediaControl.cycleRepeatMode()}
                       className={`relative w-6 h-6 rounded-full border inline-flex items-center justify-center cursor-pointer transition-all ${
                         media.repeatMode !== 'off'
-                          ? 'text-[#38d9f5] bg-[#38d9f5]/15 border-[#38d9f5]/35'
-                          : 'border-transparent text-[#648296] hover:text-[#dffaff] hover:bg-[#38d9f5]/10'
+                          ? 'text-[var(--hud-accent)] bg-[var(--hud-accent)]/15 border-[var(--hud-accent)]/35'
+                          : 'border-transparent text-[#648296] hover:text-white hover:bg-[var(--hud-accent)]/10'
                       }`}
                       title={`Repeat: ${media.repeatMode}`}
                       aria-label="Cycle repeat mode"
@@ -912,14 +912,14 @@ export function JarvisDynamicIsland({
                         <path d="M21 13v2a4 4 0 0 1-4 4H3" />
                       </svg>
                       {media.repeatMode === 'one' && (
-                        <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-[#38d9f5] text-[8px] font-bold text-[#03121a]">
+                        <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-[var(--hud-accent)] text-[8px] font-bold text-[#03121a]">
                           1
                         </span>
                       )}
                     </button>
                   </div>
 
-                  <div className="w-[1px] h-6 bg-gradient-to-b from-[#38d9f5]/5 via-[#38d9f5]/25 to-[#38d9f5]/5 shrink-0" aria-hidden="true" />
+                  <div className="w-[1px] h-6 bg-gradient-to-b from-transparent via-[var(--hud-accent)]/30 to-transparent shrink-0" aria-hidden="true" />
 
                   {/* Live High-DPI Mini 3D J.A.R.V.I.S. Orb */}
                   <div
@@ -981,11 +981,11 @@ export function JarvisDynamicIsland({
                 </span>
 
                 {/* Compact Inline Volume Mute & Slider */}
-                <div className="flex items-center gap-1.5 pl-1.5 border-l border-[#38d9f5]/15 shrink-0">
+                <div className="flex items-center gap-1.5 pl-1.5 border-l border-[var(--hud-accent)]/20 shrink-0">
                   <button
                     type="button"
                     onClick={() => mediaControl.toggleMute()}
-                    className="w-5 h-5 rounded text-[#7aa2b8] hover:text-[#7ceeff] inline-flex items-center justify-center cursor-pointer transition-colors"
+                    className="w-5 h-5 rounded text-[#7aa2b8] hover:text-[var(--hud-accent)] inline-flex items-center justify-center cursor-pointer transition-colors"
                     title={media.isMuted ? 'Unmute audio' : 'Mute audio'}
                     aria-label={media.isMuted ? 'Unmute audio' : 'Mute audio'}
                   >
@@ -1018,7 +1018,7 @@ export function JarvisDynamicIsland({
             {/* Expandable Playlists Drawer */}
             {playlistOpen && (
               <div className="overflow-hidden animate-in fade-in slide-in-from-top-1 duration-200">
-                <div className="h-[1px] w-full bg-gradient-to-r from-[#38d9f5]/20 via-[#38d9f5]/10 to-transparent" />
+                <div className="h-[1px] w-full bg-gradient-to-r from-[var(--hud-accent)]/25 via-[var(--hud-accent)]/10 to-transparent" />
                 <div className="bg-[#03080e]/80 p-2.5 sm:px-3 flex flex-col gap-2">
                   {/* Playlist Tabs Selector + Action Controls */}
                   <div className="flex items-center justify-between gap-1.5 overflow-x-auto pb-1">
@@ -1034,8 +1034,8 @@ export function JarvisDynamicIsland({
                             }}
                             className={`px-2 py-0.5 rounded text-[11px] font-sans font-medium whitespace-nowrap border transition-all cursor-pointer ${
                               isCurrent
-                                ? 'bg-[#38d9f5]/20 border-[#38d9f5]/40 text-[#baf8ff]'
-                                : 'bg-transparent border-transparent text-[#7aa2b8] hover:text-[#dcebf3] hover:bg-[#38d9f5]/05'
+                                ? 'bg-[var(--hud-accent)]/18 border-[var(--hud-accent)]/40 text-white'
+                                : 'bg-transparent border-transparent text-[#7aa2b8] hover:text-[#dcebf3] hover:bg-white/[0.04]'
                             }`}
                           >
                             {pl.name}
@@ -1047,7 +1047,7 @@ export function JarvisDynamicIsland({
                     <button
                       type="button"
                       onClick={() => setCreatingPlaylist(!creatingPlaylist)}
-                      className="px-2 py-0.5 rounded text-[11px] font-sans font-medium text-[#7ceeff] border border-[#38d9f5]/25 hover:bg-[#38d9f5]/15 transition-all shrink-0 cursor-pointer"
+                      className="px-2 py-0.5 rounded text-[11px] font-sans font-medium text-[var(--hud-accent)] border border-[var(--hud-accent)]/30 hover:bg-[var(--hud-accent)]/15 transition-all shrink-0 cursor-pointer"
                       title="Create new playlist"
                     >
                       + New
@@ -1208,8 +1208,8 @@ export function JarvisDynamicIsland({
                             key={t.id || idx}
                             className={`w-full group rounded-md px-2 py-1 flex items-center justify-between gap-2.5 border transition-colors ${
                               isActive
-                                ? 'bg-[#38d9f5]/15 border-[#38d9f5]/25 text-white'
-                                : 'bg-transparent border-transparent text-[#dcebf3] hover:bg-[#38d9f5]/05'
+                                ? 'bg-[var(--hud-accent)]/15 border-[var(--hud-accent)]/30 text-white'
+                                : 'bg-transparent border-transparent text-[#dcebf3] hover:bg-white/[0.04]'
                             }`}
                           >
                             <button
@@ -1220,7 +1220,7 @@ export function JarvisDynamicIsland({
                               aria-selected={isActive}
                             >
                               <span className={`font-mono text-[10px] w-3 text-right shrink-0 tabular-nums ${
-                                isActive ? 'text-[#38d9f5]' : 'text-[#5d7c8f]'
+                                isActive ? 'text-[var(--hud-accent)]' : 'text-[#5d7c8f]'
                               }`}>
                                 {idx + 1}
                               </span>
@@ -1238,7 +1238,7 @@ export function JarvisDynamicIsland({
 
                             <div className="flex items-center gap-2 shrink-0">
                               <span className={`font-mono text-[10px] tabular-nums ${
-                                isActive ? 'text-[#7ceeff]' : 'text-[#5d7c8f]'
+                                isActive ? 'text-[var(--hud-accent)]' : 'text-[#5d7c8f]'
                               }`}>
                                 {formatTime(t.durationMs / 1000)}
                               </span>

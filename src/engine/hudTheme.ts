@@ -90,7 +90,7 @@ export function getTimeOfDayGreeting(persona: HudPersona): string {
         : persona === 'edith'
           ? 'Edith'
           : 'Jarvis';
-  return `${part}. ${name} neural core and system telemetry are online. Ready for your command.`;
+  return `${part}. ${name} neural core is online and ready for your command.`;
 }
 
 export function matchPersonaSwitchCommand(text: string): HudPersona | null {

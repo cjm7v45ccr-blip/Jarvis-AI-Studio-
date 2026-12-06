@@ -428,11 +428,12 @@ export function HomeStage({
                       <button
                         type="button"
                         onClick={() => {
+                          soundFx.play('hud_click');
                           void navigator.clipboard?.writeText(cleanText);
                           setCopiedMsgId(m.id);
                           window.setTimeout(() => setCopiedMsgId((prev) => (prev === m.id ? null : prev)), 1800);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#080F1C]/85 px-2.5 py-1 text-[11px] font-medium text-[#95ACC6] hover:border-white/[0.18] hover:text-white transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#080F1C]/85 px-2.5 py-1 text-[11px] font-medium text-[#95ACC6] hover:border-white/[0.18] hover:text-white active:scale-95 transition-all cursor-pointer"
                       >
                         {copiedMsgId === m.id ? (
                           <>
@@ -450,11 +451,12 @@ export function HomeStage({
                         <button
                           type="button"
                           onClick={async () => {
+                            soundFx.play('complete');
                             await onSaveMessageToVault(cleanText);
                             setSavedMsgId(m.id);
                             window.setTimeout(() => setSavedMsgId((prev) => (prev === m.id ? null : prev)), 2000);
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#080F1C]/85 px-2.5 py-1 text-[11px] font-medium text-[#95ACC6] hover:border-white/[0.18] hover:text-white transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#080F1C]/85 px-2.5 py-1 text-[11px] font-medium text-[#95ACC6] hover:border-white/[0.18] hover:text-white active:scale-95 transition-all cursor-pointer"
                         >
                           {savedMsgId === m.id ? (
                             <>
@@ -472,9 +474,10 @@ export function HomeStage({
                       <button
                         type="button"
                         onClick={() => {
+                          soundFx.play('target_lock');
                           setBarehandsActive(true);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 px-2.5 py-1 text-[11px] font-medium text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/50 hover:bg-[var(--hud-accent)]/18 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 px-2.5 py-1 text-[11px] font-medium text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/50 hover:bg-[var(--hud-accent)]/18 active:scale-95 transition-all cursor-pointer"
                       >
                         <Hand className="h-3 w-3" />
                         <span>Present in AR</span>
@@ -599,7 +602,7 @@ export function HomeStage({
             <Plus className="h-6 w-6" />
           </div>
           <h3 className="font-display text-lg font-semibold text-[#F0F6FD] tracking-tight">
-            Drop files into J.A.R.V.I.S.
+            Drop files into {theme.label}
           </h3>
           <p className="mt-1 text-xs text-[#8BA4C0]">
             Images, documents, spreadsheets, and source code
@@ -1387,9 +1390,12 @@ export function HomeStage({
                       <button
                         key={chip.label}
                         type="button"
-                        onClick={() => onSubmitTypedMessage(chip.prompt)}
+                        onClick={() => {
+                          soundFx.play('hud_click');
+                          onSubmitTypedMessage(chip.prompt);
+                        }}
                         style={{ animationDelay: `${idx * 45}ms` }}
-                        className="jarvis-chip-enter inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#080F1C]/80 px-3.5 py-2 text-xs font-medium text-[#AEC3DA] hover:border-[var(--hud-accent)]/45 hover:bg-white/[0.05] hover:text-white transition-all duration-150 cursor-pointer backdrop-blur-xl whitespace-nowrap"
+                        className="jarvis-chip-enter inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#080F1C]/80 px-3.5 py-2 text-xs font-medium text-[#AEC3DA] hover:border-[var(--hud-accent)]/45 hover:bg-white/[0.05] hover:text-white active:scale-[0.98] transition-all duration-150 cursor-pointer backdrop-blur-xl whitespace-nowrap"
                       >
                         <ChipIcon className="h-3.5 w-3.5 text-[var(--hud-accent)] shrink-0" />
                         <span>{chip.label}</span>
@@ -1398,8 +1404,11 @@ export function HomeStage({
                   })}
                   <button
                     type="button"
-                    onClick={() => setBarehandsActive(true)}
-                    className="jarvis-chip-enter inline-flex items-center gap-2 rounded-xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 px-3.5 py-2 text-xs font-medium text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/60 hover:bg-[var(--hud-accent)]/18 hover:text-white transition-all duration-150 cursor-pointer backdrop-blur-xl whitespace-nowrap"
+                    onClick={() => {
+                      soundFx.play('target_lock');
+                      setBarehandsActive(true);
+                    }}
+                    className="jarvis-chip-enter inline-flex items-center gap-2 rounded-xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 px-3.5 py-2 text-xs font-medium text-[var(--hud-accent)] hover:border-[var(--hud-accent)]/60 hover:bg-[var(--hud-accent)]/18 hover:text-white active:scale-[0.98] transition-all duration-150 cursor-pointer backdrop-blur-xl whitespace-nowrap"
                   >
                     <Hand className="h-3.5 w-3.5 shrink-0" />
                     <span>Barehands AR</span>
@@ -1419,6 +1428,7 @@ export function HomeStage({
                   micMuted={micMuted}
                   isChatBusy={isChatBusy}
                   isThinking={isThinking}
+                  personaLabel={theme.label}
                   onToggleVoiceOrMic={onToggleVoiceOrMic}
                   onInterrupt={onInterrupt}
                   onSubmit={onSubmitTypedMessage}

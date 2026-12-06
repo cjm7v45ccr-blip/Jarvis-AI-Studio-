@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Box,
   Camera,
@@ -2993,6 +2994,9 @@ export default function App() {
           sidebarCollapsed ? 'w-[72px]' : 'w-[224px]'
         }`}
       >
+        {/* Subtle persona-tinted top specular edge */}
+        <div className="jarvis-specular pointer-events-none absolute inset-x-0 top-0 h-px opacity-55" aria-hidden="true" />
+
         {/* Brand Header + Collapse Control */}
         <div
           className={`relative flex items-center border-b border-white/[0.06] transition-all ${
@@ -3013,7 +3017,10 @@ export default function App() {
             {!sidebarCollapsed && (
               <button
                 type="button"
-                onClick={() => setPersonaMenuOpen((v) => !v)}
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  setPersonaMenuOpen((v) => !v);
+                }}
                 className="group min-w-0 rounded-lg px-1.5 py-1 -mx-1.5 text-left transition-colors hover:bg-white/[0.05] cursor-pointer"
                 title="Switch AI Assistant"
               >
@@ -3025,7 +3032,7 @@ export default function App() {
                     {hudTheme.label}
                   </span>
                   <ChevronDown
-                    className={`h-3 w-3 shrink-0 text-[#6E829C] transition-transform group-hover:text-slate-200 ${
+                    className={`h-3 w-3 shrink-0 text-[#6E829C] transition-transform duration-200 group-hover:text-slate-200 ${
                       personaMenuOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -3037,60 +3044,69 @@ export default function App() {
             )}
           </div>
 
-          {personaMenuOpen && !sidebarCollapsed && (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setPersonaMenuOpen(false)}
-              />
-              <div className="jarvis-glass absolute left-3 right-3 top-full mt-1.5 z-50 rounded-2xl p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
-                <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6D839F]">
-                  AI Assistant Core
-                </div>
-                {HUD_THEME_ORDER.map((id) => {
-                  const cfg = HUD_THEMES[id];
-                  const active = hudPersona === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => {
-                        setPersonaMenuOpen(false);
-                        void switchAiPersona(id);
-                      }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-white/[0.08] text-white'
-                          : 'text-[#B9CCE0] hover:bg-white/[0.05] hover:text-white'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{
-                            backgroundColor: cfg.accent,
-                            boxShadow: `0 0 8px ${cfg.accent}`,
-                          }}
-                        />
-                        <span className="min-w-0">
+          <AnimatePresence>
+            {personaMenuOpen && !sidebarCollapsed && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setPersonaMenuOpen(false)}
+                />
+                <motion.div
+                  initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="jarvis-glass absolute left-3 right-3 top-full mt-1.5 z-50 overflow-hidden rounded-2xl p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.88)]"
+                >
+                  <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6D839F]">
+                    AI Assistant Core
+                  </div>
+                  {HUD_THEME_ORDER.map((id) => {
+                    const cfg = HUD_THEMES[id];
+                    const active = hudPersona === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          soundFx.play('target_lock');
+                          setPersonaMenuOpen(false);
+                          void switchAiPersona(id);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-white/[0.08] text-white'
+                            : 'text-[#B9CCE0] hover:bg-white/[0.05] hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
                           <span
-                            style={active ? { color: cfg.accent } : undefined}
-                            className="block font-display text-[11.5px] font-semibold tracking-[0.16em] truncate"
-                          >
-                            {cfg.label}
-                          </span>
-                          <span className="block font-mono text-[10px] text-[#6F85A0]">
-                            Voice · {cfg.voiceName}
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: cfg.accent,
+                              boxShadow: `0 0 8px ${cfg.accent}`,
+                            }}
+                          />
+                          <span className="min-w-0">
+                            <span
+                              style={active ? { color: cfg.accent } : undefined}
+                              className="block font-display text-[11.5px] font-semibold tracking-[0.16em] truncate"
+                            >
+                              {cfg.label}
+                            </span>
+                            <span className="block font-mono text-[10px] text-[#6F85A0]">
+                              Voice · {cfg.voiceName}
+                            </span>
                           </span>
                         </span>
-                      </span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: cfg.accent }} />}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
+                        {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: cfg.accent }} />}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
 
           <button
             type="button"
@@ -3148,9 +3164,12 @@ export default function App() {
                 key={item.id}
                 type="button"
                 data-jarvis-target={`nav-${item.label.toLowerCase()}`}
-                onClick={() => setActiveView(item.id)}
+                onClick={() => {
+                  if (activeView !== item.id) soundFx.play('hud_click');
+                  setActiveView(item.id);
+                }}
                 title={sidebarCollapsed ? item.label : undefined}
-                className={`group relative flex items-center rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+                className={`group relative flex items-center rounded-xl transition-all whitespace-nowrap active:scale-[0.985] cursor-pointer ${
                   sidebarCollapsed
                     ? 'h-9 w-9 justify-center px-0'
                     : 'w-full gap-3 px-3 py-2 text-[13px]'
@@ -3161,7 +3180,9 @@ export default function App() {
                 }`}
               >
                 {active && (
-                  <span
+                  <motion.span
+                    layoutId="sidebarActiveIndicator"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                     aria-hidden="true"
                     style={{
                       backgroundColor: hudTheme.accent,
@@ -3279,7 +3300,7 @@ export default function App() {
               type="button"
               data-jarvis-target="vision-screen"
               onClick={() => void handleToggleVision('screen').catch(() => {})}
-              title={visionKind === 'screen' ? 'Stop screen share' : 'Share screen with J.A.R.V.I.S.'}
+              title={visionKind === 'screen' ? 'Stop screen share' : `Share screen with ${hudTheme.label}`}
               className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 visionKind === 'screen'
                   ? 'bg-[var(--hud-accent)]/18 text-[var(--hud-accent)]'
@@ -3320,7 +3341,7 @@ export default function App() {
               type="button"
               data-jarvis-target="vision-webcam"
               onClick={() => void handleToggleVision('webcam').catch(() => {})}
-              title={visionKind === 'webcam' ? 'Turn off camera' : 'Turn on camera for J.A.R.V.I.S.'}
+              title={visionKind === 'webcam' ? 'Turn off camera' : `Turn on camera for ${hudTheme.label}`}
               className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 visionKind === 'webcam'
                   ? 'bg-[var(--hud-accent)]/18 text-[var(--hud-accent)]'
@@ -3348,8 +3369,8 @@ export default function App() {
                 urlMuted
                   ? 'Audio strictly muted via URL parameter'
                   : speakerMuted
-                    ? 'Unmute J.A.R.V.I.S. voice output'
-                    : 'Mute J.A.R.V.I.S. voice output'
+                    ? `Unmute ${hudTheme.label} voice output`
+                    : `Mute ${hudTheme.label} voice output`
               }
               className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors disabled:opacity-40 cursor-pointer ${
                 speakerMuted || urlMuted
@@ -3382,9 +3403,12 @@ export default function App() {
           <button
             type="button"
             data-jarvis-target="nav-settings"
-            onClick={() => setActiveView('settings')}
+            onClick={() => {
+              if (activeView !== 'settings') soundFx.play('hud_click');
+              setActiveView('settings');
+            }}
             title={sidebarCollapsed ? 'Settings' : undefined}
-            className={`group relative flex items-center rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+            className={`group relative flex items-center rounded-xl transition-all whitespace-nowrap active:scale-[0.985] cursor-pointer ${
               sidebarCollapsed
                 ? 'h-9 w-9 justify-center px-0'
                 : 'w-full gap-3 px-3 py-2 text-[13px]'
@@ -3395,7 +3419,9 @@ export default function App() {
             }`}
           >
             {activeView === 'settings' && (
-              <span
+              <motion.span
+                layoutId="sidebarActiveIndicator"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                 aria-hidden="true"
                 style={{
                   backgroundColor: hudTheme.accent,
@@ -4317,6 +4343,8 @@ export default function App() {
           setActiveView('vault');
         }}
         onOpenPlaylistVault={() => setIsPlaylistVaultOpen(true)}
+        onOpenProtocols={() => setProtocolsOpen(true)}
+        onRunDiagnosticScan={() => setDiagnosticSweepOpen(true)}
         onToggleSidebar={toggleSidebarCollapsed}
         onToggleVoice={() => void handleToggleVoiceOrMic()}
         onToggleMute={() => {

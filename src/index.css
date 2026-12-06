@@ -75,6 +75,11 @@
     outline: 1.5px solid var(--hud-accent, #38d9f5);
     outline-offset: 2px;
   }
+
+  ::selection {
+    background: color-mix(in srgb, var(--hud-accent, #38d9f5) 28%, transparent);
+    color: #F4F9FF;
+  }
 }
 
 /* Unified Obsidian Glass Surface System */
@@ -229,11 +234,11 @@
 @keyframes jarvis-thinking-glow {
   0%, 100% {
     opacity: 0.45;
-    filter: drop-shadow(0 0 14px rgba(56, 182, 255, 0.45));
+    filter: drop-shadow(0 0 14px var(--hud-accent-soft, rgba(56, 182, 255, 0.45)));
   }
   50% {
     opacity: 0.95;
-    filter: drop-shadow(0 0 32px rgba(82, 203, 255, 0.85));
+    filter: drop-shadow(0 0 32px var(--hud-accent-glow, rgba(82, 203, 255, 0.85)));
   }
 }
 
@@ -341,11 +346,11 @@
 @keyframes jarvis-holo-beam-pulse {
   0%, 100% {
     opacity: 0.4;
-    filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.4));
+    filter: drop-shadow(0 0 4px var(--hud-accent-soft, rgba(34, 211, 238, 0.4)));
   }
   50% {
     opacity: 0.95;
-    filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.85));
+    filter: drop-shadow(0 0 14px var(--hud-accent-glow, rgba(34, 211, 238, 0.85)));
   }
 }
 
@@ -369,10 +374,10 @@
 /* Jarvis Holographic Glide & Cinematic Trail Effects */
 @keyframes jarvis-flight-glow {
   0%, 100% {
-    filter: drop-shadow(0 0 14px rgba(56, 212, 224, 0.45)) drop-shadow(0 0 28px rgba(0, 168, 255, 0.25));
+    filter: drop-shadow(0 0 14px var(--hud-accent-soft, rgba(56, 212, 224, 0.45))) drop-shadow(0 0 28px var(--hud-accent-soft, rgba(0, 168, 255, 0.25)));
   }
   50% {
-    filter: drop-shadow(0 0 24px rgba(78, 236, 250, 0.75)) drop-shadow(0 0 45px rgba(0, 180, 255, 0.45));
+    filter: drop-shadow(0 0 24px var(--hud-accent-glow, rgba(78, 236, 250, 0.75))) drop-shadow(0 0 45px var(--hud-accent-soft, rgba(0, 180, 255, 0.45)));
   }
 }
 
@@ -555,10 +560,20 @@
   position: absolute;
   inset: 0;
   width: 45%;
-  background: linear-gradient(90deg, transparent, rgba(56, 212, 224, 0.1), transparent);
+  background: linear-gradient(90deg, transparent, var(--hud-accent-soft, rgba(56, 212, 224, 0.1)), transparent);
   transform: translateX(-140%);
   animation: jarvis-shimmer-sweep 7s ease-in-out infinite;
   pointer-events: none;
+}
+
+/* Flagship specular hairline highlight for floating surfaces */
+.jarvis-specular {
+  background-image: linear-gradient(
+    90deg,
+    transparent 6%,
+    color-mix(in srgb, var(--hud-accent, #38d9f5) 45%, rgba(255, 255, 255, 0.35)) 50%,
+    transparent 94%
+  );
 }
 
 @keyframes jarvis-tab-enter {

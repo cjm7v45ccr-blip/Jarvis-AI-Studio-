@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { getHudTheme, type HudPersona } from '../engine/hudTheme';
 import type { ActiveWorkspaceView, LiveConnectionState } from '../types/jarvis';
@@ -87,6 +88,7 @@ export function LiveVisorHud({
   const glow = theme.glow;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cursorCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const parallaxRef = useRef<HTMLDivElement | null>(null);
   const pointerNormRef = useRef({ x: 0, y: 0 });
   const pointerSmoothRef = useRef({ x: 0, y: 0 });
@@ -133,24 +135,23 @@ export function LiveVisorHud({
     if (reducedMotion) return;
 
     const onMove = (e: MouseEvent) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const nx = (e.clientX / vw - 0.5) * 2;
+      const ny = (e.clientY / vh - 0.5) * 2;
       pointerNormRef.current.x = nx;
       pointerNormRef.current.y = ny;
 
-      const localX = e.clientX - rect.left;
-      const localY = e.clientY - rect.top;
-      const inside = localX >= 0 && localX <= rect.width && localY >= 0 && localY <= rect.height;
+      const cx = e.clientX;
+      const cy = e.clientY;
+      const inside = cx >= 0 && cx <= vw && cy >= 0 && cy <= vh;
       cursorPxRef.current.active = inside;
       if (inside) {
-        cursorPxRef.current.x = localX;
-        cursorPxRef.current.y = localY;
+        cursorPxRef.current.x = cx;
+        cursorPxRef.current.y = cy;
         if (cursorPxRef.current.smoothX < -500) {
-          cursorPxRef.current.smoothX = localX;
-          cursorPxRef.current.smoothY = localY;
+          cursorPxRef.current.smoothX = cx;
+          cursorPxRef.current.smoothY = cy;
         }
         const target = e.target as HTMLElement | null;
         cursorPxRef.current.hoveringInteractive = Boolean(
@@ -165,15 +166,9 @@ export function LiveVisorHud({
     };
 
     const onDown = (e: MouseEvent) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      const localX = e.clientX - rect.left;
-      const localY = e.clientY - rect.top;
-      if (localX < 0 || localX > rect.width || localY < 0 || localY > rect.height) return;
       ripplesRef.current.push({
-        x: localX,
-        y: localY,
+        x: e.clientX,
+        y: e.clientY,
         born: performance.now(),
         duration: 540,
       });
@@ -200,10 +195,15 @@ export function LiveVisorHud({
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
+    const cursorCanvas = cursorCanvasRef.current;
+    const cursorCtx = cursorCanvas?.getContext('2d', { alpha: true }) ?? null;
+
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let animId = 0;
     let width = 0;
     let height = 0;
+    let vpWidth = window.innerWidth;
+    let vpHeight = window.innerHeight;
     let dpr = 1;
 
     const particles: HoloDust[] = Array.from({ length: 34 }, () => ({
@@ -218,19 +218,29 @@ export function LiveVisorHud({
 
     const resize = () => {
       const parent = canvas.parentElement;
-      if (!parent) return;
-      width = parent.clientWidth;
-      height = parent.clientHeight;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.floor(width * dpr));
-      canvas.height = Math.max(1, Math.floor(height * dpr));
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
+      if (parent) {
+        width = parent.clientWidth;
+        height = parent.clientHeight;
+        canvas.width = Math.max(1, Math.floor(width * dpr));
+        canvas.height = Math.max(1, Math.floor(height * dpr));
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+      }
+      if (cursorCanvas) {
+        vpWidth = window.innerWidth;
+        vpHeight = window.innerHeight;
+        cursorCanvas.width = Math.max(1, Math.floor(vpWidth * dpr));
+        cursorCanvas.height = Math.max(1, Math.floor(vpHeight * dpr));
+        cursorCanvas.style.width = `${vpWidth}px`;
+        cursorCanvas.style.height = `${vpHeight}px`;
+      }
     };
     resize();
 
     const ro = new ResizeObserver(resize);
     if (canvas.parentElement) ro.observe(canvas.parentElement);
+    window.addEventListener('resize', resize, { passive: true });
 
     const history = new Float32Array(84);
     let smoothLevel = 0;
@@ -539,92 +549,98 @@ export function LiveVisorHud({
         ctx.restore();
       }
 
-      // 5. Interactive Spring-Lag Optical Target-Lock Reticle around Cursor
-      if (!reducedMotion && cur.active && !isQuietView) {
-        const rx = cur.smoothX;
-        const ry = cur.smoothY;
-        const baseR = (st.isOverdrive ? 19 : 14) + lockExpand * 8;
-        const rot = t * (lockExpand > 0.3 ? 1.9 : 0.55);
-        const reticleAlpha = (0.26 + lockExpand * 0.52) * (st.isOverdrive ? 1.2 : 1);
+      // 5 & 6. Top-Most Viewport Cursor Optical Reticle + Stark Click Shockwaves (z-[9999] portal canvas)
+      if (cursorCtx) {
+        cursorCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cursorCtx.clearRect(0, 0, vpWidth, vpHeight);
 
-        ctx.save();
-        ctx.translate(rx, ry);
+        if (!reducedMotion && cur.active) {
+          const rx = cur.smoothX;
+          const ry = cur.smoothY;
+          const baseR = (st.isOverdrive ? 19 : 14) + lockExpand * 8;
+          const rot = t * (lockExpand > 0.3 ? 1.9 : 0.55);
+          const quietScale = isQuietView && lockExpand < 0.1 ? 0.55 : 1;
+          const reticleAlpha = (0.28 + lockExpand * 0.54) * (st.isOverdrive ? 1.2 : 1) * quietScale;
 
-        // 4 Rotating Optical Lock Arcs
-        ctx.rotate(rot);
-        ctx.strokeStyle = rgba(reticleAlpha);
-        ctx.lineWidth = 1.15 + lockExpand * 0.45;
-        for (let q = 0; q < 4; q++) {
-          const a0 = q * (Math.PI / 2) + 0.28;
-          const a1 = a0 + 0.65;
-          ctx.beginPath();
-          ctx.arc(0, 0, baseR, a0, a1);
-          ctx.stroke();
-        }
+          cursorCtx.save();
+          cursorCtx.translate(rx, ry);
 
-        // Precision Lock Brackets when hovering interactive UI
-        if (lockExpand > 0.08) {
-          ctx.rotate(-rot * 2);
-          ctx.strokeStyle = whiteRgba(lockExpand * 0.7);
-          ctx.lineWidth = 1;
-          const tickInner = baseR + 2;
-          const tickOuter = baseR + 6;
+          // 4 Rotating Optical Lock Arcs
+          cursorCtx.rotate(rot);
+          cursorCtx.strokeStyle = rgba(reticleAlpha);
+          cursorCtx.lineWidth = 1.15 + lockExpand * 0.45;
           for (let q = 0; q < 4; q++) {
-            const a = q * (Math.PI / 2);
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(a) * tickInner, Math.sin(a) * tickInner);
-            ctx.lineTo(Math.cos(a) * tickOuter, Math.sin(a) * tickOuter);
-            ctx.stroke();
+            const a0 = q * (Math.PI / 2) + 0.28;
+            const a1 = a0 + 0.65;
+            cursorCtx.beginPath();
+            cursorCtx.arc(0, 0, baseR, a0, a1);
+            cursorCtx.stroke();
           }
+
+          // Precision Lock Brackets when hovering interactive UI
+          if (lockExpand > 0.08) {
+            cursorCtx.rotate(-rot * 2);
+            cursorCtx.strokeStyle = whiteRgba(lockExpand * 0.72);
+            cursorCtx.lineWidth = 1;
+            const tickInner = baseR + 2;
+            const tickOuter = baseR + 6;
+            for (let q = 0; q < 4; q++) {
+              const a = q * (Math.PI / 2);
+              cursorCtx.beginPath();
+              cursorCtx.moveTo(Math.cos(a) * tickInner, Math.sin(a) * tickInner);
+              cursorCtx.lineTo(Math.cos(a) * tickOuter, Math.sin(a) * tickOuter);
+              cursorCtx.stroke();
+            }
+          }
+          cursorCtx.restore();
         }
-        ctx.restore();
-      }
 
-      // 6. Expanding Stark Click Shockwave Rings + Converging Lock Ticks
-      if (!reducedMotion && ripplesRef.current.length > 0) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const remaining: ClickRipple[] = [];
-        for (const rp of ripplesRef.current) {
-          const progress = (now - rp.born) / rp.duration;
-          if (progress >= 1) continue;
-          remaining.push(rp);
-          const ease = 1 - Math.pow(1 - progress, 3);
-          const radius = 8 + ease * 42;
-          const alpha = (1 - progress) * 0.72;
+        // Expanding Stark Click Shockwave Rings + Converging Lock Ticks
+        if (!reducedMotion && ripplesRef.current.length > 0) {
+          cursorCtx.save();
+          cursorCtx.globalCompositeOperation = 'lighter';
+          const remaining: ClickRipple[] = [];
+          for (const rp of ripplesRef.current) {
+            const progress = (now - rp.born) / rp.duration;
+            if (progress >= 1) continue;
+            remaining.push(rp);
+            const ease = 1 - Math.pow(1 - progress, 3);
+            const radius = 8 + ease * 42;
+            const alpha = (1 - progress) * 0.72;
 
-          // Primary expanding wave
-          ctx.strokeStyle = rgba(alpha);
-          ctx.lineWidth = 1.5 * (1 - progress * 0.6);
-          ctx.beginPath();
-          ctx.arc(rp.x, rp.y, radius, 0, Math.PI * 2);
-          ctx.stroke();
+            // Primary expanding wave
+            cursorCtx.strokeStyle = rgba(alpha);
+            cursorCtx.lineWidth = 1.5 * (1 - progress * 0.6);
+            cursorCtx.beginPath();
+            cursorCtx.arc(rp.x, rp.y, radius, 0, Math.PI * 2);
+            cursorCtx.stroke();
 
-          // Secondary inner sharp ring
-          if (progress < 0.7) {
-            const innerR = 4 + ease * 24;
-            ctx.strokeStyle = whiteRgba((0.7 - progress) * 0.8);
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.arc(rp.x, rp.y, innerR, 0, Math.PI * 2);
-            ctx.stroke();
+            // Secondary inner sharp ring
+            if (progress < 0.7) {
+              const innerR = 4 + ease * 24;
+              cursorCtx.strokeStyle = whiteRgba((0.7 - progress) * 0.8);
+              cursorCtx.lineWidth = 1;
+              cursorCtx.beginPath();
+              cursorCtx.arc(rp.x, rp.y, innerR, 0, Math.PI * 2);
+              cursorCtx.stroke();
+            }
+
+            // 4 diagonal target-lock ticks
+            const tIn = radius - 4;
+            const tOut = radius + 5;
+            cursorCtx.strokeStyle = rgba(alpha * 0.9);
+            cursorCtx.lineWidth = 1.2;
+            for (let q = 0; q < 4; q++) {
+              const a = Math.PI / 4 + q * (Math.PI / 2);
+              cursorCtx.beginPath();
+              cursorCtx.moveTo(rp.x + Math.cos(a) * tIn, rp.y + Math.sin(a) * tIn);
+              cursorCtx.lineTo(rp.x + Math.cos(a) * tOut, rp.y + Math.sin(a) * tOut);
+              cursorCtx.stroke();
+            }
           }
-
-          // 4 diagonal target-lock ticks
-          const tIn = radius - 4;
-          const tOut = radius + 5;
-          ctx.strokeStyle = rgba(alpha * 0.9);
-          ctx.lineWidth = 1.2;
-          for (let q = 0; q < 4; q++) {
-            const a = Math.PI / 4 + q * (Math.PI / 2);
-            ctx.beginPath();
-            ctx.moveTo(rp.x + Math.cos(a) * tIn, rp.y + Math.sin(a) * tIn);
-            ctx.lineTo(rp.x + Math.cos(a) * tOut, rp.y + Math.sin(a) * tOut);
-            ctx.stroke();
-          }
+          ripplesRef.current = remaining;
+          cursorCtx.restore();
         }
-        ripplesRef.current = remaining;
-        ctx.restore();
       }
 
       if (!reducedMotion) {
@@ -636,16 +652,27 @@ export function LiveVisorHud({
     return () => {
       cancelAnimationFrame(animId);
       ro.disconnect();
+      window.removeEventListener('resize', resize);
     };
   }, [isVisible]);
 
   if (!isVisible) return null;
 
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-[32] overflow-hidden select-none"
-    >
+    <>
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <canvas
+            ref={cursorCanvasRef}
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-[9999] select-none"
+          />,
+          document.body
+        )}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[32] overflow-hidden select-none"
+      >
       {/* Subtle Helmet Vignette Rim Glow in Overdrive */}
       {isOverdrive && (
         <div
@@ -790,6 +817,7 @@ export function LiveVisorHud({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+      </div>
+    </>
   );
 }
