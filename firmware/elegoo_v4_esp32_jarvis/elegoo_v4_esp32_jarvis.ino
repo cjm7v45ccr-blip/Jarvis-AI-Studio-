@@ -475,6 +475,7 @@ String processControlJson(const String& body, int* httpCode = nullptr) {
     dir.toLowerCase();
     int speed = constrain(extractJsonInt(body, "speed", 160), 0, 255);
     int durationMs = constrain(extractJsonInt(body, "duration_ms", 1000), 100, 10000);
+    int trim = constrain(extractJsonInt(body, "trim", 0), -25, 25);
 
     // Elegoo V4.0 N=3 Car Motion Control:
     // D1: 1=Left, 2=Right, 3=Forward, 4=Backward, 9=Stop
@@ -494,8 +495,15 @@ String processControlJson(const String& body, int* httpCode = nullptr) {
     }
 
     drivingForward = (d1 == 3);
-    // Only send to Uno if direction or speed actually changed (keeps motors silky smooth!)
-    if (d1 != activeMoveD1 || speed != activeMoveSpeed) {
+    // Apply differential motor trim on straight forward drives when trim != 0
+    if (d1 == 3 && trim != 0) {
+      int leftSpd = constrain(speed + (trim * 2), 0, 255);
+      int rightSpd = constrain(speed - (trim * 2), 0, 255);
+      activeMoveD1 = d1;
+      activeMoveSpeed = speed;
+      String unoCmd = "{\"H\":1,\"N\":4,\"D1\":" + String(leftSpd) + ",\"D2\":" + String(rightSpd) + "}";
+      sendToUno(unoCmd);
+    } else if (d1 != activeMoveD1 || speed != activeMoveSpeed) {
       activeMoveD1 = d1;
       activeMoveSpeed = speed;
       String unoCmd = "{\"H\":1,\"N\":3,\"D1\":" + String(d1) + ",\"D2\":" + String(speed) + "}";
@@ -505,6 +513,7 @@ String processControlJson(const String& body, int* httpCode = nullptr) {
 
     return "{\"ok\":true,\"action\":\"move\",\"direction\":\"" + dir +
            "\",\"speed\":" + String(speed) +
+           ",\"trim\":" + String(trim) +
            ",\"duration_ms\":" + String(durationMs) + "}";
   }
 

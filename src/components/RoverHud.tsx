@@ -6,8 +6,10 @@ import {
   ArrowUp,
   Bot,
   Camera,
+  Check,
   ChevronDown,
   Compass,
+  Crosshair,
   Eye,
   EyeOff,
   FlipHorizontal2,
@@ -47,6 +49,7 @@ interface RoverTelemetry {
   lastServoAngle: number;
   servoCenterDeg?: number;
   turnMsPer90?: number;
+  steeringTrim?: number;
   qualityPreset?: 'low' | 'med' | 'high';
   hudVisible: boolean;
   lastUpdatedAt: number;
@@ -64,6 +67,7 @@ interface TurnSpec {
 
 const TURN_CAL_STORAGE_KEY = 'jarvis_rover_ms_per_90';
 const MIRROR_X_STORAGE_KEY = 'jarvis_rover_mirror_x';
+const STEERING_TRIM_STORAGE_KEY = 'jarvis_rover_steering_trim';
 
 function loadSavedTurnMsPer90(): number {
   try {
@@ -90,6 +94,21 @@ function loadSavedMirrorX(): boolean {
   }
   // Default to true to correct inverted horizontal sensor view on Elegoo V4
   return true;
+}
+
+function loadSavedSteeringTrim(): number {
+  try {
+    const raw = window.localStorage.getItem(STEERING_TRIM_STORAGE_KEY);
+    if (raw !== null) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= -25 && parsed <= 25) {
+        return Math.round(parsed);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 0;
 }
 
 /**
@@ -335,6 +354,8 @@ export function RoverHud() {
   const [speed, setSpeed] = useState(180);
   const [servoAngle, setServoAngle] = useState(60);
   const [turnMsPer90, setTurnMsPer90] = useState<number>(loadSavedTurnMsPer90);
+  const [steeringTrim, setSteeringTrim] = useState<number>(loadSavedSteeringTrim);
+  const [steeringSavedFlash, setSteeringSavedFlash] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [activeTurn, setActiveTurn] = useState<TurnSpec | null>(null);
   const [hoveredTurn, setHoveredTurn] = useState<TurnSpec | null>(null);
@@ -350,17 +371,20 @@ export function RoverHud() {
   const [keysEnabled, setKeysEnabled] = useState(true);
   const [activeDir, setActiveDir] = useState<DriveDir | null>(null);
   const [tuneOpen, setTuneOpen] = useState(false);
+  const [steeringCalOpen, setSteeringCalOpen] = useState(false);
   const [cleanView, setCleanView] = useState(false);
   const [customUrl, setCustomUrl] = useState('');
 
   const activeDirRef = useRef<DriveDir | null>(null);
   const speedRef = useRef(speed);
   const servoAngleRef = useRef(servoAngle);
+  const steeringTrimRef = useRef(steeringTrim);
   const keepaliveRef = useRef<number | null>(null);
   const roverWsRef = useRef<WebSocket | null>(null);
 
   speedRef.current = speed;
   servoAngleRef.current = servoAngle;
+  steeringTrimRef.current = steeringTrim;
 
   // Persistent WebSocket to /ws/rover for zero-delay keyboard & touch RC driving
   useEffect(() => {
@@ -516,6 +540,7 @@ export function RoverHud() {
           direction: dir,
           speed: speedRef.current,
           duration_ms: 480,
+          trim: steeringTrimRef.current,
         });
       };
       sendMove();
@@ -545,6 +570,7 @@ export function RoverHud() {
             degrees: turn.degrees,
             speed: Math.max(185, speedRef.current),
             ms_per_90: turnMsPer90,
+            steering_trim: steeringTrimRef.current,
           },
           `turn_${turn.key}`
         );
@@ -583,6 +609,37 @@ export function RoverHud() {
     }
   }, []);
 
+  const updateSteeringTrim = useCallback((nextTrim: number) => {
+    const clamped = Math.max(-25, Math.min(25, Math.round(nextTrim)));
+    setSteeringTrim(clamped);
+    try {
+      window.localStorage.setItem(STEERING_TRIM_STORAGE_KEY, String(clamped));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const saveSteeringNeutral = useCallback(async () => {
+    soundFx.play('complete');
+    try {
+      window.localStorage.setItem(STEERING_TRIM_STORAGE_KEY, String(steeringTrimRef.current));
+    } catch {
+      // ignore
+    }
+    await sendCommand({ action: 'set_steering_trim', trim: steeringTrimRef.current }, 'steering_trim');
+    setSteeringSavedFlash(true);
+    window.setTimeout(() => setSteeringSavedFlash(false), 1800);
+  }, [sendCommand]);
+
+  const runSteeringTest = useCallback(async () => {
+    soundFx.play('target_lock');
+    if (!telemetry?.connected) {
+      setVisionNote('Rover offline — connect rover to run the straight alignment test pulse.');
+      return;
+    }
+    await sendCommand({ action: 'test_steering', trim: steeringTrimRef.current, duration_ms: 650 }, 'test_steering');
+  }, [telemetry?.connected, sendCommand]);
+
   const toggleHud = useCallback(async (visible: boolean) => {
     try {
       const resp = await fetch('/api/rover/hud', {
@@ -606,6 +663,8 @@ export function RoverHud() {
         stopDrive();
         if (armedTurn) {
           setArmedTurn(null);
+        } else if (steeringCalOpen) {
+          setSteeringCalOpen(false);
         } else if (tuneOpen) {
           setTuneOpen(false);
         } else {
@@ -620,7 +679,17 @@ export function RoverHud() {
     };
     window.addEventListener('keydown', onModalKey);
     return () => window.removeEventListener('keydown', onModalKey);
-  }, [telemetry?.hudVisible, minimized, tuneOpen, armedTurn, activeTurn, stopDrive, toggleHud, executePrecisionTurn]);
+  }, [
+    telemetry?.hudVisible,
+    minimized,
+    tuneOpen,
+    steeringCalOpen,
+    armedTurn,
+    activeTurn,
+    stopDrive,
+    toggleHud,
+    executePrecisionTurn,
+  ]);
 
   // Keyboard Arrow Keys + WASD RC Control
   useEffect(() => {
@@ -1204,9 +1273,31 @@ export function RoverHud() {
 
               <button
                 type="button"
+                title="Calibrate Steering: set neutral wheel alignment for straight tracking and symmetrical turns"
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  setTuneOpen(false);
+                  setSteeringCalOpen((v) => !v);
+                }}
+                className={`${holoBtnBase} ${
+                  steeringCalOpen || steeringTrim !== 0 ? holoActive : holoGlass
+                } inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[11px] font-medium whitespace-nowrap`}
+              >
+                <Crosshair className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                <span className="hidden md:inline">Calibrate Steering</span>
+                {steeringTrim !== 0 && (
+                  <span className="font-mono text-[10px] tabular-nums opacity-90">
+                    {steeringTrim < 0 ? `L${Math.abs(steeringTrim)}` : `R${steeringTrim}`}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 title="Throttle, stream quality, and turn angle calibration"
                 onClick={() => {
                   soundFx.play('hud_click');
+                  setSteeringCalOpen(false);
                   setTuneOpen((v) => !v);
                 }}
                 className={`${holoBtnBase} ${tuneOpen ? holoActive : holoGlass} inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[11px] font-medium whitespace-nowrap`}
@@ -1311,7 +1402,203 @@ export function RoverHud() {
           </AnimatePresence>
 
           {/* ================================================================ */}
-          {/* LAYER 5: COLLAPSIBLE HOLOGRAPHIC TUNING & CALIBRATION DRAWER     */}
+          {/* LAYER 5A: CALIBRATE STEERING (NEUTRAL WHEEL ALIGNMENT) DRAWER    */}
+          {/* ================================================================ */}
+          <AnimatePresence>
+            {steeringCalOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ duration: 0.16 }}
+                className="absolute right-4 top-16 z-30 w-80 max-w-[calc(100%-2rem)] space-y-3.5 rounded-2xl border border-[var(--hud-accent)]/45 bg-[#040A16]/90 p-4 backdrop-blur-xl shadow-[0_20px_56px_rgba(0,0,0,0.82)]"
+              >
+                <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+                  <div className="flex items-center gap-2">
+                    <Crosshair className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                    <span className="font-display text-xs font-semibold text-white">
+                      Calibrate Steering
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSteeringCalOpen(false)}
+                    className="rounded-md p-0.5 text-[#8AA0B8] hover:bg-white/10 hover:text-white cursor-pointer"
+                    aria-label="Close steering calibration"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* Live Top-Down Rover Wheel Neutral Alignment Diagram */}
+                <div className="relative flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-black/45 px-3 py-2.5">
+                  <svg viewBox="0 0 120 76" className="h-16 w-24 shrink-0" fill="none" aria-hidden="true">
+                    {/* Straight reference centerline */}
+                    <line
+                      x1="60"
+                      y1="4"
+                      x2="60"
+                      y2="72"
+                      stroke="rgba(255,255,255,0.18)"
+                      strokeWidth="1"
+                      strokeDasharray="3 3"
+                    />
+                    {/* Rover chassis body */}
+                    <rect
+                      x="38"
+                      y="20"
+                      width="44"
+                      height="42"
+                      rx="6"
+                      fill="rgba(8,18,34,0.9)"
+                      stroke="var(--hud-accent)"
+                      strokeOpacity="0.5"
+                      strokeWidth="1.2"
+                    />
+                    {/* Rear wheels (fixed) */}
+                    <rect x="29" y="47" width="7" height="14" rx="2" fill="rgba(148,163,184,0.55)" />
+                    <rect x="84" y="47" width="7" height="14" rx="2" fill="rgba(148,163,184,0.55)" />
+                    {/* Front wheels pivoting subtly with steeringTrim */}
+                    <g transform={`rotate(${steeringTrim * 0.9}, 32.5, 29)`}>
+                      <rect x="29" y="22" width="7" height="14" rx="2" fill="var(--hud-accent)" />
+                    </g>
+                    <g transform={`rotate(${steeringTrim * 0.9}, 87.5, 29)`}>
+                      <rect x="84" y="22" width="7" height="14" rx="2" fill="var(--hud-accent)" />
+                    </g>
+                    {/* Live heading compensation vector */}
+                    <g transform={`rotate(${steeringTrim * 1.1}, 60, 40)`}>
+                      <line x1="60" y1="36" x2="60" y2="8" stroke="var(--hud-accent)" strokeWidth="2" />
+                      <polygon points="60,3 56,11 64,11" fill="var(--hud-accent)" />
+                    </g>
+                  </svg>
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#8AA0B8]">
+                      Neutral Alignment
+                    </div>
+                    <div className="font-mono text-base font-semibold tabular-nums text-white">
+                      {steeringTrim === 0
+                        ? '0° Neutral'
+                        : steeringTrim < 0
+                          ? `Left ${Math.abs(steeringTrim)}`
+                          : `Right +${steeringTrim}`}
+                    </div>
+                    <div className="font-mono text-[10px] tabular-nums text-[#8AA0B8]">
+                      L90: {Math.round(turnMsPer90 * (1 - steeringTrim * 0.012))}ms · R90:{' '}
+                      {Math.round(turnMsPer90 * (1 + steeringTrim * 0.012))}ms
+                    </div>
+                  </div>
+                </div>
+
+                {/* Fine-Step Nudge & Scrubber */}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        updateSteeringTrim(steeringTrim - 1);
+                      }}
+                      className="rounded-xl border border-white/[0.12] bg-white/[0.04] py-1.5 font-mono text-[11px] font-medium text-[#DCE8F6] hover:border-[var(--hud-accent)]/60 hover:bg-[var(--hud-accent)]/16 cursor-pointer"
+                    >
+                      ◄ Left -1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        updateSteeringTrim(0);
+                      }}
+                      className="rounded-xl border border-white/[0.12] bg-white/[0.04] py-1.5 font-mono text-[11px] font-medium text-[#9BB0C6] hover:border-white/30 hover:text-white cursor-pointer"
+                    >
+                      Reset 0
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        updateSteeringTrim(steeringTrim + 1);
+                      }}
+                      className="rounded-xl border border-white/[0.12] bg-white/[0.04] py-1.5 font-mono text-[11px] font-medium text-[#DCE8F6] hover:border-[var(--hud-accent)]/60 hover:bg-[var(--hud-accent)]/16 cursor-pointer"
+                    >
+                      Right +1 ►
+                    </button>
+                  </div>
+
+                  <input
+                    type="range"
+                    min={-25}
+                    max={25}
+                    step={1}
+                    value={steeringTrim}
+                    onChange={(e) => updateSteeringTrim(Number(e.target.value))}
+                    style={{
+                      background: `linear-gradient(to right, rgba(255,255,255,0.14) 0%, var(--hud-accent) ${Math.round(
+                        ((steeringTrim + 25) / 50) * 100
+                      )}%, rgba(255,255,255,0.14) 100%)`,
+                    }}
+                    className="jarvis-slider"
+                    aria-label="Steering neutral alignment trim"
+                  />
+                  <div className="flex items-center justify-between font-mono text-[9.5px] text-[#7D92A8]">
+                    <span>Pulls Right → Trim Left</span>
+                    <span>Pulls Left → Trim Right</span>
+                  </div>
+                </div>
+
+                {/* Live Verification Pulses */}
+                <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={busyAction !== null || activeTurn !== null}
+                    onClick={() => void runSteeringTest()}
+                    className="rounded-xl border border-white/[0.12] bg-white/[0.05] px-2 py-1.5 text-[11px] font-medium text-[#E5EFFA] hover:border-[var(--hud-accent)]/60 hover:bg-[var(--hud-accent)]/16 disabled:opacity-45 cursor-pointer"
+                  >
+                    {busyAction === 'test_steering' ? 'Testing…' : 'Test Straight'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null || activeTurn !== null}
+                    onClick={() => void executePrecisionTurn({ direction: 'left', degrees: 90, key: 'left-90' })}
+                    className="rounded-xl border border-white/[0.12] bg-white/[0.05] px-2 py-1.5 font-mono text-[11px] font-medium text-[#E5EFFA] hover:border-[var(--hud-accent)]/60 hover:bg-[var(--hud-accent)]/16 disabled:opacity-45 cursor-pointer"
+                  >
+                    Test 90° L
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null || activeTurn !== null}
+                    onClick={() => void executePrecisionTurn({ direction: 'right', degrees: 90, key: 'right-90' })}
+                    className="rounded-xl border border-white/[0.12] bg-white/[0.05] px-2 py-1.5 font-mono text-[11px] font-medium text-[#E5EFFA] hover:border-[var(--hud-accent)]/60 hover:bg-[var(--hud-accent)]/16 disabled:opacity-45 cursor-pointer"
+                  >
+                    Test 90° R
+                  </button>
+                </div>
+
+                {/* Primary Save Neutral Alignment Action */}
+                <button
+                  type="button"
+                  disabled={busyAction === 'steering_trim'}
+                  onClick={() => void saveSteeringNeutral()}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--hud-accent)]/65 bg-[var(--hud-accent)]/24 px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--hud-accent)]/35 disabled:opacity-50 transition-all cursor-pointer"
+                >
+                  {steeringSavedFlash ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-300" />
+                      <span>Neutral Alignment Saved</span>
+                    </>
+                  ) : (
+                    <>
+                      <Crosshair className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                      <span>Set Neutral Alignment</span>
+                    </>
+                  )}
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* ================================================================ */}
+          {/* LAYER 5B: COLLAPSIBLE HOLOGRAPHIC TUNING & CALIBRATION DRAWER    */}
           {/* ================================================================ */}
           <AnimatePresence>
             {tuneOpen && (
@@ -1650,12 +1937,15 @@ export function RoverHud() {
                   type="button"
                   onClick={() => {
                     soundFx.play('hud_click');
-                    setTuneOpen(true);
+                    setTuneOpen(false);
+                    setSteeringCalOpen(true);
                   }}
-                  title="Calibrate turn timing for your floor surface"
+                  title="Calibrate neutral wheel alignment"
                   className="text-[var(--hud-accent)] hover:underline cursor-pointer tabular-nums"
                 >
-                  {turnMsPer90}ms
+                  {steeringTrim === 0
+                    ? `${turnMsPer90}ms`
+                    : `${steeringTrim < 0 ? `L${Math.abs(steeringTrim)}` : `R${steeringTrim}`} · ${turnMsPer90}ms`}
                 </button>
               </div>
 

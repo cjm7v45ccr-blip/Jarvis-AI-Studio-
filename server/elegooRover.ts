@@ -26,6 +26,7 @@ export interface RoverTelemetryState {
   lastServoAngle: number;
   servoCenterDeg: number;
   turnMsPer90: number;
+  steeringTrim: number;
   qualityPreset: 'low' | 'med' | 'high';
   hudVisible: boolean;
   lastUpdatedAt: number;
@@ -42,6 +43,7 @@ const telemetryState: RoverTelemetryState = {
   lastServoAngle: 60,
   servoCenterDeg: 60,
   turnMsPer90: 430,
+  steeringTrim: 0,
   qualityPreset: 'med',
   hudVisible: false,
   lastUpdatedAt: 0,
@@ -102,8 +104,12 @@ export function sendFastRoverPacket(payload: Record<string, unknown>): void {
   }
 
   const ipv4 = resolveRoverIpv4();
+  const outboundPayload =
+    action === 'move' && telemetryState.steeringTrim !== 0 && payload.trim === undefined
+      ? { ...payload, trim: telemetryState.steeringTrim }
+      : payload;
   if (ipv4) {
-    const buf = Buffer.from(JSON.stringify(payload));
+    const buf = Buffer.from(JSON.stringify(outboundPayload));
     udpSocket.send(buf, ROVER_UDP_PORT, ipv4, () => {
       // Fire-and-forget UDP datagram for zero-latency steering
     });
@@ -114,7 +120,7 @@ export function sendFastRoverPacket(payload: Record<string, unknown>): void {
   void fetch(`${activeRoverUrl}/command`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(outboundPayload),
   }).catch(() => null);
 }
 
@@ -325,6 +331,48 @@ async function executeSingleRoverActionInner(
     return { ok: true, summary, data: { turnMsPer90: msPer90 } };
   }
 
+  if (action === 'set_steering_trim') {
+    const trim = Math.max(-25, Math.min(25, Math.round(Number(args.trim ?? args.steering_trim ?? 0))));
+    telemetryState.steeringTrim = trim;
+    const label = trim === 0 ? 'Neutral (0)' : trim < 0 ? `Left ${Math.abs(trim)}` : `Right ${trim}`;
+    const summary = `Steering neutral alignment calibrated to ${label}.`;
+    pushLog('set_steering_trim', summary, true);
+    return { ok: true, summary, data: { steeringTrim: trim } };
+  }
+
+  if (action === 'test_steering') {
+    const speed = Math.max(120, Math.min(220, Math.round(Number(args.speed ?? 165))));
+    const durationMs = Math.max(300, Math.min(1500, Math.round(Number(args.duration_ms ?? 650))));
+    const trim =
+      args.trim !== undefined
+        ? Math.max(-25, Math.min(25, Math.round(Number(args.trim))))
+        : telemetryState.steeringTrim;
+    telemetryState.steeringTrim = trim;
+
+    const resp = await fetchWithRetry(`${baseUrl}/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'move',
+        direction: 'forward',
+        speed,
+        duration_ms: durationMs,
+        trim,
+      }),
+    });
+    const data = (await resp.json()) as Record<string, unknown>;
+    if (!resp.ok || data.ok === false) {
+      const summary = `Steering alignment test failed: ${String(data.error || resp.statusText)}`;
+      pushLog('test_steering', summary, false);
+      return { ok: false, error: String(data.error || `HTTP_${resp.status}`), summary, data };
+    }
+    await sleep(durationMs);
+    sendFastRoverPacket({ action: 'stop' });
+    const summary = `Ran ${durationMs}ms straight alignment check (trim ${trim > 0 ? `+${trim}` : trim}).`;
+    pushLog('test_steering', summary, true);
+    return { ok: true, summary, data: { ...data, steeringTrim: trim, durationMs } };
+  }
+
   if (action === 'hud') {
     const show = args.hud_visible !== undefined ? Boolean(args.hud_visible) : true;
     setRoverHudVisible(show);
@@ -424,6 +472,7 @@ async function executeSingleRoverActionInner(
         direction,
         speed,
         duration_ms: durationMs,
+        trim: telemetryState.steeringTrim,
       }),
     });
     const data = (await resp.json()) as Record<string, unknown>;
@@ -462,7 +511,18 @@ async function executeSingleRoverActionInner(
     );
     telemetryState.turnMsPer90 = msPer90;
 
-    const durationMs = Math.max(100, Math.min(3500, Math.round((degrees / 90) * msPer90)));
+    const steeringTrim =
+      args.steering_trim !== undefined || args.trim !== undefined
+        ? Math.max(-25, Math.min(25, Math.round(Number(args.steering_trim ?? args.trim ?? 0))))
+        : telemetryState.steeringTrim;
+    telemetryState.steeringTrim = steeringTrim;
+
+    // Compensate left vs right turn symmetry using calibrated neutral wheel alignment trim
+    const trimMultiplier = Math.max(
+      0.7,
+      Math.min(1.3, 1 + (direction === 'right' ? 1 : -1) * (steeringTrim * 0.012))
+    );
+    const durationMs = Math.max(100, Math.min(3800, Math.round((degrees / 90) * msPer90 * trimMultiplier)));
 
     const resp = await fetchWithRetry(`${baseUrl}/command`, {
       method: 'POST',
