@@ -14,6 +14,8 @@ interface BarehandsHudLayerProps {
   onClose: () => void;
 }
 
+type MapSurfaceKind = 'leaflet' | 'holomap' | null;
+
 interface TrackedHand {
   x: number;
   y: number;
@@ -27,6 +29,7 @@ interface TrackedHand {
   downAt: number;
   dragTarget: Element | null;
   scrollTarget: HTMLElement | null;
+  mapSurface: MapSurfaceKind;
 }
 
 const HAND_CONNECTIONS: Array<[number, number]> = [
@@ -54,6 +57,36 @@ function findScrollableAncestor(el: Element | null): HTMLElement | null {
   return document.scrollingElement as HTMLElement | null;
 }
 
+function detectMapSurface(el: Element | null): MapSurfaceKind {
+  if (!el) return null;
+  // Let buttons, inputs, sidebar overlays, popups, and interactive controls receive normal clicks
+  if (el.closest('button, a, input, textarea, select, aside, [role="button"], .leaflet-popup, .jarvis-glass')) {
+    // Special case: HolographicWorldMap root itself has jarvis-glass, so allow SVG stage inside it
+    const holoSvg = el.closest('[data-jarvis-holo-map] svg');
+    if (holoSvg && !el.closest('button')) return 'holomap';
+    return null;
+  }
+  if (el.closest('.leaflet-container')) return 'leaflet';
+  if (el.closest('[data-jarvis-holo-map] svg')) return 'holomap';
+  return null;
+}
+
+function dispatchMapEvent(
+  surface: MapSurfaceKind,
+  detail: {
+    type: 'pan' | 'zoom' | 'tap';
+    dx?: number;
+    dy?: number;
+    delta?: number;
+    clientX?: number;
+    clientY?: number;
+  }
+) {
+  if (!surface) return;
+  const eventName = surface === 'leaflet' ? 'jarvis-barehands-map' : 'jarvis-barehands-holomap';
+  window.dispatchEvent(new CustomEvent(eventName, { detail }));
+}
+
 function isFingerExtended(lms: HandLandmark[], tipIdx: number, mcpIdx: number): boolean {
   const wrist = lms[0];
   const tipDist = Math.hypot(lms[tipIdx].x - wrist.x, lms[tipIdx].y - wrist.y);
@@ -65,11 +98,33 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const handsRef = useRef<Map<number, TrackedHand>>(new Map());
+  const twoHandZoomRef = useRef<{
+    active: boolean;
+    surface: MapSurfaceKind;
+    lastDist: number;
+    midX: number;
+    midY: number;
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  }>({
+    active: false,
+    surface: null,
+    lastDist: 0,
+    midX: 0,
+    midY: 0,
+    x1: 0,
+    y1: 0,
+    x2: 0,
+    y2: 0,
+  });
   const lastMpTsRef = useRef<number>(0);
   const lastDetectWallRef = useRef<number>(0);
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [gestureLabel, setGestureLabel] = useState<string>('SHOW HAND');
+  const [overMap, setOverMap] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [showCameraFeed, setShowCameraFeed] = useState(true);
 
@@ -162,7 +217,7 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
               for (const key of Array.from(handsRef.current.keys())) {
                 if (key >= landmarksList.length) {
                   const old = handsRef.current.get(key);
-                  if (old?.pinched && old.dragTarget) {
+                  if (old?.pinched && old.dragTarget && !old.mapSurface) {
                     old.dragTarget.dispatchEvent(
                       new PointerEvent('pointerup', {
                         bubbles: true,
@@ -177,7 +232,10 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
               }
 
               let activeLabel = landmarksList.length > 0 ? 'TRACKING' : 'SHOW HAND';
+              let anyHandOverMap = false;
 
+              // First pass: update tracked hand positions & pose states
+              const prevPinchedStates: boolean[] = [];
               landmarksList.forEach((lms, idx) => {
                 if (!lms || lms.length < 21) return;
                 const tip = { x: (1 - lms[8].x) * vw, y: lms[8].y * vh };
@@ -204,6 +262,7 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
                     downAt: now,
                     dragTarget: null,
                     scrollTarget: null,
+                    mapSurface: null,
                   };
                   handsRef.current.set(idx, hand);
                 }
@@ -219,84 +278,217 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
                 const isScrollPose = indexUp && middleUp && !ringUp && !pinkyUp && pinchRatio > 0.55;
 
                 const wasPinched = hand.pinched;
+                prevPinchedStates[idx] = wasPinched;
                 const nextPinched = wasPinched ? pinchRatio < 0.62 : pinchRatio < 0.48;
                 hand.pinched = nextPinched;
                 hand.scrollMode = isScrollPose && !nextPinched;
 
-                const dx = hand.x - hand.lastX;
-                const dy = hand.y - hand.lastY;
-
-                if (hand.scrollMode) {
-                  activeLabel = 'SCROLLING';
-                  const scroller = findScrollableAncestor(document.elementFromPoint(hand.x, hand.y));
-                  if (scroller) {
-                    scroller.scrollTop -= dy * 2.2;
-                    scroller.scrollLeft -= dx * 1.6;
-                  }
-                } else if (nextPinched && !wasPinched) {
-                  activeLabel = 'PINCH';
-                  hand.downX = hand.x;
-                  hand.downY = hand.y;
-                  hand.downAt = now;
-                  const el = document.elementFromPoint(hand.x, hand.y);
-                  hand.dragTarget = el;
-                  const isInteractiveControl = Boolean(el?.closest('button, a, input, textarea, select'));
-                  hand.scrollTarget = isInteractiveControl ? null : findScrollableAncestor(el);
-                  el?.dispatchEvent(
-                    new PointerEvent('pointerdown', {
-                      bubbles: true,
-                      clientX: hand.x,
-                      clientY: hand.y,
-                      pointerId: idx + 10,
-                    })
-                  );
-                } else if (nextPinched && wasPinched) {
-                  activeLabel = 'DRAGGING';
-                  if (hand.scrollTarget && Math.hypot(hand.x - hand.downX, hand.y - hand.downY) > 10) {
-                    hand.scrollTarget.scrollTop -= dy * 1.6;
-                    hand.scrollTarget.scrollLeft -= dx * 1.2;
-                  } else {
-                    hand.dragTarget?.dispatchEvent(
-                      new PointerEvent('pointermove', {
-                        bubbles: true,
-                        clientX: hand.x,
-                        clientY: hand.y,
-                        pointerId: idx + 10,
-                      })
-                    );
-                  }
-                } else if (!nextPinched && wasPinched) {
-                  hand.dragTarget?.dispatchEvent(
-                    new PointerEvent('pointerup', {
-                      bubbles: true,
-                      clientX: hand.x,
-                      clientY: hand.y,
-                      pointerId: idx + 10,
-                    })
-                  );
-                  const moved = Math.hypot(hand.x - hand.downX, hand.y - hand.downY);
-                  if (moved < 24 && now - hand.downAt < 650) {
-                    const el = document.elementFromPoint(hand.x, hand.y);
-                    const clickable = el?.closest(
-                      'button, a, input, textarea, [role="button"], path'
-                    ) as HTMLElement | null;
-                    if (clickable) {
-                      soundFx.play('target_lock');
-                      if (clickable instanceof HTMLInputElement || clickable instanceof HTMLTextAreaElement) {
-                        clickable.focus();
-                      }
-                      clickable.click();
-                    }
-                  }
-                  hand.dragTarget = null;
-                  hand.scrollTarget = null;
+                const elUnder = document.elementFromPoint(hand.x, hand.y);
+                const surfaceNow = detectMapSurface(elUnder);
+                if (surfaceNow) anyHandOverMap = true;
+                if (nextPinched && !wasPinched) {
+                  hand.mapSurface = surfaceNow;
                 }
-
-                hand.lastX = hand.x;
-                hand.lastY = hand.y;
               });
 
+              // Check for Two-Hand Pinch-to-Zoom over a map (Iron Man spread / squeeze gesture)
+              const h0 = handsRef.current.get(0);
+              const h1 = handsRef.current.get(1);
+              const bothPinchedOnMap = Boolean(
+                h0 &&
+                  h1 &&
+                  h0.pinched &&
+                  h1.pinched &&
+                  (h0.mapSurface || h1.mapSurface || detectMapSurface(document.elementFromPoint((h0.x + h1.x) * 0.5, (h0.y + h1.y) * 0.5)))
+              );
+
+              if (bothPinchedOnMap && h0 && h1) {
+                const surface =
+                  h0.mapSurface ||
+                  h1.mapSurface ||
+                  detectMapSurface(document.elementFromPoint((h0.x + h1.x) * 0.5, (h0.y + h1.y) * 0.5));
+                const dist = Math.hypot(h1.x - h0.x, h1.y - h0.y);
+                const midX = (h0.x + h1.x) * 0.5;
+                const midY = (h0.y + h1.y) * 0.5;
+                const tz = twoHandZoomRef.current;
+
+                if (!tz.active) {
+                  tz.active = true;
+                  tz.surface = surface;
+                  tz.lastDist = dist;
+                  soundFx.play('hud_click');
+                } else {
+                  const deltaPx = dist - tz.lastDist;
+                  if (Math.abs(deltaPx) > 1.5) {
+                    dispatchMapEvent(surface, {
+                      type: 'zoom',
+                      delta: deltaPx * 0.011,
+                      clientX: midX,
+                      clientY: midY,
+                    });
+                    tz.lastDist = dist;
+                  }
+                  // Simultaneous gentle midpoint pan while two-hand zooming
+                  const mdx = midX - tz.midX;
+                  const mdy = midY - tz.midY;
+                  if (Math.abs(mdx) > 1 || Math.abs(mdy) > 1) {
+                    dispatchMapEvent(surface, {
+                      type: 'pan',
+                      dx: mdx * 0.8,
+                      dy: mdy * 0.8,
+                      clientX: midX,
+                      clientY: midY,
+                    });
+                  }
+                }
+                tz.midX = midX;
+                tz.midY = midY;
+                tz.x1 = h0.x;
+                tz.y1 = h0.y;
+                tz.x2 = h1.x;
+                tz.y2 = h1.y;
+
+                h0.lastX = h0.x;
+                h0.lastY = h0.y;
+                h1.lastX = h1.x;
+                h1.lastY = h1.y;
+                // Mark down positions far apart so releasing from two-hand zoom never fires an accidental tap
+                h0.downX = -9999;
+                h1.downX = -9999;
+                activeLabel = 'ZOOMING MAP';
+                anyHandOverMap = true;
+              } else {
+                twoHandZoomRef.current.active = false;
+
+                // Single-hand interaction pass
+                landmarksList.forEach((_, idx) => {
+                  const hand = handsRef.current.get(idx);
+                  if (!hand) return;
+                  const wasPinched = prevPinchedStates[idx] ?? false;
+                  const nextPinched = hand.pinched;
+                  const dx = hand.x - hand.lastX;
+                  const dy = hand.y - hand.lastY;
+
+                  if (hand.scrollMode) {
+                    const elUnder = document.elementFromPoint(hand.x, hand.y);
+                    const surface = detectMapSurface(elUnder);
+                    if (surface) {
+                      activeLabel = 'ZOOMING MAP';
+                      anyHandOverMap = true;
+                      if (Math.abs(dy) > 0.8) {
+                        dispatchMapEvent(surface, {
+                          type: 'zoom',
+                          delta: -dy * 0.02,
+                          clientX: hand.x,
+                          clientY: hand.y,
+                        });
+                      }
+                    } else {
+                      activeLabel = 'SCROLLING';
+                      const scroller = findScrollableAncestor(elUnder);
+                      if (scroller) {
+                        scroller.scrollTop -= dy * 2.2;
+                        scroller.scrollLeft -= dx * 1.6;
+                      }
+                    }
+                  } else if (nextPinched && !wasPinched) {
+                    hand.downX = hand.x;
+                    hand.downY = hand.y;
+                    hand.downAt = now;
+                    const el = document.elementFromPoint(hand.x, hand.y);
+                    hand.dragTarget = el;
+                    hand.mapSurface = detectMapSurface(el);
+                    if (hand.mapSurface) {
+                      activeLabel = 'GRABBED MAP';
+                      anyHandOverMap = true;
+                      hand.scrollTarget = null;
+                    } else {
+                      activeLabel = 'PINCH';
+                      const isInteractiveControl = Boolean(el?.closest('button, a, input, textarea, select'));
+                      hand.scrollTarget = isInteractiveControl ? null : findScrollableAncestor(el);
+                      el?.dispatchEvent(
+                        new PointerEvent('pointerdown', {
+                          bubbles: true,
+                          clientX: hand.x,
+                          clientY: hand.y,
+                          pointerId: idx + 10,
+                        })
+                      );
+                    }
+                  } else if (nextPinched && wasPinched) {
+                    if (hand.mapSurface) {
+                      activeLabel = 'PANNING MAP';
+                      anyHandOverMap = true;
+                      dispatchMapEvent(hand.mapSurface, {
+                        type: 'pan',
+                        dx: dx * 1.45,
+                        dy: dy * 1.45,
+                        clientX: hand.x,
+                        clientY: hand.y,
+                      });
+                    } else {
+                      activeLabel = 'DRAGGING';
+                      if (hand.scrollTarget && Math.hypot(hand.x - hand.downX, hand.y - hand.downY) > 10) {
+                        hand.scrollTarget.scrollTop -= dy * 1.6;
+                        hand.scrollTarget.scrollLeft -= dx * 1.2;
+                      } else {
+                        hand.dragTarget?.dispatchEvent(
+                          new PointerEvent('pointermove', {
+                            bubbles: true,
+                            clientX: hand.x,
+                            clientY: hand.y,
+                            pointerId: idx + 10,
+                          })
+                        );
+                      }
+                    }
+                  } else if (!nextPinched && wasPinched) {
+                    const moved = Math.hypot(hand.x - hand.downX, hand.y - hand.downY);
+                    if (hand.mapSurface) {
+                      if (moved < 24 && now - hand.downAt < 650) {
+                        soundFx.play('target_lock');
+                        dispatchMapEvent(hand.mapSurface, {
+                          type: 'tap',
+                          clientX: hand.x,
+                          clientY: hand.y,
+                        });
+                      }
+                    } else {
+                      hand.dragTarget?.dispatchEvent(
+                        new PointerEvent('pointerup', {
+                          bubbles: true,
+                          clientX: hand.x,
+                          clientY: hand.y,
+                          pointerId: idx + 10,
+                        })
+                      );
+                      if (moved < 24 && now - hand.downAt < 650) {
+                        const el = document.elementFromPoint(hand.x, hand.y);
+                        const clickable = el?.closest(
+                          'button, a, input, textarea, [role="button"], path'
+                        ) as HTMLElement | null;
+                        if (clickable) {
+                          soundFx.play('target_lock');
+                          if (clickable instanceof HTMLInputElement || clickable instanceof HTMLTextAreaElement) {
+                            clickable.focus();
+                          }
+                          clickable.click();
+                        }
+                      }
+                    }
+                    hand.dragTarget = null;
+                    hand.scrollTarget = null;
+                    hand.mapSurface = null;
+                  }
+
+                  hand.lastX = hand.x;
+                  hand.lastY = hand.y;
+                });
+              }
+
               setGestureLabel(activeLabel);
+              const mapDomPresent = Boolean(document.querySelector('.leaflet-container'));
+              setOverMap(anyHandOverMap || mapDomPresent);
             }
           }
 
@@ -305,6 +497,34 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
             if (ctx) {
               const curAccent = accentRef.current;
               ctx.clearRect(0, 0, vw, vh);
+
+              // Draw two-hand holographic zoom caliper when zooming map
+              const tz = twoHandZoomRef.current;
+              if (tz.active) {
+                ctx.save();
+                ctx.strokeStyle = curAccent;
+                ctx.globalAlpha = 0.85;
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 6]);
+                ctx.beginPath();
+                ctx.moveTo(tz.x1, tz.y1);
+                ctx.lineTo(tz.x2, tz.y2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.beginPath();
+                ctx.arc(tz.midX, tz.midY, 16, 0, Math.PI * 2);
+                ctx.strokeStyle = '#34d399';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(tz.midX, tz.midY, 3.5, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.restore();
+              }
+
               handsRef.current.forEach((hand) => {
                 const lms = hand.landmarks;
                 if (lms && lms.length >= 21) {
@@ -364,6 +584,7 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
       cancelAnimationFrame(rafId);
       stream?.getTracks().forEach((t) => t.stop());
       handsRef.current.clear();
+      twoHandZoomRef.current.active = false;
       lastMpTsRef.current = 0;
       lastDetectWallRef.current = 0;
     };
@@ -373,10 +594,12 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
 
   return (
     <>
-      {/* Live PiP Camera Preview in bottom-right above the pill so camera frames are always decoded & visible */}
+      {/* Live PiP Camera Preview above the status pill (always above Leaflet map panes) */}
       <div
         style={{ borderColor: `${accent}55` }}
-        className={`fixed bottom-14 right-5 z-[94] overflow-hidden rounded-xl border bg-black/80 shadow-2xl transition-opacity duration-200 ${
+        className={`fixed bottom-14 z-[9910] overflow-hidden rounded-xl border bg-black/80 shadow-2xl transition-all duration-200 ${
+          overMap ? 'right-20' : 'right-5'
+        } ${
           showCameraFeed ? 'h-24 w-36 opacity-90' : 'h-px w-px opacity-0 pointer-events-none'
         }`}
       >
@@ -389,13 +612,15 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
         />
       </div>
 
-      {/* Transparent Hand Skeleton + Cursor Canvas over every tab */}
-      <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[90]" />
+      {/* Transparent Hand Skeleton + Cursor Canvas over every tab including Maps */}
+      <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[9900]" />
 
       {/* Compact Floating Status Pill */}
       <div
         style={{ borderColor: `${accent}55` }}
-        className="fixed bottom-4 right-5 z-[95] flex items-center gap-2 rounded-full border bg-[#060d18]/92 px-3 py-1.5 font-mono text-[10px] text-slate-200 backdrop-blur-xl shadow-lg"
+        className={`fixed bottom-4 z-[9915] flex items-center gap-2 rounded-full border bg-[#060d18]/92 px-3 py-1.5 font-mono text-[10px] text-slate-200 backdrop-blur-xl shadow-lg transition-all duration-200 ${
+          overMap ? 'right-20' : 'right-5'
+        }`}
       >
         <Hand className="h-3.5 w-3.5" style={{ color: accent }} />
         <span>
@@ -403,7 +628,9 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
             ? 'LOADING HANDS...'
             : status === 'error'
               ? errorMsg || 'CAMERA UNAVAILABLE'
-              : `HANDS · ${gestureLabel} · PINCH CLICK · 2-FINGER SCROLL`}
+              : overMap
+                ? `HANDS · ${gestureLabel} · PINCH PAN · 2-FINGER / 2-HAND ZOOM`
+                : `HANDS · ${gestureLabel} · PINCH CLICK · 2-FINGER SCROLL`}
         </span>
         <button
           type="button"

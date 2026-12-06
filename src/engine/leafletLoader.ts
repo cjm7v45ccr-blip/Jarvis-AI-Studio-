@@ -38,9 +38,16 @@ export interface LeafletLatLngBounds {
 export interface LeafletMap {
   getCenter(): LeafletLatLng;
   getZoom(): number;
+  getMinZoom?(): number;
+  getMaxZoom?(): number;
+  getContainer(): HTMLElement;
+  panBy(offset: [number, number], options?: { animate?: boolean; duration?: number }): this;
   zoomIn(delta?: number, options?: { animate?: boolean }): this;
   zoomOut(delta?: number, options?: { animate?: boolean }): this;
   setZoom(zoom: number, options?: { animate?: boolean }): this;
+  setZoomAround(latlng: LeafletLatLng | LatLngTuple, zoom: number, options?: { animate?: boolean }): this;
+  containerPointToLatLng(point: [number, number]): LeafletLatLng;
+  fire(type: string, data?: Record<string, unknown>): this;
   flyTo(latlng: LatLngTuple, zoom?: number, options?: { duration?: number }): this;
   fitBounds(
     bounds: LeafletLatLngBounds,
@@ -65,6 +72,8 @@ export interface LeafletNamespace {
       zoom?: number;
       minZoom?: number;
       maxZoom?: number;
+      zoomSnap?: number;
+      zoomDelta?: number;
       zoomControl?: boolean;
       attributionControl?: boolean;
     }

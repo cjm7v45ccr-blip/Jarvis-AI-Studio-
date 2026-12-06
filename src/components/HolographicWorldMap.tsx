@@ -53,7 +53,13 @@ export function HolographicWorldMap({
 }: HolographicWorldMapProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const zoomRef = useRef<{ zoomIn: () => void; zoomOut: () => void; reset: () => void } | null>(null);
+  const zoomRef = useRef<{
+    zoomIn: () => void;
+    zoomOut: () => void;
+    reset: () => void;
+    panBy: (dx: number, dy: number) => void;
+    scaleBy: (factor: number) => void;
+  } | null>(null);
 
   const [gridVisible, setGridVisible] = useState(true);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -194,6 +200,8 @@ export function HolographicWorldMap({
           zoomIn: () => svg.transition().duration(240).call(zoomBehavior.scaleBy, 1.45),
           zoomOut: () => svg.transition().duration(240).call(zoomBehavior.scaleBy, 1 / 1.45),
           reset: () => svg.transition().duration(280).call(zoomBehavior.transform, d3.zoomIdentity),
+          panBy: (dx: number, dy: number) => svg.call(zoomBehavior.translateBy, dx, dy),
+          scaleBy: (factor: number) => svg.call(zoomBehavior.scaleBy, factor),
         };
 
         setStatus('ready');
@@ -208,10 +216,48 @@ export function HolographicWorldMap({
     };
   }, [accent, compact]);
 
+  useEffect(() => {
+    const onBarehandsHoloMap = (ev: Event) => {
+      const stage = stageRef.current;
+      const z = zoomRef.current;
+      if (!stage || !z) return;
+      const detail = (ev as CustomEvent<{
+        type: 'pan' | 'zoom';
+        dx?: number;
+        dy?: number;
+        delta?: number;
+        clientX?: number;
+        clientY?: number;
+      }>).detail;
+      if (!detail) return;
+      // Only respond if the hand event is within this map instance's bounding box
+      if (typeof detail.clientX === 'number' && typeof detail.clientY === 'number') {
+        const rect = stage.getBoundingClientRect();
+        if (
+          detail.clientX < rect.left ||
+          detail.clientX > rect.right ||
+          detail.clientY < rect.top ||
+          detail.clientY > rect.bottom
+        ) {
+          return;
+        }
+      }
+      if (detail.type === 'pan') {
+        z.panBy((detail.dx ?? 0) * 1.1, (detail.dy ?? 0) * 1.1);
+      } else if (detail.type === 'zoom') {
+        const factor = Math.pow(1.45, detail.delta ?? 0);
+        z.scaleBy(Math.max(0.7, Math.min(1.45, factor)));
+      }
+    };
+    window.addEventListener('jarvis-barehands-holomap', onBarehandsHoloMap);
+    return () => window.removeEventListener('jarvis-barehands-holomap', onBarehandsHoloMap);
+  }, []);
+
   const patternId = `holoScanlines-${compact ? 'sm' : 'lg'}`;
 
   return (
     <div
+      data-jarvis-holo-map="1"
       className={`jarvis-glass relative flex flex-col overflow-hidden rounded-2xl ${
         compact ? 'w-full' : 'w-full max-w-4xl'
       }`}

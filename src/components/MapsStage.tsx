@@ -431,6 +431,8 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
           center: [37.7749, -122.4194],
           zoom: 12,
           minZoom: 2,
+          zoomSnap: 0.25,
+          zoomDelta: 0.5,
           zoomControl: false,
           attributionControl: true,
         });
@@ -1265,6 +1267,70 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
       }
     });
   }, [mapReady, flyToPlace, fitRouteBounds]);
+
+  // Listen for Barehands Spatial Hand-Tracking map navigation events (pan, pinch-zoom, tap)
+  useEffect(() => {
+    if (!mapReady) return;
+    const onBarehandsMap = (ev: Event) => {
+      const map = mapRef.current;
+      if (!map) return;
+      const detail = (ev as CustomEvent<{
+        type: 'pan' | 'zoom' | 'tap';
+        dx?: number;
+        dy?: number;
+        delta?: number;
+        clientX?: number;
+        clientY?: number;
+      }>).detail;
+      if (!detail) return;
+
+      if (detail.type === 'pan') {
+        const dx = detail.dx ?? 0;
+        const dy = detail.dy ?? 0;
+        if (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25) {
+          map.panBy([-dx, -dy], { animate: false });
+        }
+      } else if (detail.type === 'zoom') {
+        const delta = detail.delta ?? 0;
+        if (Math.abs(delta) < 0.002) return;
+        const maxZ = TILE_LAYERS[tileLayer]?.maxZoom ?? 19;
+        const curZ = map.getZoom();
+        const nextZ = Math.max(2, Math.min(maxZ, curZ + delta));
+        if (Math.abs(nextZ - curZ) < 0.002) return;
+
+        const container = map.getContainer();
+        const rect = container.getBoundingClientRect();
+        if (typeof detail.clientX === 'number' && typeof detail.clientY === 'number') {
+          const ptX = Math.max(0, Math.min(rect.width, detail.clientX - rect.left));
+          const ptY = Math.max(0, Math.min(rect.height, detail.clientY - rect.top));
+          try {
+            const targetLatLng = map.containerPointToLatLng([ptX, ptY]);
+            map.setZoomAround(targetLatLng, nextZ, { animate: false });
+            return;
+          } catch {
+            // Fall through to standard center zoom
+          }
+        }
+        map.setZoom(nextZ, { animate: false });
+      } else if (detail.type === 'tap') {
+        if (typeof detail.clientX !== 'number' || typeof detail.clientY !== 'number') return;
+        const container = map.getContainer();
+        const rect = container.getBoundingClientRect();
+        const ptX = detail.clientX - rect.left;
+        const ptY = detail.clientY - rect.top;
+        if (ptX < 0 || ptX > rect.width || ptY < 0 || ptY > rect.height) return;
+        try {
+          const latlng = map.containerPointToLatLng([ptX, ptY]);
+          map.fire('click', { latlng });
+        } catch {
+          // Ignore if map not ready
+        }
+      }
+    };
+
+    window.addEventListener('jarvis-barehands-map', onBarehandsMap);
+    return () => window.removeEventListener('jarvis-barehands-map', onBarehandsMap);
+  }, [mapReady, tileLayer]);
 
   const handleSaveTrackToVault = useCallback(async () => {
     if (trackedPoints.length < 2) return;
@@ -2327,9 +2393,9 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
             onClick={handleResetZoom}
             className="flex h-7 w-10 items-center justify-center bg-black/35 font-mono text-[10px] font-medium tabular-nums tracking-tight text-[#8EA6BF] transition-colors hover:bg-white/[0.05] hover:text-white cursor-pointer"
             title="Current zoom level — click to reset to Z12"
-            aria-label={`Current zoom level ${mapCenter.zoom}, click to reset zoom`}
+            aria-label={`Current zoom level ${Math.round(mapCenter.zoom)}, click to reset zoom`}
           >
-            Z{mapCenter.zoom}
+            Z{Math.round(mapCenter.zoom)}
           </button>
 
           <div className="mx-2 h-px bg-white/[0.08]" />
