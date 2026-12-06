@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AudioLines, Box, Calendar, CheckSquare, Code2, Film, Folder, Hand, Home, Lock, MessageSquare, Mic, MicOff, MoonStar, Network, Newspaper, Globe, ArrowUpRight, Plus, Sparkles, Volume2, Cpu, Copy, Check, BookmarkPlus, TrendingUp, Tag, Music, Pause, Play, Printer, SkipBack, SkipForward, Zap } from 'lucide-react';
+import { AudioLines, Box, Calendar, CheckSquare, Code2, Eye, EyeOff, Film, Folder, Hand, Lock, Map as MapIcon, MessageSquare, Mic, MicOff, MoonStar, Network, Newspaper, Globe, ArrowUpRight, Plus, ShieldCheck, Sparkles, Volume2, Cpu, Copy, Check, BookmarkPlus, TrendingUp, Tag, Music, Pause, Play, Printer, SkipBack, SkipForward, Zap } from 'lucide-react';
 import { mediaControl, type MediaState } from '../engine/mediaControl';
 import { JarvisMusicVisualizerPill } from './JarvisMusicVisualizerPill';
 import { HolographicWorldMap } from './HolographicWorldMap';
@@ -64,6 +64,9 @@ interface HomeStageProps {
   onTogglePersona?: () => void;
   onOpenPlaylistVault?: () => void;
   onOpenWidgetCreator?: () => void;
+  visorEnabled?: boolean;
+  onToggleVisor?: () => void;
+  onRunDiagnosticScan?: () => void;
 }
 
 export function HomeStage({
@@ -106,6 +109,9 @@ export function HomeStage({
   onTogglePersona,
   onOpenPlaylistVault,
   onOpenWidgetCreator,
+  visorEnabled = true,
+  onToggleVisor,
+  onRunDiagnosticScan,
 }: HomeStageProps) {
   const threadRef = useRef<HTMLDivElement | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -217,7 +223,7 @@ export function HomeStage({
       { id: 'voice', label: 'VOICE', icon: AudioLines, onClick: () => onToggleVoiceOrMic() },
       { id: 'tasks', label: 'TASKS', icon: CheckSquare, onClick: () => onNavigate('agent') },
       { id: 'youtube', label: 'YOUTUBE', icon: Film, onClick: () => onSubmitTypedMessage('Search YouTube for trending tech videos') },
-      { id: 'smarthome', label: 'SMART HOME', icon: Home, onClick: () => onNavigate('hardware') },
+      { id: 'maps', label: 'MAPS', icon: MapIcon, onClick: () => onNavigate('maps') },
       { id: 'persona', label: 'PERSONA', icon: Zap, onClick: () => onTogglePersona?.() },
       { id: 'barehands', label: 'BAREHANDS', icon: Hand, onClick: () => setBarehandsActive(true) },
       { id: 'radial', label: 'ARC MENU', icon: Sparkles, onClick: () => onOpenRadialMenu?.() },
@@ -662,18 +668,46 @@ export function HomeStage({
           <>
             <div className="absolute left-1/2 top-[calc(36%-24px)] -translate-x-1/2 -translate-y-1/2 flex items-center justify-center z-[45] pointer-events-none">
               <div className="relative flex h-[320px] w-[320px] items-center justify-center">
+                {/* Audio-Reactive / Processing Expanding Shockwave Halo */}
+                <motion.div
+                  aria-hidden="true"
+                  animate={
+                    isJarvisSpeaking || isThinking
+                      ? { scale: [0.88, 1.18, 1.24], opacity: [0.55, 0.16, 0] }
+                      : { scale: [0.97, 1.03, 0.97], opacity: [0.16, 0.28, 0.16] }
+                  }
+                  transition={{
+                    duration: isJarvisSpeaking || isThinking ? 1.55 : 4.2,
+                    repeat: Infinity,
+                    ease: 'easeOut',
+                  }}
+                  className="pointer-events-none absolute inset-6 rounded-full border"
+                  style={{
+                    borderColor: hudAccent,
+                    boxShadow: `0 0 28px ${hudAccentSoft}, inset 0 0 24px ${hudAccentSoft}`,
+                  }}
+                />
                 {/* Rotating Conic Radar Sweep */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-4 rounded-full opacity-25"
+                  className="pointer-events-none absolute inset-4 rounded-full opacity-28 transition-opacity duration-300"
                   style={{
-                    background: `conic-gradient(from 0deg, transparent 0deg, ${hudAccent} 34deg, transparent 74deg)`,
-                    animation: 'jarvis-spin-slow 9s linear infinite',
+                    background: `conic-gradient(from 0deg, transparent 0deg, ${hudAccent} 34deg, transparent 78deg)`,
+                    animation: `jarvis-spin-slow ${isThinking || isJarvisSpeaking ? '3.6s' : '9s'} linear infinite`,
                     maskImage: 'radial-gradient(circle, transparent 42%, black 66%, transparent 72%)',
                     WebkitMaskImage: 'radial-gradient(circle, transparent 42%, black 66%, transparent 72%)',
                   }}
                 />
                 <svg viewBox="0 0 400 400" className="pointer-events-none absolute inset-0 h-full w-full">
+                  {/* Cardinal Precision Azimuth Brackets */}
+                  <g opacity="0.58">
+                    <line x1="200" y1="10" x2="200" y2="21" stroke={hudAccent} strokeWidth="1.6" />
+                    <line x1="200" y1="379" x2="200" y2="390" stroke={hudAccent} strokeWidth="1.6" />
+                    <line x1="10" y1="200" x2="21" y2="200" stroke={hudAccent} strokeWidth="1.6" />
+                    <line x1="379" y1="200" x2="390" y2="200" stroke={hudAccent} strokeWidth="1.6" />
+                    <path d="M 192 14 L 200 10 L 208 14" fill="none" stroke={hudAccent} strokeWidth="1.1" />
+                    <path d="M 192 386 L 200 390 L 208 386" fill="none" stroke={hudAccent} strokeWidth="1.1" />
+                  </g>
                   <g style={{ transformOrigin: '200px 200px', animation: 'jarvis-spin-slow 60s linear infinite' }}>
                     {rulerTicks.map((t, idx) => (
                       <line
@@ -683,7 +717,7 @@ export function HomeStage({
                         x2={t.x2}
                         y2={t.y2}
                         stroke={hudAccent}
-                        strokeOpacity={t.isMajor ? 0.55 : 0.2}
+                        strokeOpacity={t.isMajor ? 0.58 : 0.2}
                         strokeWidth={t.isMajor ? 1.4 : 1}
                       />
                     ))}
@@ -695,7 +729,7 @@ export function HomeStage({
                       r="156"
                       fill="none"
                       stroke={hudAccent}
-                      strokeOpacity="0.48"
+                      strokeOpacity="0.5"
                       strokeWidth="2"
                       strokeDasharray="68 22 18 22"
                     />
@@ -707,10 +741,30 @@ export function HomeStage({
                       r="132"
                       fill="none"
                       stroke={hudAccent}
-                      strokeOpacity="0.32"
+                      strokeOpacity="0.34"
                       strokeWidth="1.4"
                       strokeDasharray="40 18 10 18"
                     />
+                  </g>
+                  {/* 3rd High-Precision Inner Gyro Ring */}
+                  <g
+                    style={{
+                      transformOrigin: '200px 200px',
+                      animation: `jarvis-spin-slow ${isThinking || isJarvisSpeaking ? '8s' : '15s'} linear infinite`,
+                    }}
+                  >
+                    <circle
+                      cx="200"
+                      cy="200"
+                      r="112"
+                      fill="none"
+                      stroke={hudAccent}
+                      strokeOpacity="0.26"
+                      strokeWidth="1"
+                      strokeDasharray="24 16 4 16"
+                    />
+                    <circle cx="200" cy="88" r="2.2" fill={hudAccent} fillOpacity="0.85" />
+                    <circle cx="200" cy="312" r="2.2" fill={hudAccent} fillOpacity="0.55" />
                   </g>
                 </svg>
 
@@ -854,6 +908,45 @@ export function HomeStage({
                 <button
                   type="button"
                   onClick={() => {
+                    soundFx.play('target_lock');
+                    onRunDiagnosticScan?.();
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#A2B7CE] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                  title="Run Live System Diagnostic Sweep (Shift+S)"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" style={{ color: hudAccent }} />
+                  <span>Scan</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.play('hud_click');
+                    onToggleVisor?.();
+                  }}
+                  style={
+                    visorEnabled
+                      ? { backgroundColor: hudAccentSoft, color: hudAccent }
+                      : undefined
+                  }
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    visorEnabled
+                      ? ''
+                      : 'text-[#A2B7CE] hover:bg-white/[0.06] hover:text-white'
+                  }`}
+                  title={visorEnabled ? 'Disable Live Visor HUD overlay' : 'Enable Live Visor HUD overlay'}
+                >
+                  {visorEnabled ? (
+                    <Eye className="h-3.5 w-3.5" />
+                  ) : (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  )}
+                  <span>Visor</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     soundFx.play('hud_click');
                     onOpenWidgetCreator?.();
                   }}
@@ -896,7 +989,12 @@ export function HomeStage({
 
           {/* Empty Screen: Left Signal Activity + Clock + Executive Sitrep */}
           {!hasConversation && (
-            <div className={`hidden lg:flex absolute left-6 xl:left-9 top-[43%] -translate-y-1/2 w-[232px] xl:w-[276px] flex-col gap-3.5 z-10 transition-opacity duration-300 ${coreOrbitOpen ? 'opacity-20' : 'opacity-100'}`}>
+            <motion.div
+              initial={{ opacity: 0, x: -24 }}
+              animate={{ opacity: coreOrbitOpen ? 0.16 : 1, x: 0 }}
+              transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+              className="hidden lg:flex absolute left-6 xl:left-9 top-[43%] -translate-y-1/2 w-[232px] xl:w-[276px] flex-col gap-3.5 z-10"
+            >
               {/* Live Signal Waveform Card */}
               <div className="jarvis-glass rounded-2xl p-4">
                 <div className="mb-2.5 flex items-center justify-between font-mono text-[10.5px] text-[#7F96B1] tabular-nums">
@@ -1081,12 +1179,17 @@ export function HomeStage({
                   </div>
                 </div>
               )}
-            </div>
+            </motion.div>
           )}
 
           {/* Empty Screen: Right System Telemetry + World Map */}
           {!hasConversation && (
-            <div className={`hidden lg:flex absolute right-6 xl:right-9 top-[43%] -translate-y-1/2 w-[238px] xl:w-[288px] flex-col gap-3.5 z-10 transition-opacity duration-300 ${coreOrbitOpen ? 'opacity-20' : 'opacity-100'}`}>
+            <motion.div
+              initial={{ opacity: 0, x: 24 }}
+              animate={{ opacity: coreOrbitOpen ? 0.16 : 1, x: 0 }}
+              transition={{ duration: 0.48, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+              className="hidden lg:flex absolute right-6 xl:right-9 top-[43%] -translate-y-1/2 w-[238px] xl:w-[288px] flex-col gap-3.5 z-10"
+            >
               {/* Card 1: System Telemetry Plate */}
               <div className="jarvis-glass rounded-2xl p-4">
                 <div className="mb-3 flex items-center gap-2">
@@ -1125,8 +1228,9 @@ export function HomeStage({
                               style={{
                                 backgroundColor: idx < filled ? hudAccent : 'rgba(255,255,255,0.07)',
                                 opacity: idx < filled ? 0.92 : 1,
+                                boxShadow: idx < filled ? `0 0 6px ${hudAccentGlow}` : undefined,
                               }}
-                              className="h-[5px] flex-1 rounded-[1.5px]"
+                              className="h-[5px] flex-1 rounded-[1.5px] transition-all duration-300"
                             />
                           ))}
                         </div>
@@ -1157,7 +1261,7 @@ export function HomeStage({
                 compact
                 onExpand={() => setMapExpanded(true)}
               />
-            </div>
+            </motion.div>
           )}
 
           {/* Full-Size Expanded Holographic World Map Modal */}

@@ -110,6 +110,8 @@ import { TetheredLockScreen } from './components/TetheredLockScreen';
 import { AmbientHudOverlay } from './components/AmbientHudOverlay';
 import { FloatingTelemetryWidget } from './components/FloatingTelemetryWidget';
 import { BarehandsHudLayer } from './components/BarehandsHudLayer';
+import { LiveVisorHud } from './components/LiveVisorHud';
+import { HudDiagnosticSweep } from './components/HudDiagnosticSweep';
 import {
   PersistentHudWidgets,
   loadPersistentHudWidgets,
@@ -331,10 +333,24 @@ export default function App() {
     loadPersistentHudWidgets
   );
   const [widgetCreatorOpen, setWidgetCreatorOpen] = useState(false);
+  const [visorHudEnabled, setVisorHudEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('jarvis_visor_hud_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [diagnosticSweepOpen, setDiagnosticSweepOpen] = useState(false);
 
   useEffect(() => {
     savePersistentHudWidgets(persistentWidgets);
   }, [persistentWidgets]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jarvis_visor_hud_v1', visorHudEnabled ? '1' : '0');
+    } catch {}
+  }, [visorHudEnabled]);
 
   useEffect(() => {
     try {
@@ -591,6 +607,10 @@ export default function App() {
       }
 
       if (e.key === 'Escape') {
+        if (diagnosticSweepOpen) {
+          setDiagnosticSweepOpen(false);
+          return;
+        }
         if (commandPaletteOpen) {
           setCommandPaletteOpen(false);
           return;
@@ -600,6 +620,13 @@ export default function App() {
         }
         if (galaxyInspectorOpen) setGalaxyInspectorOpen(false);
         if (drawerOpen) setDrawerOpen(false);
+        return;
+      }
+
+      if (e.shiftKey && e.key.toLowerCase() === 's' && !isInput && !metaKeyOrCtrl(e) && !e.altKey) {
+        e.preventDefault();
+        soundFx.play('target_lock');
+        setDiagnosticSweepOpen((v) => !v);
         return;
       }
 
@@ -619,7 +646,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isJarvisSpeaking, galaxyInspectorOpen, drawerOpen]);
+  }, [isJarvisSpeaking, galaxyInspectorOpen, drawerOpen, commandPaletteOpen, diagnosticSweepOpen]);
 
   const refreshVault = useCallback(async () => {
     const items = await getAllVaultItems();
@@ -3387,6 +3414,19 @@ export default function App() {
       >
         {/* Active Stage */}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          {/* 60fps Holographic Live Helmet Visor HUD Overlay */}
+          <LiveVisorHud
+            enabled={visorHudEnabled}
+            persona={hudPersona}
+            activeView={activeView}
+            liveState={liveState}
+            isSpeaking={isJarvisSpeaking}
+            isThinking={isThinking}
+            activityStatus={activityStatus}
+            getOutputLevel={getOutputLevel}
+            getInputLevel={getInputLevel}
+          />
+
           {/* Clean Floating Top Status Strip on Home Canvas */}
           {activeView === 'home' && (
           <div className="pointer-events-none absolute top-3.5 inset-x-0 z-[45] flex items-center justify-between px-5 sm:px-7">
@@ -3589,6 +3629,12 @@ export default function App() {
               }
               onOpenPlaylistVault={() => setIsPlaylistVaultOpen(true)}
               onOpenWidgetCreator={() => setWidgetCreatorOpen(true)}
+              visorEnabled={visorHudEnabled}
+              onToggleVisor={() => setVisorHudEnabled((v) => !v)}
+              onRunDiagnosticScan={() => {
+                soundFx.play('target_lock');
+                setDiagnosticSweepOpen(true);
+              }}
               vaultItems={vaultItems}
               tasks={tasks}
               messages={messages}
@@ -4428,6 +4474,20 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Live System Diagnostic Sweep Modal */}
+      <HudDiagnosticSweep
+        isOpen={diagnosticSweepOpen}
+        persona={hudPersona}
+        liveState={liveState}
+        vaultCount={vaultItems.length}
+        pendingTaskCount={tasks.filter((t) => !t.completed).length}
+        onClose={() => setDiagnosticSweepOpen(false)}
+        onAskAnalysis={(prompt) => {
+          setActiveView('home');
+          void handleSubmitTypedMessage(prompt);
+        }}
+      />
 
       {/* Global Roamies click-through UI ink overlay so Jarvis can draw anywhere across the UI */}
       <GlobalUIDrawingOverlay />
