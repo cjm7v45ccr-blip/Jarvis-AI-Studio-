@@ -100,7 +100,6 @@ import { StartupOrbCanvas } from './components/StartupOrbCanvas';
 import {
   getHudTheme,
   getNextHudPersona,
-  getTimeOfDayGreeting,
   HUD_THEMES,
   HUD_THEME_ORDER,
   matchPersonaSwitchCommand,
@@ -271,15 +270,7 @@ export default function App() {
         return found.messages;
       }
     } catch {}
-    return [
-      {
-        id: 'welcome',
-        role: 'jarvis',
-        text: 'At your service, sir. Your IndexedDB vault is mapped in the Knowledge Galaxy, and both the multi-step agent and Three.js 3D Workshop are standing by.',
-        source: 'text',
-        timestamp: Date.now(),
-      },
-    ];
+    return [];
   });
 
   useEffect(() => {
@@ -511,47 +502,6 @@ export default function App() {
     }, 6000);
 
     const runBootTasks = async () => {
-      // One-shot Gemini Live voice greeting once per browser session during initial boot screen
-      let alreadyGreeted = false;
-      try {
-        alreadyGreeted = sessionStorage.getItem('jarvis_boot_greeted') === '1';
-      } catch {}
-      if (!alreadyGreeted && !urlMuted && !speakerMuted) {
-        try {
-          sessionStorage.setItem('jarvis_boot_greeted', '1');
-        } catch {}
-        void (async () => {
-          try {
-            const bootClient = new JarvisLiveClient({
-              onStateChange: () => {},
-              onInputTranscript: () => {},
-              onOutputTranscript: () => {},
-              onTurnComplete: () => {},
-              onToolCall: async () => [],
-              onPlaybackChange: () => {},
-            });
-            const activeTheme = getHudTheme(hudPersonaRef.current);
-            await bootClient.connect(
-              '',
-              false,
-              '',
-              activeTheme.personalityInstruction,
-              activeTheme.voiceName,
-              hudPersonaRef.current
-            );
-            if (!cancelled) {
-              bootClient.enqueueSpokenAnnouncement(getTimeOfDayGreeting(hudPersonaRef.current));
-              window.setTimeout(() => {
-                bootClient.disconnect(true);
-              }, 7500);
-            } else {
-              bootClient.disconnect(true);
-            }
-          } catch {
-            // ignore if API key or audio context not yet permitted
-          }
-        })();
-      }
       try {
         setBootStage('Loading Knowledge Vault, Weather & System Telemetry...');
         setBootProgress(32);
@@ -1937,7 +1887,7 @@ export default function App() {
   }, []);
 
   const switchAiPersona = useCallback(
-    async (target: HudPersona, speakHandoff = true) => {
+    async (target: HudPersona) => {
       const nextTheme = getHudTheme(target);
       soundFx.play('repulsor');
       setHudPersona(target);
@@ -1966,13 +1916,10 @@ export default function App() {
           );
           client.mic.setMuted(micMuted);
           client.audioPlayer.setMuted(speakerMuted);
-          if (speakHandoff && !speakerMuted && !urlMuted) {
-            client.enqueueSpokenAnnouncement(nextTheme.handoffGreeting);
-          }
         } catch {}
       }
     },
-    [buildLiveUserContext, micMuted, speakerMuted, urlMuted]
+    [buildLiveUserContext, micMuted, speakerMuted]
   );
 
   const switchAiPersonaRef = useRef(switchAiPersona);
@@ -2218,20 +2165,7 @@ export default function App() {
 
     const instantPersona = matchPersonaSwitchCommand(text);
     if (instantPersona) {
-      const nextTheme = getHudTheme(instantPersona);
       void switchAiPersona(instantPersona);
-      appendMessage({
-        role: 'jarvis',
-        text: nextTheme.handoffGreeting,
-        source: 'text',
-        toolReceipts: [
-          {
-            ok: true,
-            tool: 'switch_ai_persona',
-            summary: `Switched active AI to ${nextTheme.label} (${nextTheme.voiceName})`,
-          },
-        ],
-      });
       return;
     }
 
@@ -2995,9 +2929,6 @@ export default function App() {
           <div className="relative z-10 flex flex-col items-center text-center space-y-2.5 px-6">
             <div className="font-display text-sm font-semibold tracking-[0.26em] text-[#F1F6FD]">
               {hudTheme.label} AI STUDIO
-            </div>
-            <div className="max-w-md text-xs text-[#A5B8D0]">
-              {getTimeOfDayGreeting(hudPersona)}
             </div>
             <div className="font-mono text-[11px] tracking-wide" style={{ color: hudTheme.accent }}>
               {bootStage}
