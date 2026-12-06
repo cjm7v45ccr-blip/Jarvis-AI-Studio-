@@ -368,6 +368,8 @@ export function RoverHud() {
   const [flip180, setFlip180] = useState(false);
   const [mirrorX, setMirrorX] = useState<boolean>(loadSavedMirrorX);
   const [qualityPreset, setQualityPreset] = useState<'low' | 'med' | 'high'>('med');
+  const [whiteLedOn, setWhiteLedOn] = useState(false);
+  const [redLedOn, setRedLedOn] = useState(false);
   const [keysEnabled, setKeysEnabled] = useState(true);
   const [activeDir, setActiveDir] = useState<DriveDir | null>(null);
   const [tuneOpen, setTuneOpen] = useState(false);
@@ -1909,6 +1911,43 @@ export function RoverHud() {
                         {preset.label}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                {/* Uno R3 Gyro-Port LEDs (A4 White / A5 Red) */}
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
+                  <span className="text-xs text-[#C6D8EC]">Chassis LEDs</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !whiteLedOn;
+                        setWhiteLedOn(next);
+                        void sendCommand({ action: 'leds', white: next, red: redLedOn }, 'leds');
+                      }}
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-mono border cursor-pointer transition-colors ${
+                        whiteLedOn
+                          ? 'border-white/50 bg-white/15 text-white'
+                          : 'border-white/[0.08] bg-white/[0.03] text-[#8DA3BC]'
+                      }`}
+                    >
+                      A4 White
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !redLedOn;
+                        setRedLedOn(next);
+                        void sendCommand({ action: 'leds', white: whiteLedOn, red: next }, 'leds');
+                      }}
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-mono border cursor-pointer transition-colors ${
+                        redLedOn
+                          ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                          : 'border-white/[0.08] bg-white/[0.03] text-[#8DA3BC]'
+                      }`}
+                    >
+                      A5 Red
+                    </button>
                   </div>
                 </div>
               </div>

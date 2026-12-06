@@ -566,6 +566,13 @@ String processControlJson(const String& body, int* httpCode = nullptr) {
            ",\"qualityOk\":" + String(qRes == 0 ? "true" : "false") + "}";
   }
 
+  if (action == "leds") {
+    int mask = extractJsonInt(body, "mask", 0);
+    String cmd = "{\"H\":1,\"N\":200,\"D1\":" + String(mask) + "}";
+    sendToUno(cmd);
+    return "{\"ok\":true,\"action\":\"leds\",\"mask\":" + String(mask) + "}";
+  }
+
   if (action == "raw") {
     String rawJson = extractJsonString(body, "json", "");
     if (rawJson.length() == 0) {

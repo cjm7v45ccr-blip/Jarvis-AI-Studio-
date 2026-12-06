@@ -608,7 +608,7 @@ export function BarehandsHudLayer({ active, persona, onClose }: BarehandsHudLaye
           autoPlay
           playsInline
           muted
-          className="h-full w-full object-cover -scale-x-100"
+          className="h-full w-full object-cover"
         />
       </div>
 

@@ -1057,6 +1057,26 @@ async function executeSingleRoverActionInner(
     };
   }
 
+  if (action === 'leds') {
+    const whiteOn = args.white !== false;
+    const redOn = args.red !== false;
+    const mask =
+      typeof args.mask === 'number'
+        ? args.mask
+        : (whiteOn ? 1 : 0) | (redOn ? 2 : 0);
+    const resp = await fetchWithTimeout(`${baseUrl}/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'leds', mask }),
+    });
+    const data = (await resp.json()) as Record<string, unknown>;
+    return {
+      ok: resp.ok && data.ok !== false,
+      summary: `Rover LEDs updated (White A4: ${whiteOn ? 'ON' : 'OFF'}, Red A5: ${redOn ? 'ON' : 'OFF'}).`,
+      data,
+    };
+  }
+
   if (action === 'raw') {
     const jsonCmd = String(args.raw_json || args.json || '').trim();
     const resp = await fetchWithTimeout(`${baseUrl}/command`, {

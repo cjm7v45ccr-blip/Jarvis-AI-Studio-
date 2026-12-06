@@ -1394,7 +1394,15 @@ export const LIVE_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         action: {
           type: Type.STRING,
           description:
-            'Action to perform: "status" | "connect" | "disconnect" | "scan_uart" | "move" | "stop" | "servo" | "sensor" | "capture" | "scan_surroundings" | "smart_advance" | "navigate_to" | "follow_person" | "explore" | "sentry" | "set_servo_center" | "hud" | "sequence" | "raw".',
+            'Action to perform: "status" | "connect" | "disconnect" | "scan_uart" | "move" | "stop" | "servo" | "sensor" | "capture" | "scan_surroundings" | "smart_advance" | "navigate_to" | "follow_person" | "explore" | "sentry" | "set_servo_center" | "hud" | "leds" | "sequence" | "raw".',
+        },
+        white: {
+          type: Type.BOOLEAN,
+          description: 'For action="leds": turn the white headlight LED (Uno A4) ON (true) or OFF (false).',
+        },
+        red: {
+          type: Type.BOOLEAN,
+          description: 'For action="leds": turn the red taillight LED (Uno A5) ON (true) or OFF (false).',
         },
         target: {
           type: Type.STRING,
