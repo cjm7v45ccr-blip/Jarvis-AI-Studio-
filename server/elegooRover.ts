@@ -26,6 +26,7 @@ export interface RoverTelemetryState {
   lastServoAngle: number;
   servoCenterDeg: number;
   turnMsPer90: number;
+  qualityPreset: 'low' | 'med' | 'high';
   hudVisible: boolean;
   lastUpdatedAt: number;
   recentLog: Array<{ ts: number; action: string; summary: string; ok: boolean }>;
@@ -41,6 +42,7 @@ const telemetryState: RoverTelemetryState = {
   lastServoAngle: 60,
   servoCenterDeg: 60,
   turnMsPer90: 430,
+  qualityPreset: 'med',
   hudVisible: false,
   lastUpdatedAt: 0,
   recentLog: [],
@@ -202,6 +204,9 @@ async function refreshRoverStatus(baseUrl: string): Promise<Record<string, unkno
     telemetryState.mode = typeof status.mode === 'string' ? status.mode : undefined;
     if (typeof status.distanceCm === 'number' && status.distanceCm > 0) {
       telemetryState.lastDistanceCm = status.distanceCm;
+    }
+    if (status.quality === 'low' || status.quality === 'med' || status.quality === 'high') {
+      telemetryState.qualityPreset = status.quality;
     }
     return status;
   } catch {
@@ -962,17 +967,33 @@ async function executeSingleRoverActionInner(
   }
 
   if (action === 'quality') {
-    const preset = String(args.preset || 'med').toLowerCase();
+    const rawPreset = String(args.preset || 'med').toLowerCase();
+    const preset: 'low' | 'med' | 'high' =
+      rawPreset === 'low' || rawPreset === 'fast'
+        ? 'low'
+        : rawPreset === 'high' || rawPreset === 'sharp'
+          ? 'high'
+          : 'med';
+
     const resp = await fetchWithRetry(`${baseUrl}/command`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'quality', preset }),
     });
     const data = (await resp.json()) as Record<string, unknown>;
+    const ok = resp.ok && data.ok !== false;
+    if (ok) {
+      telemetryState.qualityPreset = preset;
+    }
+    const label = preset === 'low' ? 'Low (320×240)' : preset === 'high' ? 'High (640×480)' : 'Med (400×296)';
+    const summary = ok
+      ? `Camera stream quality switched to ${label}.`
+      : `Failed to switch camera quality: ${String(data.error || resp.statusText)}`;
+    pushLog('quality', summary, ok);
     return {
-      ok: resp.ok && data.ok !== false,
-      summary: `Camera quality set to ${preset.toUpperCase()}.`,
-      data,
+      ok,
+      summary,
+      data: { ...data, preset },
     };
   }
 

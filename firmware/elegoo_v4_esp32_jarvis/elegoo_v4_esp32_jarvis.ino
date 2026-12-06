@@ -111,6 +111,7 @@ String lastCommand = "none";
 unsigned long lastCommandMs = 0;
 bool drivingForward = false;
 int latestDistanceCm = -1;
+String activeQualityPreset = "med";
 
 // Onboard real-time autonomous explore state machine (zero Wi-Fi/cloud delay)
 enum OnboardAutoState {
@@ -270,12 +271,13 @@ bool initCamera() {
   config.pixel_format = PIXFORMAT_JPEG;
 
   if (psramFound()) {
-    config.frame_size   = FRAMESIZE_CIF;   // 400x296: ultra-smooth Wi-Fi streaming + crisp HUD view
-    config.jpeg_quality = 15;
+    // Allocate max VGA buffer upfront so runtime switching up to High (VGA) succeeds cleanly
+    config.frame_size   = FRAMESIZE_VGA;
+    config.jpeg_quality = 14;
     config.fb_count     = 2;
     config.grab_mode    = CAMERA_GRAB_LATEST;
   } else {
-    config.frame_size   = FRAMESIZE_QVGA;  // 320x240 fallback
+    config.frame_size   = FRAMESIZE_CIF;
     config.jpeg_quality = 16;
     config.fb_count     = 1;
   }
@@ -287,6 +289,10 @@ bool initCamera() {
 
   sensor_t* s = esp_camera_sensor_get();
   if (s != nullptr) {
+    // Start at Medium (CIF 400x296) for smooth default Wi-Fi FPS; High switches up to VGA
+    s->set_framesize(s, FRAMESIZE_CIF);
+    s->set_quality(s, 15);
+    activeQualityPreset = "med";
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
     // Elegoo V4.0 ESP32-S3 camera is mounted 180° rotated
     s->set_vflip(s, 1);
@@ -422,6 +428,7 @@ void handleStatus() {
   String safeCmd = lastCommand;
   safeCmd.replace("\"", "'");
   json += "\"autoMode\":\"" + String(onboardAutoState == AUTO_IDLE ? "idle" : "explore") + "\",";
+  json += "\"quality\":\"" + activeQualityPreset + "\",";
   json += "\"distanceCm\":" + String(latestDistanceCm) + ",";
   json += "\"uptimeMs\":" + String(millis()) + ",";
   json += "\"lastCommand\":\"" + safeCmd + "\"";
@@ -520,18 +527,34 @@ String processControlJson(const String& body, int* httpCode = nullptr) {
       if (httpCode) *httpCode = 503;
       return "{\"ok\":false,\"error\":\"Camera unavailable\"}";
     }
+    if (cameraMutex && xSemaphoreTake(cameraMutex, pdMS_TO_TICKS(1500)) != pdTRUE) {
+      if (httpCode) *httpCode = 503;
+      return "{\"ok\":false,\"error\":\"Camera busy\"}";
+    }
+    int fsRes = 0;
+    int qRes = 0;
     if (preset == "low" || preset == "fast") {
-      s->set_framesize(s, FRAMESIZE_QVGA); // 320x240 max FPS
-      s->set_quality(s, 16);
+      preset = "low";
+      fsRes = s->set_framesize(s, FRAMESIZE_QVGA); // 320x240 max FPS
+      qRes = s->set_quality(s, 26);
     } else if (preset == "high" || preset == "sharp") {
-      s->set_framesize(s, FRAMESIZE_VGA);  // 640x480 sharp
-      s->set_quality(s, 12);
+      preset = "high";
+      fsRes = s->set_framesize(s, psramFound() ? FRAMESIZE_VGA : FRAMESIZE_CIF); // 640x480 sharp
+      qRes = s->set_quality(s, 10);
     } else {
       preset = "med";
-      s->set_framesize(s, FRAMESIZE_CIF);  // 400x296 smooth + crisp
-      s->set_quality(s, 15);
+      fsRes = s->set_framesize(s, FRAMESIZE_CIF);  // 400x296 smooth + crisp
+      qRes = s->set_quality(s, 15);
     }
-    return "{\"ok\":true,\"action\":\"quality\",\"preset\":\"" + preset + "\"}";
+    // Discard one stale DMA frame so the stream immediately outputs the new resolution
+    camera_fb_t* stale = esp_camera_fb_get();
+    if (stale) esp_camera_fb_return(stale);
+    activeQualityPreset = preset;
+    if (cameraMutex) xSemaphoreGive(cameraMutex);
+
+    return "{\"ok\":true,\"action\":\"quality\",\"preset\":\"" + preset +
+           "\",\"framesizeOk\":" + String(fsRes == 0 ? "true" : "false") +
+           ",\"qualityOk\":" + String(qRes == 0 ? "true" : "false") + "}";
   }
 
   if (action == "raw") {

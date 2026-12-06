@@ -10,6 +10,7 @@ import {
   Compass,
   Eye,
   EyeOff,
+  FlipHorizontal2,
   Keyboard,
   Link2,
   Play,
@@ -46,6 +47,7 @@ interface RoverTelemetry {
   lastServoAngle: number;
   servoCenterDeg?: number;
   turnMsPer90?: number;
+  qualityPreset?: 'low' | 'med' | 'high';
   hudVisible: boolean;
   lastUpdatedAt: number;
   recentLog: RoverLogEntry[];
@@ -61,6 +63,7 @@ interface TurnSpec {
 }
 
 const TURN_CAL_STORAGE_KEY = 'jarvis_rover_ms_per_90';
+const MIRROR_X_STORAGE_KEY = 'jarvis_rover_mirror_x';
 
 function loadSavedTurnMsPer90(): number {
   try {
@@ -75,6 +78,18 @@ function loadSavedTurnMsPer90(): number {
     // ignore storage errors
   }
   return 430;
+}
+
+function loadSavedMirrorX(): boolean {
+  try {
+    const raw = window.localStorage.getItem(MIRROR_X_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    if (raw === '1' || raw === 'true') return true;
+  } catch {
+    // ignore storage errors
+  }
+  // Default to true to correct inverted horizontal sensor view on Elegoo V4
+  return true;
 }
 
 /**
@@ -328,7 +343,9 @@ export function RoverHud() {
   const [visionNote, setVisionNote] = useState<string | null>(null);
   const [useSnapshotFallback, setUseSnapshotFallback] = useState(false);
   const [snapshotTick, setSnapshotTick] = useState(0);
+  const [streamNonce, setStreamNonce] = useState(0);
   const [flip180, setFlip180] = useState(false);
+  const [mirrorX, setMirrorX] = useState<boolean>(loadSavedMirrorX);
   const [qualityPreset, setQualityPreset] = useState<'low' | 'med' | 'high'>('med');
   const [keysEnabled, setKeysEnabled] = useState(true);
   const [activeDir, setActiveDir] = useState<DriveDir | null>(null);
@@ -389,6 +406,13 @@ export function RoverHud() {
       const json = await resp.json();
       if (json.telemetry) {
         setTelemetry(json.telemetry);
+        if (
+          json.telemetry.qualityPreset === 'low' ||
+          json.telemetry.qualityPreset === 'med' ||
+          json.telemetry.qualityPreset === 'high'
+        ) {
+          setQualityPreset(json.telemetry.qualityPreset);
+        }
       }
     } catch {
       // Ignore transient poll errors
@@ -726,9 +750,46 @@ export function RoverHud() {
     );
   }
 
+  const toggleMirrorX = () => {
+    soundFx.play('hud_click');
+    setMirrorX((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(MIRROR_X_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleQualityChange = async (q: 'low' | 'med' | 'high') => {
+    if (busyAction === 'quality') return;
+    soundFx.play('hud_click');
+    const prev = qualityPreset;
+    setQualityPreset(q);
+
+    if (!telemetry.connected) {
+      setVisionNote('Rover offline — connect rover to apply stream quality.');
+      return;
+    }
+
+    const res = await sendCommand({ action: 'quality', preset: q }, 'quality');
+    if (res && res.ok) {
+      // Reconnect MJPEG stream & bump snapshot tick so the new sensor resolution renders immediately
+      setStreamNonce((n) => n + 1);
+      setSnapshotTick((t) => t + 1);
+      if (res.data && res.data.framesizeOk === false) {
+        setVisionNote('Quality updated (note: reflash rover firmware to unlock full 640×480 High VGA frames).');
+      }
+    } else {
+      setQualityPreset(prev);
+    }
+  };
+
   const streamSrc = useSnapshotFallback
-    ? `/api/rover/capture?t=${snapshotTick}`
-    : `/api/rover/stream`;
+    ? `/api/rover/capture?q=${qualityPreset}&t=${snapshotTick}`
+    : `/api/rover/stream?q=${qualityPreset}&n=${streamNonce}`;
 
   const dist = telemetry.lastDistanceCm;
   const isDangerClose = dist !== null && dist <= 20;
@@ -819,6 +880,7 @@ export function RoverHud() {
           <div className="absolute inset-0 bg-[#03060C]">
             {telemetry.connected && telemetry.cameraReady ? (
               <img
+                key={useSnapshotFallback ? 'snap' : `stream-${streamNonce}`}
                 src={streamSrc}
                 alt="Rover live optical feed"
                 onError={() => {
@@ -826,7 +888,7 @@ export function RoverHud() {
                 }}
                 className={`h-full w-full object-cover transition-transform duration-300 ${
                   flip180 ? 'rotate-180' : ''
-                }`}
+                } ${mirrorX ? '-scale-x-100' : ''}`}
               />
             ) : (
               <div className="relative flex h-full w-full flex-col items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(24,42,68,0.28)_0%,rgba(3,6,12,0.98)_74%)] pb-24">
@@ -1106,6 +1168,16 @@ export function RoverHud() {
 
               <button
                 type="button"
+                title={mirrorX ? 'Horizontal mirror correction ON (click to flip left/right)' : 'Mirror camera horizontally'}
+                onClick={toggleMirrorX}
+                className={`${holoBtnBase} ${mirrorX ? holoActive : holoGlass} hidden sm:inline-flex h-8 items-center gap-1 rounded-xl px-2 font-mono text-[11px] whitespace-nowrap`}
+              >
+                <FlipHorizontal2 className="h-3.5 w-3.5" />
+                <span>Flip H</span>
+              </button>
+
+              <button
+                type="button"
                 title="Rotate camera feed 180°"
                 onClick={() => {
                   soundFx.play('hud_click');
@@ -1322,27 +1394,44 @@ export function RoverHud() {
                 </div>
 
                 {/* Camera Stream Quality */}
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs text-[#C6D8EC]">Stream Quality</span>
-                  <div className="flex items-center rounded-lg border border-white/[0.1] bg-black/50 p-0.5">
-                    {(['low', 'med', 'high'] as const).map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => {
-                          soundFx.play('hud_click');
-                          setQualityPreset(q);
-                          void sendCommand({ action: 'quality', preset: q }, 'quality');
-                        }}
-                        className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium capitalize transition-colors cursor-pointer ${
-                          qualityPreset === q
-                            ? 'bg-[var(--hud-accent)]/25 text-white'
-                            : 'text-[#8AA0B8] hover:text-white'
-                        }`}
-                      >
-                        {q}
-                      </button>
-                    ))}
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-[#C6D8EC]">Stream Quality</span>
+                    <div className="flex items-center rounded-lg border border-white/[0.1] bg-black/50 p-0.5">
+                      {(['low', 'med', 'high'] as const).map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          disabled={busyAction === 'quality'}
+                          onClick={() => void handleQualityChange(q)}
+                          className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium capitalize transition-colors cursor-pointer disabled:opacity-50 ${
+                            qualityPreset === q
+                              ? 'bg-[var(--hud-accent)]/28 text-white'
+                              : 'text-[#8AA0B8] hover:text-white'
+                          }`}
+                        >
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between font-mono text-[10px] text-[#8AA0B8]">
+                    <span>
+                      {busyAction === 'quality'
+                        ? 'Switching sensor mode…'
+                        : qualityPreset === 'low'
+                          ? '320×240 QVGA · Max FPS'
+                          : qualityPreset === 'high'
+                            ? '640×480 VGA · Sharp'
+                            : '400×296 CIF · Balanced'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={toggleMirrorX}
+                      className="text-[var(--hud-accent)] hover:underline cursor-pointer sm:hidden"
+                    >
+                      {mirrorX ? 'Flip H: On' : 'Flip H: Off'}
+                    </button>
                   </div>
                 </div>
 
