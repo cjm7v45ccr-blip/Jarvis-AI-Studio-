@@ -8,13 +8,19 @@ import {
   Camera,
   ChevronDown,
   Eye,
+  EyeOff,
   Keyboard,
+  Link2,
   Power,
   RefreshCw,
+  RotateCcw,
   RotateCw,
+  SlidersHorizontal,
   Square,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { soundFx } from '../engine/soundFx';
 
 interface RoverLogEntry {
   ts: number;
@@ -37,6 +43,7 @@ interface RoverTelemetry {
   lastDistanceCm: number | null;
   lastServoAngle: number;
   servoCenterDeg?: number;
+  turnMsPer90?: number;
   hudVisible: boolean;
   lastUpdatedAt: number;
   recentLog: RoverLogEntry[];
@@ -44,12 +51,37 @@ interface RoverTelemetry {
 
 type DriveDir = 'forward' | 'backward' | 'left' | 'right';
 
+interface ActiveTurnState {
+  direction: 'left' | 'right';
+  degrees: number;
+  key: string;
+}
+
+const TURN_CAL_STORAGE_KEY = 'jarvis_rover_ms_per_90';
+
+function loadSavedTurnMsPer90(): number {
+  try {
+    const raw = window.localStorage.getItem(TURN_CAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= 180 && parsed <= 1200) {
+        return Math.round(parsed);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 430;
+}
+
 export function RoverHud() {
   const [telemetry, setTelemetry] = useState<RoverTelemetry | null>(null);
   const [minimized, setMinimized] = useState(false);
-  const [speed, setSpeed] = useState(175);
+  const [speed, setSpeed] = useState(180);
   const [servoAngle, setServoAngle] = useState(60);
+  const [turnMsPer90, setTurnMsPer90] = useState<number>(loadSavedTurnMsPer90);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [activeTurn, setActiveTurn] = useState<ActiveTurnState | null>(null);
   const [visionNote, setVisionNote] = useState<string | null>(null);
   const [useSnapshotFallback, setUseSnapshotFallback] = useState(false);
   const [snapshotTick, setSnapshotTick] = useState(0);
@@ -57,6 +89,9 @@ export function RoverHud() {
   const [qualityPreset, setQualityPreset] = useState<'low' | 'med' | 'high'>('med');
   const [keysEnabled, setKeysEnabled] = useState(true);
   const [activeDir, setActiveDir] = useState<DriveDir | null>(null);
+  const [tuneOpen, setTuneOpen] = useState(false);
+  const [cleanView, setCleanView] = useState(false);
+  const [customUrl, setCustomUrl] = useState('');
 
   const activeDirRef = useRef<DriveDir | null>(null);
   const speedRef = useRef(speed);
@@ -67,9 +102,9 @@ export function RoverHud() {
   speedRef.current = speed;
   servoAngleRef.current = servoAngle;
 
-  // Persistent WebSocket to /ws/rover for zero-delay keyboard RC controls
+  // Persistent WebSocket to /ws/rover for zero-delay keyboard & touch RC driving
   useEffect(() => {
-    if (!telemetry?.connected || !telemetry?.hudVisible) {
+    if (!telemetry?.connected || !telemetry?.hudVisible || minimized) {
       if (roverWsRef.current) {
         roverWsRef.current.close();
         roverWsRef.current = null;
@@ -102,7 +137,7 @@ export function RoverHud() {
         roverWsRef.current = null;
       }
     };
-  }, [telemetry?.connected, telemetry?.hudVisible]);
+  }, [telemetry?.connected, telemetry?.hudVisible, minimized]);
 
   const fetchStatus = useCallback(async (refresh = false) => {
     try {
@@ -117,12 +152,22 @@ export function RoverHud() {
     }
   }, []);
 
-  // Poll status every 900ms when HUD is visible for live distance without competing with video stream
+  // Listen for instant HUD open triggers from HardwareStage or elsewhere
+  useEffect(() => {
+    const onOpenRequest = () => {
+      setMinimized(false);
+      void fetchStatus(false);
+    };
+    window.addEventListener('jarvis-rover-hud-open', onOpenRequest);
+    return () => window.removeEventListener('jarvis-rover-hud-open', onOpenRequest);
+  }, [fetchStatus]);
+
+  // Poll status every 900ms when HUD is visible & connected
   useEffect(() => {
     fetchStatus(false);
     const interval = window.setInterval(
       () => fetchStatus(Boolean(telemetry?.connected && telemetry?.hudVisible && !minimized)),
-      telemetry?.connected && telemetry?.hudVisible && !minimized ? 900 : 4000
+      telemetry?.connected && telemetry?.hudVisible && !minimized ? 900 : 3500
     );
     return () => window.clearInterval(interval);
   }, [fetchStatus, telemetry?.connected, telemetry?.hudVisible, minimized]);
@@ -146,11 +191,17 @@ export function RoverHud() {
       });
       const json = await resp.json();
       if (json.telemetry) setTelemetry(json.telemetry);
-      if (payload.action === 'capture' || payload.action === 'scan_surroundings') {
+      if (
+        payload.action === 'capture' ||
+        payload.action === 'scan_surroundings' ||
+        (!json.ok && label !== 'rc')
+      ) {
         setVisionNote(json.summary || null);
       }
+      return json;
     } catch (err) {
       if (label !== 'rc') setVisionNote(`Command error: ${String(err)}`);
+      return null;
     } finally {
       if (label && label !== 'rc') setBusyAction(null);
     }
@@ -183,6 +234,7 @@ export function RoverHud() {
   const startDrive = useCallback(
     (dir: DriveDir) => {
       if (activeDirRef.current === dir) return;
+      soundFx.play('hud_click');
       if (keepaliveRef.current !== null) {
         window.clearInterval(keepaliveRef.current);
         keepaliveRef.current = null;
@@ -203,6 +255,82 @@ export function RoverHud() {
     },
     [sendFastRc]
   );
+
+  const executePrecisionTurn = useCallback(
+    async (direction: 'left' | 'right', degrees: 45 | 90 | 180) => {
+      if (activeTurn) return;
+      stopDrive();
+      soundFx.play('target_lock');
+
+      if (!telemetry?.connected) {
+        setVisionNote(`Rover offline — connect to execute ${degrees}° ${direction} turn.`);
+        return;
+      }
+
+      const key = `${direction}-${degrees}`;
+      setActiveTurn({ direction, degrees, key });
+      try {
+        await sendCommand(
+          {
+            action: 'turn',
+            direction,
+            degrees,
+            speed: Math.max(185, speedRef.current),
+            ms_per_90: turnMsPer90,
+          },
+          `turn_${key}`
+        );
+      } finally {
+        setActiveTurn(null);
+      }
+    },
+    [activeTurn, stopDrive, telemetry?.connected, sendCommand, turnMsPer90]
+  );
+
+  const updateTurnCalibration = useCallback(
+    (nextMs: number) => {
+      const clamped = Math.max(180, Math.min(1200, Math.round(nextMs)));
+      setTurnMsPer90(clamped);
+      try {
+        window.localStorage.setItem(TURN_CAL_STORAGE_KEY, String(clamped));
+      } catch {
+        // ignore
+      }
+    },
+    []
+  );
+
+  const toggleHud = useCallback(async (visible: boolean) => {
+    try {
+      const resp = await fetch('/api/rover/hud', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visible }),
+      });
+      const json = await resp.json();
+      if (json.telemetry) setTelemetry(json.telemetry);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Escape key closes the centered modal cleanly
+  useEffect(() => {
+    if (!telemetry?.hudVisible || minimized) return;
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        stopDrive();
+        if (tuneOpen) {
+          setTuneOpen(false);
+        } else {
+          void toggleHud(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [telemetry?.hudVisible, minimized, tuneOpen, stopDrive, toggleHud]);
 
   // Keyboard Arrow Keys + WASD RC Control
   useEffect(() => {
@@ -252,6 +380,7 @@ export function RoverHud() {
 
       if (e.key === ' ') {
         e.preventDefault();
+        soundFx.play('alert');
         stopDrive();
         sendFastRc({ action: 'stop' });
         return;
@@ -303,35 +432,22 @@ export function RoverHud() {
     sendFastRc,
   ]);
 
-  const toggleHud = async (visible: boolean) => {
-    try {
-      const resp = await fetch('/api/rover/hud', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ visible }),
-      });
-      const json = await resp.json();
-      if (json.telemetry) setTelemetry(json.telemetry);
-    } catch {
-      // ignore
-    }
-  };
-
   // Hide completely whenever the rover is disconnected AND the HUD is not explicitly opened
   if (!telemetry || (!telemetry.connected && !telemetry.hudVisible)) {
     return null;
   }
 
-  // Compact obsidian dock when minimized/collapsed
+  // Compact bottom-right dock pill when minimized
   if (!telemetry.hudVisible || minimized) {
     return (
       <button
         type="button"
         onClick={() => {
+          soundFx.play('hud_click');
           setMinimized(false);
           if (!telemetry.hudVisible) void toggleHud(true);
         }}
-        className="jarvis-glass fixed bottom-24 right-5 z-40 flex items-center gap-2.5 rounded-xl border-white/[0.12] px-3.5 py-2 text-xs font-medium text-[#EEF4FC] hover:border-[var(--hud-accent)]/45 transition-all cursor-pointer"
+        className="jarvis-glass fixed bottom-24 right-5 z-40 flex items-center gap-2.5 rounded-xl border border-[var(--hud-accent)]/35 px-3.5 py-2 text-xs font-medium text-[#EEF4FC] shadow-[0_12px_36px_rgba(0,0,0,0.65)] hover:border-[var(--hud-accent)]/70 transition-all cursor-pointer"
       >
         <Bot className="h-4 w-4 text-[var(--hud-accent)]" />
         <span className="whitespace-nowrap">Rover Pilot</span>
@@ -348,454 +464,885 @@ export function RoverHud() {
     : `/api/rover/stream`;
 
   const dist = telemetry.lastDistanceCm;
+  const isDangerClose = dist !== null && dist <= 20;
+  const isCautionClose = dist !== null && dist > 20 && dist <= 45;
+
   const distTone =
     dist === null
-      ? 'text-[#7F93AA]'
-      : dist <= 20
+      ? 'text-[#A6B9CE]'
+      : isDangerClose
         ? 'text-rose-300'
-        : dist <= 45
+        : isCautionClose
           ? 'text-amber-300'
-          : 'text-[#EEF4FC]';
+          : 'text-[#F3F8FF]';
 
   const distBarColor =
     dist === null
-      ? 'bg-white/15'
-      : dist <= 20
+      ? 'bg-white/20'
+      : isDangerClose
         ? 'bg-rose-500'
-        : dist <= 45
+        : isCautionClose
           ? 'bg-amber-400'
           : 'bg-[var(--hud-accent)]';
+
+  const reticleStroke = isDangerClose
+    ? 'rgba(244, 63, 94, 0.72)'
+    : isCautionClose
+      ? 'rgba(251, 191, 36, 0.7)'
+      : 'var(--hud-accent)';
 
   const distPct = dist === null ? 0 : Math.max(0, Math.min(100, Math.round((dist / 150) * 100)));
   const servoPct = Math.round((servoAngle / 180) * 100);
   const speedPct = Math.round(((speed - 80) / (255 - 80)) * 100);
+  const turnCalPct = Math.round(((turnMsPer90 - 180) / (1200 - 180)) * 100);
   const centerDeg = telemetry.servoCenterDeg ?? 60;
+  const panOffsetDeg = servoAngle - centerDeg;
+
+  const ms45 = Math.round(turnMsPer90 * 0.5);
+  const ms90 = turnMsPer90;
+  const ms180 = Math.round(turnMsPer90 * 2);
+
+  // Holographic button styling for overlaid camera controls
+  const holoBtnBase =
+    'backdrop-blur-md border transition-all duration-150 cursor-pointer select-none active:scale-95';
+  const holoGlass =
+    'bg-[#050B16]/52 border-[var(--hud-accent)]/32 text-[#EAF3FF] hover:bg-[var(--hud-accent)]/20 hover:border-[var(--hud-accent)]/75 hover:text-white shadow-[0_4px_18px_rgba(0,0,0,0.45)]';
+  const holoActive =
+    'bg-[var(--hud-accent)]/32 border-[var(--hud-accent)] text-white shadow-[0_0_24px_var(--hud-accent-glow)]';
 
   return (
-    <aside
-      aria-label="Rover Pilot Telemetry Console"
-      className="jarvis-glass fixed bottom-24 right-5 z-40 w-[388px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border-white/[0.11] text-[#EEF4FC] shadow-[0_28px_72px_rgba(0,0,0,0.82)]"
-    >
-      {/* Top Bar — Single Line, Zero Wrapping, Zero Pill Clutter */}
-      <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] bg-[#060B14]/90 px-4 py-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/12 text-[var(--hud-accent)]">
-            <Bot className="h-3.5 w-3.5" />
-          </div>
-          <div className="flex items-baseline gap-2 min-w-0">
-            <span className="font-display text-sm font-semibold tracking-tight text-[#F1F6FC] whitespace-nowrap shrink-0">
-              Rover Pilot
-            </span>
-            <span className="text-white/20 shrink-0" aria-hidden="true">·</span>
-            <span
-              className={`font-mono text-[11px] tabular-nums truncate ${
-                telemetry.connected ? 'text-emerald-300' : 'text-rose-300/90'
-              }`}
-            >
-              {telemetry.connected ? (telemetry.ip || 'Online') : 'Offline'}
-            </span>
-          </div>
-        </div>
+    <AnimatePresence>
+      <motion.div
+        key="rover-hud-backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            soundFx.play('hud_click');
+            setMinimized(true);
+          }
+        }}
+        className="fixed inset-0 z-[80] flex items-center justify-center bg-[#02050B]/78 backdrop-blur-md p-3 sm:p-6"
+      >
+        <motion.section
+          role="dialog"
+          aria-modal="true"
+          aria-label="Rover Optical Cockpit"
+          initial={{ opacity: 0, scale: 0.94, y: 14 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 10 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+          className="jarvis-hud-plate relative w-full max-w-[1080px] h-[min(84vh,660px)] min-h-[440px] overflow-hidden rounded-2xl border border-[var(--hud-accent)]/38 bg-[#03060C] text-[#EEF4FC] shadow-[0_36px_110px_rgba(0,0,0,0.92),0_0_54px_var(--hud-accent-soft)]"
+        >
+          {/* ================================================================ */}
+          {/* LAYER 1: FULL-BLEED LIVE CAMERA VIEWPORT                         */}
+          {/* ================================================================ */}
+          <div className="absolute inset-0 bg-[#03060C]">
+            {telemetry.connected && telemetry.cameraReady ? (
+              <img
+                src={streamSrc}
+                alt="Rover live optical feed"
+                onError={() => {
+                  if (!useSnapshotFallback) setUseSnapshotFallback(true);
+                }}
+                className={`h-full w-full object-cover transition-transform duration-300 ${
+                  flip180 ? 'rotate-180' : ''
+                }`}
+              />
+            ) : (
+              <div className="relative flex h-full w-full flex-col items-center justify-center bg-[radial-gradient(ellipse_at_center,rgba(24,42,68,0.28)_0%,rgba(3,6,12,0.98)_74%)]">
+                {/* Subtle technical optical grid */}
+                <div
+                  className="pointer-events-none absolute inset-0 opacity-20"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)',
+                    backgroundSize: '48px 48px',
+                  }}
+                />
 
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            title={keysEnabled ? 'Keyboard driving active (click to pause)' : 'Keyboard driving paused (click to enable)'}
-            onClick={() => setKeysEnabled((v) => !v)}
-            className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
-              keysEnabled
-                ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 text-[#F1F6FC]'
-                : 'border-white/[0.08] bg-white/[0.03] text-[#7D92A8] hover:text-slate-200'
+                {/* Center standby connection card */}
+                <div className="relative z-10 flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-[var(--hud-accent)]/25 bg-[#050A14]/75 px-6 py-5 text-center backdrop-blur-md">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 text-[var(--hud-accent)]">
+                    <Camera className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="font-display text-sm font-semibold text-[#F1F6FC]">
+                      {telemetry.connected ? 'Initializing Optical Feed' : 'Optical Feed Standby'}
+                    </div>
+                    <p className="mt-1 text-xs text-[#8AA0B8]">
+                      {telemetry.connected
+                        ? 'Establishing live MJPEG stream from rover camera.'
+                        : 'Connect to your Elegoo Rover V4 to activate the live camera cockpit.'}
+                    </p>
+                  </div>
+
+                  {!telemetry.connected && (
+                    <div className="mt-1 flex w-full flex-col gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={customUrl}
+                          onChange={(e) => setCustomUrl(e.target.value)}
+                          placeholder={telemetry.url || 'http://jarvis-rover.local'}
+                          className="min-w-0 flex-1 rounded-xl border border-white/[0.12] bg-black/50 px-3 py-1.5 font-mono text-[11px] text-[#E6F0FA] placeholder:text-[#5F758E] outline-none focus:border-[var(--hud-accent)]/60"
+                        />
+                        <button
+                          type="button"
+                          disabled={busyAction === 'connect'}
+                          onClick={() => {
+                            soundFx.play('hud_click');
+                            const payload: Record<string, unknown> = { action: 'connect' };
+                            if (customUrl.trim()) payload.url = customUrl.trim();
+                            void sendCommand(payload, 'connect');
+                          }}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--hud-accent)]/55 bg-[var(--hud-accent)]/20 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[var(--hud-accent)]/32 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          <Link2 className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                          <span>{busyAction === 'connect' ? 'Linking…' : 'Connect'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* ================================================================ */}
+          {/* LAYER 2: HOLOGRAPHIC OPTICAL RETICLE & VIEWFINDER GRAPHICS       */}
+          {/* ================================================================ */}
+          <div
+            className={`pointer-events-none absolute inset-0 transition-opacity duration-300 ${
+              cleanView ? 'opacity-25' : 'opacity-100'
             }`}
           >
-            <Keyboard className="h-3 w-3" style={keysEnabled ? { color: 'var(--hud-accent)' } : undefined} />
-            <span>Keys</span>
-          </button>
-          <button
-            type="button"
-            title="Refresh telemetry"
-            onClick={() => void fetchStatus(true)}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#859BB2] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-          </button>
-          {telemetry.connected && (
-            <button
-              type="button"
-              title="Disconnect rover"
-              onClick={() => void sendCommand({ action: 'disconnect' }, 'disconnect')}
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-[#859BB2] hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
-            >
-              <Power className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <button
-            type="button"
-            title="Minimize HUD"
-            onClick={() => setMinimized(true)}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#859BB2] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
-          >
-            <ChevronDown className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Close HUD"
-            onClick={() => void toggleHud(false)}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#859BB2] hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+            {/* Measured Top & Bottom Edge Scrims for Guaranteed Legibility */}
+            <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/82 via-black/38 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
 
-      {/* Optical Viewport */}
-      <div className="relative aspect-[16/10] w-full bg-[#03050A] overflow-hidden border-b border-white/[0.07]">
-        {telemetry.connected && telemetry.cameraReady ? (
-          <img
-            src={streamSrc}
-            alt="Rover live optical feed"
-            onError={() => {
-              if (!useSnapshotFallback) setUseSnapshotFallback(true);
-            }}
-            className={`h-full w-full object-cover transition-transform duration-200 ${flip180 ? 'rotate-180' : ''}`}
-          />
-        ) : (
-          <div className="relative flex h-full w-full flex-col items-center justify-center gap-2 bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.035)_0%,rgba(3,5,10,0.96)_72%)]">
-            {/* Subtle calibrated corner viewfinder brackets */}
-            <span className="pointer-events-none absolute top-4 left-4 h-3 w-3 border-t border-l border-white/[0.16]" />
-            <span className="pointer-events-none absolute top-4 right-4 h-3 w-3 border-t border-r border-white/[0.16]" />
-            <span className="pointer-events-none absolute bottom-4 left-4 h-3 w-3 border-b border-l border-white/[0.16]" />
-            <span className="pointer-events-none absolute bottom-4 right-4 h-3 w-3 border-b border-r border-white/[0.16]" />
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-[#6F859E]">
-              <Camera className="h-4 w-4" />
+            {/* Calibrated Inner Optical Corner Brackets */}
+            <span className="absolute top-3 left-3 h-5 w-5 border-t-2 border-l-2 border-[var(--hud-accent)]/65 rounded-tl-sm" />
+            <span className="absolute top-3 right-3 h-5 w-5 border-t-2 border-r-2 border-[var(--hud-accent)]/65 rounded-tr-sm" />
+            <span className="absolute bottom-3 left-3 h-5 w-5 border-b-2 border-l-2 border-[var(--hud-accent)]/65 rounded-bl-sm" />
+            <span className="absolute bottom-3 right-3 h-5 w-5 border-b-2 border-r-2 border-[var(--hud-accent)]/65 rounded-br-sm" />
+
+            {/* Center Tactical Crosshair & Azimuth Horizon */}
+            <svg
+              viewBox="0 0 400 240"
+              className="absolute inset-0 m-auto h-[58%] w-[58%] max-w-[460px] opacity-65"
+              fill="none"
+              aria-hidden="true"
+            >
+              {/* Outer subtle targeting brackets */}
+              <path
+                d="M 118 76 L 106 76 L 106 164 L 118 164"
+                stroke={reticleStroke}
+                strokeWidth="1.2"
+                strokeOpacity="0.55"
+              />
+              <path
+                d="M 282 76 L 294 76 L 294 164 L 282 164"
+                stroke={reticleStroke}
+                strokeWidth="1.2"
+                strokeOpacity="0.55"
+              />
+              {/* Center ring & precision ticks */}
+              <circle
+                cx="200"
+                cy="120"
+                r="26"
+                stroke={reticleStroke}
+                strokeWidth="1"
+                strokeDasharray="6 6"
+                strokeOpacity="0.65"
+              />
+              <circle cx="200" cy="120" r="2.2" fill={reticleStroke} fillOpacity="0.85" />
+              <line x1="160" y1="120" x2="188" y2="120" stroke={reticleStroke} strokeWidth="1" strokeOpacity="0.65" />
+              <line x1="212" y1="120" x2="240" y2="120" stroke={reticleStroke} strokeWidth="1" strokeOpacity="0.65" />
+              <line x1="200" y1="84" x2="200" y2="108" stroke={reticleStroke} strokeWidth="1" strokeOpacity="0.55" />
+              <line x1="200" y1="132" x2="200" y2="156" stroke={reticleStroke} strokeWidth="1" strokeOpacity="0.55" />
+
+              {/* Servo Pan Azimuth Scale at Top of Reticle */}
+              <line x1="145" y1="42" x2="255" y2="42" stroke={reticleStroke} strokeWidth="0.9" strokeOpacity="0.4" />
+              {[-50, -25, 0, 25, 50].map((tick) => (
+                <line
+                  key={tick}
+                  x1={200 + tick}
+                  y1="38"
+                  x2={200 + tick}
+                  y2={tick === 0 ? '48' : '45'}
+                  stroke={reticleStroke}
+                  strokeWidth={tick === 0 ? '1.3' : '0.9'}
+                  strokeOpacity="0.55"
+                />
+              ))}
+              {/* Live Servo Pan Marker */}
+              <polygon
+                points={`${200 - Math.max(-50, Math.min(50, panOffsetDeg * 0.75))},49 ${
+                  196 - Math.max(-50, Math.min(50, panOffsetDeg * 0.75))
+                },55 ${204 - Math.max(-50, Math.min(50, panOffsetDeg * 0.75))},55`}
+                fill={reticleStroke}
+                fillOpacity="0.9"
+              />
+            </svg>
+
+            {/* Live Active Precision Turn Overlay Feedback */}
+            <AnimatePresence>
+              {activeTurn && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
+                  className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 rounded-2xl border border-[var(--hud-accent)]/60 bg-[#040A16]/72 px-5 py-3 backdrop-blur-md shadow-[0_0_32px_var(--hud-accent-glow)]"
+                >
+                  <div className="flex items-center gap-2 text-[var(--hud-accent)]">
+                    {activeTurn.direction === 'left' ? (
+                      <RotateCcw className="h-5 w-5 animate-spin" style={{ animationDirection: 'reverse' }} />
+                    ) : (
+                      <RotateCw className="h-5 w-5 animate-spin" />
+                    )}
+                    <span className="font-mono text-lg font-semibold tabular-nums text-white">
+                      {activeTurn.degrees}°
+                    </span>
+                  </div>
+                  <span className="font-mono text-[10px] uppercase tracking-widest text-[#B8CDE4]">
+                    Turning {activeTurn.direction}
+                  </span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* ================================================================ */}
+          {/* LAYER 3: TOP HOLOGRAPHIC HEADER OVERLAY (DIRECTLY ON CAMERA)     */}
+          {/* ================================================================ */}
+          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+            {/* Left: Identity & Unboxed Live Telemetry */}
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--hud-accent)]/45 bg-[#050B16]/65 text-[var(--hud-accent)] backdrop-blur-md">
+                <Bot className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-display text-sm font-semibold tracking-tight text-white whitespace-nowrap">
+                    Rover Pilot
+                  </span>
+                  <span className="text-white/25" aria-hidden="true">·</span>
+                  {telemetry.connected && telemetry.cameraReady ? (
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-rose-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse" />
+                      {useSnapshotFallback ? 'Snap' : 'Live'}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-[11px] text-[#9BB0C6]">
+                      {telemetry.connected ? 'No Cam' : 'Standby'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 font-mono text-[10.5px] tabular-nums text-[#B4C8DE]">
+                  <span className="truncate">{telemetry.connected ? (telemetry.ip || 'Online') : 'Offline'}</span>
+                  <span className="text-white/25" aria-hidden="true">·</span>
+                  <span className={telemetry.uartDetected ? 'text-emerald-300' : 'text-amber-300'}>
+                    {telemetry.uartDetected ? 'UNO Linked' : 'No UNO'}
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className="text-center">
-              <div className="text-xs font-medium text-[#9BB0C8]">
-                {telemetry.connected ? 'Initializing optical feed…' : 'Rover feed offline'}
-              </div>
-              <div className="mt-0.5 font-mono text-[10.5px] text-[#5F758E]">
-                {telemetry.connected ? 'Waiting for MJPEG camera stream' : 'Connect rover to begin live telemetry'}
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* Measured Top Contrast Scrim with Clean Unboxed Telemetry & Action */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/80 via-black/40 to-transparent" />
-        <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 px-3.5 py-2.5">
-          <div className="pointer-events-none flex items-center gap-2 font-mono text-[10.5px] tabular-nums text-[#DCE8F6]">
-            {telemetry.connected && telemetry.cameraReady ? (
-              <span className="inline-flex items-center gap-1.5 text-rose-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse" />
-                {useSnapshotFallback ? 'Snap' : 'Live'}
-              </span>
-            ) : (
-              <span className="text-[#7D92A8]">Standby</span>
-            )}
-            <span className="text-white/25" aria-hidden="true">·</span>
-            <span className={telemetry.uartDetected ? 'text-emerald-300' : 'text-amber-300/90'}>
-              {telemetry.uartDetected ? 'UNO Linked' : 'No UNO'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {!telemetry.uartDetected && (
-              <button
-                type="button"
-                onClick={() => void sendCommand({ action: 'scan_uart' }, 'scan_uart')}
-                className="rounded-lg border border-amber-400/35 bg-black/65 px-2 py-1 font-mono text-[10px] font-medium text-amber-200 backdrop-blur-md hover:border-amber-400/60 hover:bg-amber-500/15 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {busyAction === 'scan_uart' ? 'Scanning…' : 'Scan UNO'}
-              </button>
-            )}
-            <button
-              type="button"
-              title="Rotate camera feed 180°"
-              onClick={() => setFlip180((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10px] backdrop-blur-md transition-colors whitespace-nowrap cursor-pointer ${
-                flip180
-                  ? 'border-[var(--hud-accent)]/55 bg-[var(--hud-accent)]/20 text-[#F1F6FC]'
-                  : 'border-white/[0.14] bg-black/60 text-[#C0D2E6] hover:border-white/[0.28] hover:text-white'
+            {/* Center: Ultrasonic Obstacle Range Telemetry */}
+            <div
+              className={`hidden md:flex flex-col items-center rounded-xl border border-white/[0.12] bg-[#040914]/55 px-4 py-1.5 backdrop-blur-md transition-opacity duration-300 ${
+                cleanView ? 'opacity-30' : 'opacity-100'
               }`}
             >
-              <RotateCw className="h-2.5 w-2.5" />
-              <span>180°</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Bottom Proximity Range Bar */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/[0.06]">
-          <div
-            className={`h-full transition-all duration-200 ${distBarColor}`}
-            style={{ width: `${distPct}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Pilot Console Body */}
-      <div className="p-4 space-y-4">
-        {/* Drive Pad + Distance Telemetry & AI Vision Row */}
-        <div className="flex items-center gap-4">
-          {/* Sculpted Hold-to-Drive Pad */}
-          <div className="grid grid-cols-3 gap-1.5 shrink-0">
-            <div />
-            <button
-              type="button"
-              onMouseDown={() => startDrive('forward')}
-              onMouseUp={stopDrive}
-              onMouseLeave={() => activeDirRef.current === 'forward' && stopDrive()}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                startDrive('forward');
-              }}
-              onTouchEnd={stopDrive}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all cursor-pointer ${
-                activeDir === 'forward'
-                  ? 'border-[var(--hud-accent)] bg-[var(--hud-accent)]/22 text-white shadow-[0_0_14px_var(--hud-accent-glow)]'
-                  : 'border-white/[0.09] bg-[#0B1220] text-[#C8D9EC] hover:border-[var(--hud-accent)]/45 hover:bg-white/[0.06] hover:text-white'
-              }`}
-              title="Forward (Up / W)"
-              aria-label="Drive forward"
-            >
-              <ArrowUp className="h-4 w-4" />
-            </button>
-            <div />
-
-            <button
-              type="button"
-              onMouseDown={() => startDrive('left')}
-              onMouseUp={stopDrive}
-              onMouseLeave={() => activeDirRef.current === 'left' && stopDrive()}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                startDrive('left');
-              }}
-              onTouchEnd={stopDrive}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all cursor-pointer ${
-                activeDir === 'left'
-                  ? 'border-[var(--hud-accent)] bg-[var(--hud-accent)]/22 text-white shadow-[0_0_14px_var(--hud-accent-glow)]'
-                  : 'border-white/[0.09] bg-[#0B1220] text-[#C8D9EC] hover:border-[var(--hud-accent)]/45 hover:bg-white/[0.06] hover:text-white'
-              }`}
-              title="Turn Left (Left / A)"
-              aria-label="Turn left"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                stopDrive();
-                void sendCommand({ action: 'stop' }, 'stop');
-              }}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/14 text-rose-300 hover:bg-rose-500/24 hover:border-rose-400/60 transition-all cursor-pointer"
-              title="Emergency Stop (Space)"
-              aria-label="Emergency stop"
-            >
-              <Square className="h-3.5 w-3.5 fill-current" />
-            </button>
-
-            <button
-              type="button"
-              onMouseDown={() => startDrive('right')}
-              onMouseUp={stopDrive}
-              onMouseLeave={() => activeDirRef.current === 'right' && stopDrive()}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                startDrive('right');
-              }}
-              onTouchEnd={stopDrive}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all cursor-pointer ${
-                activeDir === 'right'
-                  ? 'border-[var(--hud-accent)] bg-[var(--hud-accent)]/22 text-white shadow-[0_0_14px_var(--hud-accent-glow)]'
-                  : 'border-white/[0.09] bg-[#0B1220] text-[#C8D9EC] hover:border-[var(--hud-accent)]/45 hover:bg-white/[0.06] hover:text-white'
-              }`}
-              title="Turn Right (Right / D)"
-              aria-label="Turn right"
-            >
-              <ArrowRight className="h-4 w-4" />
-            </button>
-
-            <div />
-            <button
-              type="button"
-              onMouseDown={() => startDrive('backward')}
-              onMouseUp={stopDrive}
-              onMouseLeave={() => activeDirRef.current === 'backward' && stopDrive()}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                startDrive('backward');
-              }}
-              onTouchEnd={stopDrive}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all cursor-pointer ${
-                activeDir === 'backward'
-                  ? 'border-[var(--hud-accent)] bg-[var(--hud-accent)]/22 text-white shadow-[0_0_14px_var(--hud-accent-glow)]'
-                  : 'border-white/[0.09] bg-[#0B1220] text-[#C8D9EC] hover:border-[var(--hud-accent)]/45 hover:bg-white/[0.06] hover:text-white'
-              }`}
-              title="Reverse (Down / S)"
-              aria-label="Drive backward"
-            >
-              <ArrowDown className="h-4 w-4" />
-            </button>
-            <div />
-          </div>
-
-          {/* Right Column: Precision Ultrasonic Readout + Vision Inspect */}
-          <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-[#7D92A8]">
-                <span>Obstacle Range</span>
-                <span className="font-mono text-[10px] text-[#5F758E]">
-                  {keysEnabled ? 'WASD · Q/E · Space' : 'Keys paused'}
-                </span>
-              </div>
               <div className="flex items-baseline gap-1.5">
-                <span className={`font-mono text-2xl font-semibold tabular-nums leading-none ${distTone}`}>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-[#92A9C2]">Range</span>
+                <span className={`font-mono text-base font-semibold tabular-nums leading-none ${distTone}`}>
                   {dist !== null ? dist : '--'}
                 </span>
-                <span className="font-mono text-xs text-[#6E849F]">cm</span>
+                <span className="font-mono text-[10.5px] text-[#8DA3BC]">cm</span>
+              </div>
+              <div className="mt-1 h-[3px] w-28 overflow-hidden rounded-full bg-white/15">
+                <div
+                  className={`h-full transition-all duration-200 ${distBarColor}`}
+                  style={{ width: `${distPct}%` }}
+                />
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => void sendCommand({ action: 'capture' }, 'capture')}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 px-3 py-2 text-xs font-medium text-[#F1F6FC] hover:bg-[var(--hud-accent)]/24 disabled:opacity-45 transition-all whitespace-nowrap cursor-pointer"
-            >
-              <Eye className="h-3.5 w-3.5 text-[var(--hud-accent)] shrink-0" />
-              <span>{busyAction === 'capture' ? 'Inspecting…' : 'Inspect Camera View'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Hairline Divider */}
-        <div className="h-px bg-white/[0.07]" />
-
-        {/* Calibrated Actuator Controls: Servo Pan & Drive Speed */}
-        <div className="space-y-3.5">
-          {/* Servo Pan */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-baseline gap-2 min-w-0">
-                <span className="text-xs font-medium text-[#C8D9EC]">Servo Pan</span>
-                <span className="font-mono text-xs tabular-nums text-[var(--hud-accent)]">
-                  {servoAngle}°
-                </span>
-                <span className="font-mono text-[10.5px] tabular-nums text-[#667C94]">
-                  center {centerDeg}°
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
+            {/* Right: Holographic Camera & Utility Actions */}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {telemetry.connected && !telemetry.uartDetected && (
                 <button
                   type="button"
-                  title="Save current angle as straight-ahead center"
-                  onClick={() => void sendCommand({ action: 'set_servo_center', angle: servoAngle }, 'center')}
-                  className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/14 transition-colors whitespace-nowrap cursor-pointer"
+                  onClick={() => {
+                    soundFx.play('hud_click');
+                    void sendCommand({ action: 'scan_uart' }, 'scan_uart');
+                  }}
+                  className={`${holoBtnBase} rounded-xl border-amber-400/50 bg-amber-500/18 px-2.5 py-1.5 font-mono text-[11px] font-medium text-amber-100 hover:bg-amber-500/30 whitespace-nowrap`}
                 >
-                  Set Center
+                  {busyAction === 'scan_uart' ? 'Scanning…' : 'Scan UNO'}
                 </button>
-                <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#060B14] p-0.5">
-                  {[
-                    { label: 'L', deg: Math.min(180, centerDeg + 55) },
-                    { label: 'C', deg: centerDeg },
-                    { label: 'R', deg: Math.max(0, centerDeg - 55) },
-                  ].map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => {
-                        setServoAngle(preset.deg);
-                        void sendCommand({ action: 'servo', servo: 1, angle: preset.deg }, 'servo');
-                      }}
-                      className={`rounded-md px-2 py-0.5 font-mono text-[10px] transition-colors cursor-pointer ${
-                        Math.abs(servoAngle - preset.deg) <= 3
-                          ? 'bg-[var(--hud-accent)]/20 text-[#F1F6FC]'
-                          : 'text-[#7D92A8] hover:text-white'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
+              )}
+
+              <button
+                type="button"
+                disabled={busyAction === 'capture'}
+                title="AI Vision: Inspect what the rover sees"
+                onClick={() => {
+                  soundFx.play('target_lock');
+                  void sendCommand({ action: 'capture' }, 'capture');
+                }}
+                className={`${holoBtnBase} ${holoGlass} inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium disabled:opacity-50 whitespace-nowrap`}
+              >
+                <Eye className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                <span className="hidden sm:inline">{busyAction === 'capture' ? 'Inspecting…' : 'Inspect'}</span>
+              </button>
+
+              <button
+                type="button"
+                title="Rotate camera feed 180°"
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  setFlip180((v) => !v);
+                }}
+                className={`${holoBtnBase} ${flip180 ? holoActive : holoGlass} inline-flex h-8 items-center gap-1 rounded-xl px-2 font-mono text-[11px] whitespace-nowrap`}
+              >
+                <RotateCw className="h-3 w-3" />
+                <span className="hidden sm:inline">180°</span>
+              </button>
+
+              <button
+                type="button"
+                title={keysEnabled ? 'Keyboard driving active (WASD / Arrows / Q-E-C / Space)' : 'Keyboard driving paused'}
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  setKeysEnabled((v) => !v);
+                }}
+                className={`${holoBtnBase} ${keysEnabled ? holoActive : holoGlass} hidden sm:inline-flex h-8 items-center gap-1 rounded-xl px-2 text-[11px] font-medium whitespace-nowrap`}
+              >
+                <Keyboard className="h-3.5 w-3.5" />
+                <span>Keys</span>
+              </button>
+
+              <button
+                type="button"
+                title="Throttle, stream quality, and turn angle calibration"
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  setTuneOpen((v) => !v);
+                }}
+                className={`${holoBtnBase} ${tuneOpen ? holoActive : holoGlass} inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[11px] font-medium whitespace-nowrap`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                <span className="hidden sm:inline">Tune</span>
+              </button>
+
+              <button
+                type="button"
+                title={cleanView ? 'Show full HUD overlays' : 'Dim HUD overlays for clear camera view'}
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  setCleanView((v) => !v);
+                }}
+                className={`${holoBtnBase} ${cleanView ? holoActive : holoGlass} flex h-8 w-8 items-center justify-center rounded-xl`}
+                aria-label="Toggle HUD overlay opacity"
+              >
+                <EyeOff className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                title="Refresh rover status"
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  void fetchStatus(true);
+                }}
+                className={`${holoBtnBase} ${holoGlass} flex h-8 w-8 items-center justify-center rounded-xl`}
+                aria-label="Refresh rover status"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </button>
+
+              {telemetry.connected && (
+                <button
+                  type="button"
+                  title="Disconnect rover"
+                  onClick={() => {
+                    soundFx.play('alert');
+                    void sendCommand({ action: 'disconnect' }, 'disconnect');
+                  }}
+                  className={`${holoBtnBase} flex h-8 w-8 items-center justify-center rounded-xl border-rose-500/35 bg-[#050B16]/55 text-rose-300 hover:bg-rose-500/25 hover:border-rose-400/70`}
+                  aria-label="Disconnect rover"
+                >
+                  <Power className="h-3.5 w-3.5" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                title="Minimize to dock"
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  setMinimized(true);
+                }}
+                className={`${holoBtnBase} ${holoGlass} flex h-8 w-8 items-center justify-center rounded-xl`}
+                aria-label="Minimize Rover HUD"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                title="Close Rover HUD (Esc)"
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  stopDrive();
+                  void toggleHud(false);
+                }}
+                className={`${holoBtnBase} flex h-8 w-8 items-center justify-center rounded-xl border-white/15 bg-[#050B16]/55 text-[#C6D8EC] hover:border-rose-400/60 hover:bg-rose-500/20 hover:text-rose-200`}
+                aria-label="Close Rover HUD"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* ================================================================ */}
+          {/* LAYER 4: FLOATING AI VISION / STATUS BANNER (TOP-CENTER)         */}
+          {/* ================================================================ */}
+          <AnimatePresence>
+            {visionNote && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                className="absolute left-1/2 top-16 z-30 flex w-[min(92%,560px)] -translate-x-1/2 items-start gap-2.5 rounded-xl border border-[var(--hud-accent)]/40 bg-[#040A16]/82 px-3.5 py-2.5 text-xs leading-relaxed text-[#E3EFFC] backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
+              >
+                <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--hud-accent)]" />
+                <p className="min-w-0 flex-1 max-h-24 overflow-y-auto">{visionNote}</p>
+                <button
+                  type="button"
+                  onClick={() => setVisionNote(null)}
+                  className="shrink-0 rounded-md p-0.5 text-[#8AA0B8] hover:bg-white/10 hover:text-white cursor-pointer"
+                  aria-label="Dismiss note"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* ================================================================ */}
+          {/* LAYER 5: COLLAPSIBLE HOLOGRAPHIC TUNING & CALIBRATION DRAWER     */}
+          {/* ================================================================ */}
+          <AnimatePresence>
+            {tuneOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ duration: 0.16 }}
+                className="absolute right-4 top-16 z-30 w-72 space-y-4 rounded-2xl border border-[var(--hud-accent)]/40 bg-[#040A16]/86 p-4 backdrop-blur-xl shadow-[0_18px_48px_rgba(0,0,0,0.78)]"
+              >
+                <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+                  <span className="font-display text-xs font-semibold text-white">
+                    Pilot Tuning & Calibration
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTuneOpen(false)}
+                    className="rounded-md p-0.5 text-[#8AA0B8] hover:bg-white/10 hover:text-white cursor-pointer"
+                    aria-label="Close tuning panel"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
+
+                {/* Drive Throttle */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#C6D8EC]">Throttle</span>
+                    <span className="font-mono text-[11px] tabular-nums text-white">
+                      {speed}
+                      <span className="text-[#788EA6]">/255</span>
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={80}
+                    max={255}
+                    value={speed}
+                    onChange={(e) => setSpeed(Number(e.target.value))}
+                    style={{
+                      background: `linear-gradient(to right, var(--hud-accent) 0%, var(--hud-accent) ${speedPct}%, rgba(255,255,255,0.14) ${speedPct}%, rgba(255,255,255,0.14) 100%)`,
+                    }}
+                    className="jarvis-slider"
+                    aria-label="Rover throttle speed"
+                  />
+                </div>
+
+                {/* Precision Turn Timing Calibration */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#C6D8EC]">90° Turn Timing</span>
+                    <span className="font-mono text-[11px] tabular-nums text-[var(--hud-accent)]">
+                      {turnMsPer90} ms
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={180}
+                    max={1200}
+                    step={10}
+                    value={turnMsPer90}
+                    onChange={(e) => updateTurnCalibration(Number(e.target.value))}
+                    onMouseUp={() =>
+                      void sendCommand({ action: 'set_turn_calibration', ms_per_90: turnMsPer90 }, 'rc')
+                    }
+                    onTouchEnd={() =>
+                      void sendCommand({ action: 'set_turn_calibration', ms_per_90: turnMsPer90 }, 'rc')
+                    }
+                    style={{
+                      background: `linear-gradient(to right, var(--hud-accent) 0%, var(--hud-accent) ${turnCalPct}%, rgba(255,255,255,0.14) ${turnCalPct}%, rgba(255,255,255,0.14) 100%)`,
+                    }}
+                    className="jarvis-slider"
+                    aria-label="90 degree turn duration calibration"
+                  />
+                  <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-[#8AA0B8]">
+                    <span>45°: {ms45}ms</span>
+                    <span>90°: {ms90}ms</span>
+                    <span>180°: {ms180}ms</span>
+                  </div>
+                </div>
+
+                {/* Camera Stream Quality */}
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs text-[#C6D8EC]">Stream Quality</span>
+                  <div className="flex items-center rounded-lg border border-white/[0.1] bg-black/50 p-0.5">
+                    {(['low', 'med', 'high'] as const).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => {
+                          soundFx.play('hud_click');
+                          setQualityPreset(q);
+                          void sendCommand({ action: 'quality', preset: q }, 'quality');
+                        }}
+                        className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium capitalize transition-colors cursor-pointer ${
+                          qualityPreset === q
+                            ? 'bg-[var(--hud-accent)]/25 text-white'
+                            : 'text-[#8AA0B8] hover:text-white'
+                        }`}
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Compact Servo Pan for Narrow Viewports */}
+                <div className="space-y-1.5 border-t border-white/[0.08] pt-3 lg:hidden">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#C6D8EC]">Camera Pan</span>
+                    <span className="font-mono text-[11px] tabular-nums text-[var(--hud-accent)]">
+                      {servoAngle}°
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={180}
+                    value={servoAngle}
+                    onChange={(e) => setServoAngle(Number(e.target.value))}
+                    onMouseUp={() => void sendCommand({ action: 'servo', servo: 1, angle: servoAngle }, 'servo')}
+                    onTouchEnd={() => void sendCommand({ action: 'servo', servo: 1, angle: servoAngle }, 'servo')}
+                    style={{
+                      background: `linear-gradient(to right, var(--hud-accent) 0%, var(--hud-accent) ${servoPct}%, rgba(255,255,255,0.14) ${servoPct}%, rgba(255,255,255,0.14) 100%)`,
+                    }}
+                    className="jarvis-slider"
+                    aria-label="Servo pan angle mobile"
+                  />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* ================================================================ */}
+          {/* LAYER 6: BOTTOM HOLOGRAPHIC CONTROLS OVERLAID DIRECTLY ON CAMERA */}
+          {/* ================================================================ */}
+          <div
+            className={`absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-3 p-4 sm:p-5 transition-opacity duration-300 ${
+              cleanView ? 'opacity-25 hover:opacity-100' : 'opacity-100'
+            }`}
+          >
+            {/* BOTTOM-LEFT: HOLOGRAPHIC HOLD-TO-DRIVE D-PAD */}
+            <div className="flex flex-col items-start gap-2">
+              <div className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#B6CAE0]">
+                <span>Drive</span>
+                <span className="text-white/25">·</span>
+                <span className="text-[#8DA3BC]">{keysEnabled ? 'WASD / Arrows' : 'Touch'}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <div />
+                <button
+                  type="button"
+                  onMouseDown={() => startDrive('forward')}
+                  onMouseUp={stopDrive}
+                  onMouseLeave={() => activeDirRef.current === 'forward' && stopDrive()}
+                  onTouchStart={(e) => {
+                    e.preventDefault();
+                    startDrive('forward');
+                  }}
+                  onTouchEnd={stopDrive}
+                  className={`${holoBtnBase} ${
+                    activeDir === 'forward' ? holoActive : holoGlass
+                  } flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-xl`}
+                  title="Forward (W / Up)"
+                  aria-label="Drive forward"
+                >
+                  <ArrowUp className="h-5 w-5" />
+                </button>
+                <div />
+
+                <button
+                  type="button"
+                  onMouseDown={() => startDrive('left')}
+                  onMouseUp={stopDrive}
+                  onMouseLeave={() => activeDirRef.current === 'left' && stopDrive()}
+                  onTouchStart={(e) => {
+                    e.preventDefault();
+                    startDrive('left');
+                  }}
+                  onTouchEnd={stopDrive}
+                  className={`${holoBtnBase} ${
+                    activeDir === 'left' ? holoActive : holoGlass
+                  } flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-xl`}
+                  title="Turn Left (A / Left)"
+                  aria-label="Turn left"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.play('alert');
+                    stopDrive();
+                    void sendCommand({ action: 'stop' }, 'stop');
+                  }}
+                  className={`${holoBtnBase} flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-xl border-rose-500/55 bg-rose-500/22 text-rose-200 hover:bg-rose-500/35 hover:border-rose-400 shadow-[0_0_20px_rgba(244,63,94,0.28)]`}
+                  title="Emergency Stop (Space)"
+                  aria-label="Emergency stop"
+                >
+                  <Square className="h-4 w-4 fill-current" />
+                </button>
+
+                <button
+                  type="button"
+                  onMouseDown={() => startDrive('right')}
+                  onMouseUp={stopDrive}
+                  onMouseLeave={() => activeDirRef.current === 'right' && stopDrive()}
+                  onTouchStart={(e) => {
+                    e.preventDefault();
+                    startDrive('right');
+                  }}
+                  onTouchEnd={stopDrive}
+                  className={`${holoBtnBase} ${
+                    activeDir === 'right' ? holoActive : holoGlass
+                  } flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-xl`}
+                  title="Turn Right (D / Right)"
+                  aria-label="Turn right"
+                >
+                  <ArrowRight className="h-5 w-5" />
+                </button>
+
+                <div />
+                <button
+                  type="button"
+                  onMouseDown={() => startDrive('backward')}
+                  onMouseUp={stopDrive}
+                  onMouseLeave={() => activeDirRef.current === 'backward' && stopDrive()}
+                  onTouchStart={(e) => {
+                    e.preventDefault();
+                    startDrive('backward');
+                  }}
+                  onTouchEnd={stopDrive}
+                  className={`${holoBtnBase} ${
+                    activeDir === 'backward' ? holoActive : holoGlass
+                  } flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-xl`}
+                  title="Reverse (S / Down)"
+                  aria-label="Drive backward"
+                >
+                  <ArrowDown className="h-5 w-5" />
+                </button>
+                <div />
               </div>
             </div>
 
-            <input
-              type="range"
-              min={0}
-              max={180}
-              value={servoAngle}
-              onChange={(e) => setServoAngle(Number(e.target.value))}
-              onMouseUp={() => void sendCommand({ action: 'servo', servo: 1, angle: servoAngle }, 'servo')}
-              onTouchEnd={() => void sendCommand({ action: 'servo', servo: 1, angle: servoAngle }, 'servo')}
-              style={{
-                background: `linear-gradient(to right, var(--hud-accent) 0%, var(--hud-accent) ${servoPct}%, rgba(255,255,255,0.1) ${servoPct}%, rgba(255,255,255,0.1) 100%)`,
-              }}
-              className="jarvis-slider"
-              aria-label="Servo pan angle"
-            />
-          </div>
+            {/* BOTTOM-CENTER: HOLOGRAPHIC CAMERA PAN BAR */}
+            <div className="hidden lg:flex w-72 flex-col gap-2 rounded-2xl border border-[var(--hud-accent)]/28 bg-[#040914]/52 px-3.5 py-2.5 backdrop-blur-md shadow-[0_8px_28px_rgba(0,0,0,0.48)]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#A9BED6]">
+                    Cam Pan
+                  </span>
+                  <span className="font-mono text-xs font-semibold tabular-nums text-[var(--hud-accent)]">
+                    {servoAngle}°
+                  </span>
+                </div>
 
-          {/* Motor Speed & Camera Quality */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-baseline gap-2 min-w-0">
-                <span className="text-xs font-medium text-[#C8D9EC]">Throttle</span>
-                <span className="font-mono text-xs tabular-nums text-[#F1F6FC]">
-                  {speed}
-                  <span className="text-[#667C94]">/255</span>
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[10.5px] text-[#667C94]">Stream</span>
-                <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#060B14] p-0.5">
-                  {(['low', 'med', 'high'] as const).map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => {
-                        setQualityPreset(q);
-                        void sendCommand({ action: 'quality', preset: q }, 'quality');
-                      }}
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-medium capitalize transition-colors cursor-pointer ${
-                        qualityPreset === q
-                          ? 'bg-[var(--hud-accent)]/20 text-[#F1F6FC]'
-                          : 'text-[#7D92A8] hover:text-white'
-                      }`}
-                    >
-                      {q}
-                    </button>
-                  ))}
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    title="Save current angle as straight-ahead center"
+                    onClick={() => {
+                      soundFx.play('hud_click');
+                      void sendCommand({ action: 'set_servo_center', angle: servoAngle }, 'center');
+                    }}
+                    className="rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/18 transition-colors cursor-pointer"
+                  >
+                    Set Center
+                  </button>
+                  <div className="flex items-center rounded-lg border border-white/[0.1] bg-black/45 p-0.5">
+                    {[
+                      { label: 'L', deg: Math.min(180, centerDeg + 55) },
+                      { label: 'C', deg: centerDeg },
+                      { label: 'R', deg: Math.max(0, centerDeg - 55) },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          soundFx.play('hud_click');
+                          setServoAngle(preset.deg);
+                          void sendCommand({ action: 'servo', servo: 1, angle: preset.deg }, 'servo');
+                        }}
+                        className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] transition-colors cursor-pointer ${
+                          Math.abs(servoAngle - preset.deg) <= 3
+                            ? 'bg-[var(--hud-accent)]/28 text-white'
+                            : 'text-[#9BB0C6] hover:text-white'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
+
+              <input
+                type="range"
+                min={0}
+                max={180}
+                value={servoAngle}
+                onChange={(e) => setServoAngle(Number(e.target.value))}
+                onMouseUp={() => void sendCommand({ action: 'servo', servo: 1, angle: servoAngle }, 'servo')}
+                onTouchEnd={() => void sendCommand({ action: 'servo', servo: 1, angle: servoAngle }, 'servo')}
+                style={{
+                  background: `linear-gradient(to right, var(--hud-accent) 0%, var(--hud-accent) ${servoPct}%, rgba(255,255,255,0.16) ${servoPct}%, rgba(255,255,255,0.16) 100%)`,
+                }}
+                className="jarvis-slider"
+                aria-label="Servo pan angle"
+              />
             </div>
 
-            <input
-              type="range"
-              min={80}
-              max={255}
-              value={speed}
-              onChange={(e) => setSpeed(Number(e.target.value))}
-              style={{
-                background: `linear-gradient(to right, var(--hud-accent) 0%, var(--hud-accent) ${speedPct}%, rgba(255,255,255,0.1) ${speedPct}%, rgba(255,255,255,0.1) 100%)`,
-              }}
-              className="jarvis-slider"
-              aria-label="Rover throttle speed"
-            />
-          </div>
-        </div>
+            {/* BOTTOM-RIGHT: HOLOGRAPHIC PRECISION TURN DECK (45° / 90° / 180°) */}
+            <div className="flex flex-col items-end gap-2">
+              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-[#B6CAE0]">
+                <span>Precision Turn</span>
+                <span className="text-white/25">·</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.play('hud_click');
+                    setTuneOpen(true);
+                  }}
+                  title="Calibrate turn timing for your floor surface"
+                  className="text-[var(--hud-accent)] hover:underline cursor-pointer tabular-nums"
+                >
+                  {turnMsPer90}ms/90°
+                </button>
+              </div>
 
-        {/* AI Vision Analysis Readout */}
-        {visionNote && (
-          <div className="max-h-24 overflow-y-auto rounded-xl border border-white/[0.07] bg-[#050A14]/90 px-3 py-2 text-[11.5px] leading-relaxed text-[#C8D9EC]">
-            {visionNote}
+              <div className="grid grid-cols-2 gap-1.5 w-[176px] sm:w-[196px]">
+                {/* 45° Left & Right */}
+                <button
+                  type="button"
+                  disabled={activeTurn !== null}
+                  onClick={() => void executePrecisionTurn('left', 45)}
+                  title={`Precision 45° Left Turn (${ms45}ms)`}
+                  className={`${holoBtnBase} ${
+                    activeTurn?.key === 'left-45' ? holoActive : holoGlass
+                  } flex h-10 items-center justify-center gap-1.5 rounded-xl font-mono text-xs font-semibold tabular-nums disabled:opacity-55`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                  <span>45°</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={activeTurn !== null}
+                  onClick={() => void executePrecisionTurn('right', 45)}
+                  title={`Precision 45° Right Turn (${ms45}ms)`}
+                  className={`${holoBtnBase} ${
+                    activeTurn?.key === 'right-45' ? holoActive : holoGlass
+                  } flex h-10 items-center justify-center gap-1.5 rounded-xl font-mono text-xs font-semibold tabular-nums disabled:opacity-55`}
+                >
+                  <span>45°</span>
+                  <RotateCw className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                </button>
+
+                {/* 90° Left & Right */}
+                <button
+                  type="button"
+                  disabled={activeTurn !== null}
+                  onClick={() => void executePrecisionTurn('left', 90)}
+                  title={`Precision 90° Left Turn (${ms90}ms)`}
+                  className={`${holoBtnBase} ${
+                    activeTurn?.key === 'left-90' ? holoActive : holoGlass
+                  } flex h-10 items-center justify-center gap-1.5 rounded-xl font-mono text-xs font-semibold tabular-nums disabled:opacity-55`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                  <span>90°</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={activeTurn !== null}
+                  onClick={() => void executePrecisionTurn('right', 90)}
+                  title={`Precision 90° Right Turn (${ms90}ms)`}
+                  className={`${holoBtnBase} ${
+                    activeTurn?.key === 'right-90' ? holoActive : holoGlass
+                  } flex h-10 items-center justify-center gap-1.5 rounded-xl font-mono text-xs font-semibold tabular-nums disabled:opacity-55`}
+                >
+                  <span>90°</span>
+                  <RotateCw className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                </button>
+
+                {/* 180° Full About-Face Turn */}
+                <button
+                  type="button"
+                  disabled={activeTurn !== null}
+                  onClick={() => void executePrecisionTurn('right', 180)}
+                  title={`Precision 180° Spin Turn (${ms180}ms)`}
+                  className={`${holoBtnBase} ${
+                    activeTurn?.key === 'right-180'
+                      ? holoActive
+                      : 'bg-[var(--hud-accent)]/18 border-[var(--hud-accent)]/50 text-white hover:bg-[var(--hud-accent)]/30 hover:border-[var(--hud-accent)] shadow-[0_4px_20px_rgba(0,0,0,0.5)]'
+                  } col-span-2 flex h-10 items-center justify-center gap-2 rounded-xl font-mono text-xs font-semibold tabular-nums disabled:opacity-55`}
+                >
+                  <RotateCw className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+                  <span>180° Turn</span>
+                </button>
+              </div>
+            </div>
           </div>
-        )}
-      </div>
-    </aside>
+        </motion.section>
+      </motion.div>
+    </AnimatePresence>
   );
 }

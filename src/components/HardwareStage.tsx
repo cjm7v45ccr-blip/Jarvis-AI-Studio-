@@ -470,6 +470,29 @@ export function HardwareStage() {
               <span>New Plugin</span>
             </button>
 
+            {/* Launch Centered Rover HUD Popup */}
+            <button
+              type="button"
+              onClick={async () => {
+                soundFx.play('target_lock');
+                try {
+                  await fetch('/api/rover/hud', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ visible: true }),
+                  });
+                } catch {
+                  // ignore
+                }
+                window.dispatchEvent(new CustomEvent('jarvis-rover-hud-open'));
+              }}
+              className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/12 px-3 py-1.5 text-xs font-medium text-[#EEF4FC] transition-all hover:border-[var(--hud-accent)]/70 hover:bg-[var(--hud-accent)]/22"
+              title="Open centered holographic Rover Pilot HUD"
+            >
+              <Bot className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
+              <span>Rover HUD</span>
+            </button>
+
             {/* Active User Switcher */}
             <button
               type="button"

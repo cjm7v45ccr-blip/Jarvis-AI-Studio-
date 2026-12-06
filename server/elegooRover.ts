@@ -25,6 +25,7 @@ export interface RoverTelemetryState {
   lastDistanceCm: number | null;
   lastServoAngle: number;
   servoCenterDeg: number;
+  turnMsPer90: number;
   hudVisible: boolean;
   lastUpdatedAt: number;
   recentLog: Array<{ ts: number; action: string; summary: string; ok: boolean }>;
@@ -39,6 +40,7 @@ const telemetryState: RoverTelemetryState = {
   lastDistanceCm: null,
   lastServoAngle: 60,
   servoCenterDeg: 60,
+  turnMsPer90: 430,
   hudVisible: false,
   lastUpdatedAt: 0,
   recentLog: [],
@@ -310,6 +312,14 @@ async function executeSingleRoverActionInner(
     return { ok: true, summary, data: { servoCenterDeg: center } };
   }
 
+  if (action === 'set_turn_calibration') {
+    const msPer90 = Math.max(180, Math.min(1200, Math.round(Number(args.ms_per_90 ?? args.msPer90 ?? 430))));
+    telemetryState.turnMsPer90 = msPer90;
+    const summary = `Precision turn timing calibrated to ${msPer90}ms per 90°.`;
+    pushLog('set_turn_calibration', summary, true);
+    return { ok: true, summary, data: { turnMsPer90: msPer90 } };
+  }
+
   if (action === 'hud') {
     const show = args.hud_visible !== undefined ? Boolean(args.hud_visible) : true;
     setRoverHudVisible(show);
@@ -429,6 +439,56 @@ async function executeSingleRoverActionInner(
       ok: true,
       summary,
       data: { ...data, uartDetected: telemetryState.uartDetected },
+    };
+  }
+
+  if (action === 'turn' || action === 'rotate') {
+    autoLoopToken++;
+    telemetryState.autonomousMode = 'idle';
+
+    const rawDir = String(args.direction || 'right').toLowerCase();
+    const direction: 'left' | 'right' =
+      rawDir === 'left' || rawDir === 'ccw' || rawDir === 'counterclockwise' ? 'left' : 'right';
+    const degrees = Math.max(15, Math.min(360, Math.round(Number(args.degrees ?? args.angle ?? 90))));
+    const speed = Math.max(120, Math.min(255, Math.round(Number(args.speed ?? 205))));
+    const msPer90 = Math.max(
+      180,
+      Math.min(1200, Math.round(Number(args.ms_per_90 ?? args.msPer90 ?? telemetryState.turnMsPer90 ?? 430)))
+    );
+    telemetryState.turnMsPer90 = msPer90;
+
+    const durationMs = Math.max(100, Math.min(3500, Math.round((degrees / 90) * msPer90)));
+
+    const resp = await fetchWithRetry(`${baseUrl}/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'move',
+        direction,
+        speed,
+        duration_ms: durationMs,
+      }),
+    });
+    const data = (await resp.json()) as Record<string, unknown>;
+    if (!resp.ok || data.ok === false) {
+      const summary = `Failed to turn rover ${direction} ${degrees}°: ${data.error || resp.statusText}`;
+      pushLog('turn', summary, false);
+      return { ok: false, error: String(data.error || `HTTP_${resp.status}`), summary, data };
+    }
+
+    // Hold for the calibrated rotation duration then send a crisp brake stop to eliminate coasting
+    await sleep(durationMs);
+    sendFastRoverPacket({ action: 'stop' });
+
+    const uartWarning = !telemetryState.uartDetected
+      ? ' Note: Arduino Uno UART is not currently detected—verify cable and battery switch.'
+      : '';
+    const summary = `Executed ${degrees}° ${direction} turn (${durationMs}ms at speed ${speed}/255).${uartWarning}`;
+    pushLog('turn', summary, true);
+    return {
+      ok: true,
+      summary,
+      data: { ...data, direction, degrees, durationMs, msPer90, uartDetected: telemetryState.uartDetected },
     };
   }
 
@@ -934,7 +994,7 @@ async function executeSingleRoverActionInner(
   return {
     ok: false,
     error: 'UNSUPPORTED_ACTION',
-    summary: `Unsupported rover action "${action}". Use status, connect, scan_uart, move, stop, servo, sensor, capture, scan_surroundings, smart_advance, hud, or sequence.`,
+    summary: `Unsupported rover action "${action}". Use status, connect, scan_uart, move, turn, stop, servo, sensor, capture, scan_surroundings, smart_advance, hud, or sequence.`,
   };
 }
 
