@@ -108,10 +108,10 @@ import {
 import { ArcReactorRadialMenu } from './components/ArcReactorRadialMenu';
 import { TetheredLockScreen } from './components/TetheredLockScreen';
 import { AmbientHudOverlay } from './components/AmbientHudOverlay';
-import { FloatingTelemetryWidget } from './components/FloatingTelemetryWidget';
 import { BarehandsHudLayer } from './components/BarehandsHudLayer';
-import { LiveVisorHud } from './components/LiveVisorHud';
+import { LiveVisorHud, type VisorIntensity } from './components/LiveVisorHud';
 import { HudDiagnosticSweep } from './components/HudDiagnosticSweep';
+import { StarkProtocolsModal, type StarkProtocolId } from './components/StarkProtocolsModal';
 import {
   PersistentHudWidgets,
   loadPersistentHudWidgets,
@@ -207,7 +207,7 @@ export default function App() {
       if (intervalId !== null) window.clearInterval(intervalId);
     };
   }, []);
-  const [bootStage, setBootStage] = useState('Initializing Neural Vault & Core Telemetry...');
+  const [bootStage, setBootStage] = useState('Initializing Neural Vault & Core Interface...');
   const [bootProgress, setBootProgress] = useState(18);
   const [liveState, setLiveState] = useState<LiveConnectionState>('disconnected');
   const [activeLiveModel, setActiveLiveModel] = useState('');
@@ -305,13 +305,6 @@ export default function App() {
   const [radialMenuOpen, setRadialMenuOpen] = useState(false);
   const [hudLocked, setHudLocked] = useState(false);
   const [ambientHudOpen, setAmbientHudOpen] = useState(false);
-  const [telemetryOpen, setTelemetryOpen] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('jarvis_telemetry_open') === 'true';
-    } catch {
-      return false;
-    }
-  });
   const [hudPersona, setHudPersona] = useState<HudPersona>(() => {
     try {
       const saved = localStorage.getItem('jarvis_hud_persona') as HudPersona | null;
@@ -333,14 +326,23 @@ export default function App() {
     loadPersistentHudWidgets
   );
   const [widgetCreatorOpen, setWidgetCreatorOpen] = useState(false);
-  const [visorHudEnabled, setVisorHudEnabled] = useState<boolean>(() => {
+  const [visorIntensity, setVisorIntensity] = useState<VisorIntensity>(() => {
     try {
-      return localStorage.getItem('jarvis_visor_hud_v1') !== '0';
+      const saved = localStorage.getItem('jarvis_visor_intensity_v2');
+      if (saved === 'off' || saved === 'standard' || saved === 'overdrive') return saved;
+      return localStorage.getItem('jarvis_visor_hud_v1') === '0' ? 'off' : 'standard';
     } catch {
-      return true;
+      return 'standard';
     }
   });
   const [diagnosticSweepOpen, setDiagnosticSweepOpen] = useState(false);
+  const [protocolsOpen, setProtocolsOpen] = useState(false);
+
+  const cycleVisorIntensity = useCallback(() => {
+    setVisorIntensity((prev) =>
+      prev === 'standard' ? 'overdrive' : prev === 'overdrive' ? 'off' : 'standard'
+    );
+  }, []);
 
   useEffect(() => {
     savePersistentHudWidgets(persistentWidgets);
@@ -348,15 +350,10 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('jarvis_visor_hud_v1', visorHudEnabled ? '1' : '0');
+      localStorage.setItem('jarvis_visor_intensity_v2', visorIntensity);
+      localStorage.setItem('jarvis_visor_hud_v1', visorIntensity === 'off' ? '0' : '1');
     } catch {}
-  }, [visorHudEnabled]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('jarvis_telemetry_open', String(telemetryOpen));
-    } catch {}
-  }, [telemetryOpen]);
+  }, [visorIntensity]);
 
   useEffect(() => {
     try {
@@ -509,8 +506,13 @@ export default function App() {
     [upsertCanvasWidget]
   );
 
-  // Initialize IndexedDB Vault, live weather cache, system telemetry & Daily Briefing in background during boot
+  // Initialize IndexedDB Vault, live weather cache & Daily Briefing in background during boot
   useEffect(() => {
+    try {
+      localStorage.removeItem('jarvis_telemetry_widget_pos');
+    } catch {
+      // ignore
+    }
     let cancelled = false;
     const bootStartedAt = performance.now();
     const fallbackTimer = window.setTimeout(() => {
@@ -519,7 +521,7 @@ export default function App() {
 
     const runBootTasks = async () => {
       try {
-        setBootStage('Loading Knowledge Vault, Weather & System Telemetry...');
+        setBootStage('Loading Knowledge Vault & Live Workspace...');
         setBootProgress(32);
 
         const [vaultRes] = await Promise.allSettled([
@@ -607,6 +609,10 @@ export default function App() {
       }
 
       if (e.key === 'Escape') {
+        if (protocolsOpen) {
+          setProtocolsOpen(false);
+          return;
+        }
         if (diagnosticSweepOpen) {
           setDiagnosticSweepOpen(false);
           return;
@@ -620,6 +626,13 @@ export default function App() {
         }
         if (galaxyInspectorOpen) setGalaxyInspectorOpen(false);
         if (drawerOpen) setDrawerOpen(false);
+        return;
+      }
+
+      if (e.shiftKey && e.key.toLowerCase() === 'p' && !isInput && !metaKeyOrCtrl(e) && !e.altKey) {
+        e.preventDefault();
+        soundFx.play('repulsor');
+        setProtocolsOpen((v) => !v);
         return;
       }
 
@@ -646,7 +659,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isJarvisSpeaking, galaxyInspectorOpen, drawerOpen, commandPaletteOpen, diagnosticSweepOpen]);
+  }, [isJarvisSpeaking, galaxyInspectorOpen, drawerOpen, commandPaletteOpen, diagnosticSweepOpen, protocolsOpen]);
 
   const refreshVault = useCallback(async () => {
     const items = await getAllVaultItems();
@@ -3416,7 +3429,8 @@ export default function App() {
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* 60fps Holographic Live Helmet Visor HUD Overlay */}
           <LiveVisorHud
-            enabled={visorHudEnabled}
+            enabled={visorIntensity !== 'off'}
+            intensity={visorIntensity}
             persona={hudPersona}
             activeView={activeView}
             liveState={liveState}
@@ -3629,8 +3643,14 @@ export default function App() {
               }
               onOpenPlaylistVault={() => setIsPlaylistVaultOpen(true)}
               onOpenWidgetCreator={() => setWidgetCreatorOpen(true)}
-              visorEnabled={visorHudEnabled}
-              onToggleVisor={() => setVisorHudEnabled((v) => !v)}
+              visorEnabled={visorIntensity !== 'off'}
+              visorIntensity={visorIntensity}
+              onToggleVisor={cycleVisorIntensity}
+              onCycleVisorIntensity={cycleVisorIntensity}
+              onOpenProtocols={() => {
+                soundFx.play('repulsor');
+                setProtocolsOpen(true);
+              }}
               onRunDiagnosticScan={() => {
                 soundFx.play('target_lock');
                 setDiagnosticSweepOpen(true);
@@ -4316,13 +4336,6 @@ export default function App() {
       {/* Studio Keyboard Shortcuts Cheat-Sheet Modal */}
       <ShortcutsModal isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
-      {/* Draggable Live OS Telemetry HUD Widget */}
-      <FloatingTelemetryWidget
-        isOpen={telemetryOpen}
-        persona={hudPersona}
-        onClose={() => setTelemetryOpen(false)}
-      />
-
       {/* Persistent AI-Generated Custom HUD Widgets (saved across reloads) */}
       <PersistentHudWidgets
         widgets={persistentWidgets}
@@ -4369,7 +4382,6 @@ export default function App() {
         isOpen={radialMenuOpen}
         activeView={activeView}
         persona={hudPersona}
-        telemetryOpen={telemetryOpen}
         onClose={() => setRadialMenuOpen(false)}
         onNavigate={(view) => setActiveView(view)}
         onToggleAmbient={() => setAmbientHudOpen(true)}
@@ -4380,7 +4392,6 @@ export default function App() {
           }
           setHudLocked(true);
         }}
-        onToggleTelemetry={() => setTelemetryOpen((v) => !v)}
         onTogglePersona={() =>
           void switchAiPersona(getNextHudPersona(hudPersona))
         }
@@ -4474,6 +4485,36 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Stark Industries Protocol Matrix Modal */}
+      <StarkProtocolsModal
+        isOpen={protocolsOpen}
+        persona={hudPersona}
+        visorIntensity={visorIntensity}
+        onClose={() => setProtocolsOpen(false)}
+        onExecuteProtocol={(protocol: StarkProtocolId) => {
+          if (protocol === 'mark_vii_overdrive') {
+            setVisorIntensity((prev) => (prev === 'overdrive' ? 'standard' : 'overdrive'));
+          } else if (protocol === 'stealth_ops') {
+            setVisorIntensity('off');
+          } else if (protocol === 'diagnostic_sweep') {
+            setDiagnosticSweepOpen(true);
+          } else if (protocol === 'executive_sitrep') {
+            setActiveView('home');
+            void handleSubmitTypedMessage(
+              'Give me a sharp executive lab SITREP on my active Vault notes, open directives, and system readiness.'
+            );
+          } else if (protocol === 'ambient_standby') {
+            setAmbientHudOpen(true);
+          } else if (protocol === 'lockdown') {
+            if (liveState === 'connected' && !micMuted) {
+              liveClientRef.current?.mic.setMuted(true);
+              setMicMuted(true);
+            }
+            setHudLocked(true);
+          }
+        }}
+      />
 
       {/* Live System Diagnostic Sweep Modal */}
       <HudDiagnosticSweep

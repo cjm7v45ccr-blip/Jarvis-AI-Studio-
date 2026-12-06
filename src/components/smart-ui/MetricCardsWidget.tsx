@@ -30,7 +30,7 @@ export interface MetricCardsWidgetProps {
 }
 
 export function MetricCardsWidget({
-  title = 'System Telemetry & KPI Metrics',
+  title = 'Key Metrics',
   data,
   onAction,
   onClose,

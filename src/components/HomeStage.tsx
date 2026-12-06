@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AudioLines, Box, Calendar, CheckSquare, Code2, Eye, EyeOff, Film, Folder, Hand, Lock, Map as MapIcon, MessageSquare, Mic, MicOff, MoonStar, Network, Newspaper, Globe, ArrowUpRight, Plus, ShieldCheck, Sparkles, Volume2, Cpu, Copy, Check, BookmarkPlus, TrendingUp, Tag, Music, Pause, Play, Printer, SkipBack, SkipForward, Zap } from 'lucide-react';
+import { AudioLines, Box, Calendar, CheckSquare, Code2, Eye, EyeOff, Film, Flame, Folder, Hand, Layers, Lock, Map as MapIcon, MessageSquare, Mic, MicOff, MoonStar, Network, Newspaper, Globe, ArrowUpRight, Plus, ShieldCheck, Sparkles, Volume2, Cpu, Copy, Check, BookmarkPlus, TrendingUp, Tag, Music, Pause, Play, Printer, SkipBack, SkipForward, Zap } from 'lucide-react';
 import { mediaControl, type MediaState } from '../engine/mediaControl';
 import { JarvisMusicVisualizerPill } from './JarvisMusicVisualizerPill';
 import { HolographicWorldMap } from './HolographicWorldMap';
+import type { VisorIntensity } from './LiveVisorHud';
 import { soundFx } from '../engine/soundFx';
 import { getHudTheme, type HudPersona } from '../engine/hudTheme';
 import type {
@@ -65,8 +66,11 @@ interface HomeStageProps {
   onOpenPlaylistVault?: () => void;
   onOpenWidgetCreator?: () => void;
   visorEnabled?: boolean;
+  visorIntensity?: VisorIntensity;
   onToggleVisor?: () => void;
+  onCycleVisorIntensity?: () => void;
   onRunDiagnosticScan?: () => void;
+  onOpenProtocols?: () => void;
 }
 
 export function HomeStage({
@@ -110,8 +114,11 @@ export function HomeStage({
   onOpenPlaylistVault,
   onOpenWidgetCreator,
   visorEnabled = true,
+  visorIntensity = 'standard',
   onToggleVisor,
+  onCycleVisorIntensity,
   onRunDiagnosticScan,
+  onOpenProtocols,
 }: HomeStageProps) {
   const threadRef = useRef<HTMLDivElement | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -124,19 +131,6 @@ export function HomeStage({
 
   // Unified Tactical HUD State
   const [hudNow, setHudNow] = useState(() => new Date());
-  const [osTelemetry, setOsTelemetry] = useState<{
-    hostname: string;
-    arch: string;
-    cpuCores: number;
-    cpuPercent: number;
-    memUsedGb: number;
-    memTotalGb: number;
-    memPercent: number;
-    diskFreeGb?: number;
-    diskUsedPercent?: number;
-    processCount?: number;
-    uptimeSec: number;
-  } | null>(null);
   const [wavePoints, setWavePoints] = useState<number[]>(() =>
     Array.from({ length: 34 }, (_, i) => 0.34 + Math.sin(i * 0.45) * 0.16)
   );
@@ -148,28 +142,12 @@ export function HomeStage({
   const hudAccent = theme.accent;
   const hudAccentSoft = theme.soft;
   const hudAccentGlow = theme.glow;
+  const isOverdrive = visorIntensity === 'overdrive';
+  const isVisorActive = visorEnabled && visorIntensity !== 'off';
 
   useEffect(() => {
     const id = window.setInterval(() => setHudNow(new Date()), 1000);
     return () => window.clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const poll = async () => {
-      try {
-        const res = await fetch('/api/system/telemetry');
-        if (!res.ok) return;
-        const json = await res.json();
-        if (active && json.ok) setOsTelemetry(json);
-      } catch {}
-    };
-    void poll();
-    const id = window.setInterval(() => void poll(), 2000);
-    return () => {
-      active = false;
-      window.clearInterval(id);
-    };
   }, []);
 
   useEffect(() => {
@@ -179,10 +157,9 @@ export function HomeStage({
       if (t - lastPush > 140) {
         lastPush = t;
         const lvl = Math.max(getOutputLevel(), getInputLevel());
-        const cpuFactor = (osTelemetry?.cpuPercent ?? 24) / 100;
         const next = Math.max(
           0.12,
-          Math.min(0.92, 0.25 + cpuFactor * 0.28 + lvl * 0.55 + (Math.random() - 0.5) * 0.25)
+          Math.min(0.92, 0.28 + lvl * 0.6 + (Math.random() - 0.5) * 0.22)
         );
         setWavePoints((prev) => [...prev.slice(1), next]);
       }
@@ -190,7 +167,7 @@ export function HomeStage({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [getInputLevel, getOutputLevel, osTelemetry?.cpuPercent]);
+  }, [getInputLevel, getOutputLevel]);
 
   const rulerTicks = useMemo(() => {
     return Array.from({ length: 60 }).map((_, i) => {
@@ -663,52 +640,147 @@ export function HomeStage({
             background: `radial-gradient(circle at 65% 65%, ${hudAccentSoft} 0%, transparent 72%)`,
           }}
         />
+        {/* Holographic Stark Fiber-Optic Conduit Lines linking Core to Left & Right Wings */}
+        {!hasConversation && !coreOrbitOpen && isVisorActive && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1200 700"
+            preserveAspectRatio="none"
+            className="hidden lg:block pointer-events-none absolute inset-0 h-full w-full z-[6]"
+          >
+            {/* Left Wing Upper & Lower Conduits */}
+            <path
+              d="M 468 232 L 368 232 L 328 202 L 260 202"
+              fill="none"
+              stroke={hudAccent}
+              strokeOpacity={isOverdrive ? 0.36 : 0.2}
+              strokeWidth={isOverdrive ? 1.4 : 1}
+            />
+            <path
+              d="M 468 232 L 368 232 L 328 202 L 260 202"
+              fill="none"
+              stroke={hudAccent}
+              strokeOpacity={isOverdrive ? 0.85 : 0.55}
+              strokeWidth={isOverdrive ? 1.6 : 1.2}
+              className={
+                isJarvisSpeaking || isThinking || isOverdrive
+                  ? 'jarvis-conduit-dash-fast'
+                  : 'jarvis-conduit-dash'
+              }
+            />
+            <path
+              d="M 476 266 L 382 266 L 336 336 L 260 336"
+              fill="none"
+              stroke={hudAccent}
+              strokeOpacity={isOverdrive ? 0.28 : 0.14}
+              strokeWidth="1"
+            />
+            <circle cx="328" cy="202" r="2.8" fill={hudAccent} fillOpacity={isOverdrive ? 0.9 : 0.6} />
+            <circle cx="336" cy="336" r="2.2" fill={hudAccent} fillOpacity={isOverdrive ? 0.75 : 0.45} />
+
+            {/* Right Wing Upper & Lower Conduits */}
+            <path
+              d="M 732 232 L 832 232 L 872 202 L 940 202"
+              fill="none"
+              stroke={hudAccent}
+              strokeOpacity={isOverdrive ? 0.36 : 0.2}
+              strokeWidth={isOverdrive ? 1.4 : 1}
+            />
+            <path
+              d="M 732 232 L 832 232 L 872 202 L 940 202"
+              fill="none"
+              stroke={hudAccent}
+              strokeOpacity={isOverdrive ? 0.85 : 0.55}
+              strokeWidth={isOverdrive ? 1.6 : 1.2}
+              className={
+                isJarvisSpeaking || isThinking || isOverdrive
+                  ? 'jarvis-conduit-dash-fast'
+                  : 'jarvis-conduit-dash'
+              }
+            />
+            <path
+              d="M 724 266 L 818 266 L 864 336 L 940 336"
+              fill="none"
+              stroke={hudAccent}
+              strokeOpacity={isOverdrive ? 0.28 : 0.14}
+              strokeWidth="1"
+            />
+            <circle cx="872" cy="202" r="2.8" fill={hudAccent} fillOpacity={isOverdrive ? 0.9 : 0.6} />
+            <circle cx="864" cy="336" r="2.2" fill={hudAccent} fillOpacity={isOverdrive ? 0.75 : 0.45} />
+          </svg>
+        )}
+
         {/* Animated Concentric Tactical HUD Core + 20-Node Orbit centered on JarvisRing orb */}
         {!hasConversation && (
           <>
             <div className="absolute left-1/2 top-[calc(36%-24px)] -translate-x-1/2 -translate-y-1/2 flex items-center justify-center z-[45] pointer-events-none">
-              <div className="relative flex h-[320px] w-[320px] items-center justify-center">
-                {/* Audio-Reactive / Processing Expanding Shockwave Halo */}
+              <div className="relative flex h-[340px] w-[340px] items-center justify-center">
+                {/* Audio-Reactive / Processing / Overdrive Expanding Shockwave Halo */}
                 <motion.div
                   aria-hidden="true"
                   animate={
-                    isJarvisSpeaking || isThinking
-                      ? { scale: [0.88, 1.18, 1.24], opacity: [0.55, 0.16, 0] }
-                      : { scale: [0.97, 1.03, 0.97], opacity: [0.16, 0.28, 0.16] }
+                    isJarvisSpeaking || isThinking || isOverdrive
+                      ? { scale: [0.86, 1.2, 1.28], opacity: [0.62, 0.18, 0] }
+                      : { scale: [0.96, 1.04, 0.96], opacity: [0.18, 0.34, 0.18] }
                   }
                   transition={{
-                    duration: isJarvisSpeaking || isThinking ? 1.55 : 4.2,
+                    duration: isJarvisSpeaking || isThinking ? 1.4 : isOverdrive ? 2.1 : 4.0,
                     repeat: Infinity,
                     ease: 'easeOut',
                   }}
                   className="pointer-events-none absolute inset-6 rounded-full border"
                   style={{
                     borderColor: hudAccent,
-                    boxShadow: `0 0 28px ${hudAccentSoft}, inset 0 0 24px ${hudAccentSoft}`,
+                    boxShadow: `0 0 34px ${hudAccentGlow}, inset 0 0 26px ${hudAccentSoft}`,
                   }}
                 />
+                {/* Secondary Offset Shockwave Ring when Speaking / Thinking / Overdrive */}
+                {(isJarvisSpeaking || isThinking || isOverdrive) && (
+                  <motion.div
+                    aria-hidden="true"
+                    animate={{ scale: [0.84, 1.26], opacity: [0.46, 0] }}
+                    transition={{
+                      duration: isJarvisSpeaking || isThinking ? 1.4 : 2.1,
+                      delay: 0.65,
+                      repeat: Infinity,
+                      ease: 'easeOut',
+                    }}
+                    className="pointer-events-none absolute inset-8 rounded-full border"
+                    style={{ borderColor: hudAccent }}
+                  />
+                )}
                 {/* Rotating Conic Radar Sweep */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-4 rounded-full opacity-28 transition-opacity duration-300"
+                  className={`pointer-events-none absolute inset-4 rounded-full transition-opacity duration-300 ${
+                    isOverdrive ? 'opacity-45' : 'opacity-30'
+                  }`}
                   style={{
-                    background: `conic-gradient(from 0deg, transparent 0deg, ${hudAccent} 34deg, transparent 78deg)`,
-                    animation: `jarvis-spin-slow ${isThinking || isJarvisSpeaking ? '3.6s' : '9s'} linear infinite`,
+                    background: `conic-gradient(from 0deg, transparent 0deg, ${hudAccent} 36deg, transparent 84deg)`,
+                    animation: `jarvis-spin-slow ${isThinking || isJarvisSpeaking ? '3.2s' : isOverdrive ? '5.2s' : '8.5s'} linear infinite`,
                     maskImage: 'radial-gradient(circle, transparent 42%, black 66%, transparent 72%)',
                     WebkitMaskImage: 'radial-gradient(circle, transparent 42%, black 66%, transparent 72%)',
                   }}
                 />
                 <svg viewBox="0 0 400 400" className="pointer-events-none absolute inset-0 h-full w-full">
-                  {/* Cardinal Precision Azimuth Brackets */}
-                  <g opacity="0.58">
-                    <line x1="200" y1="10" x2="200" y2="21" stroke={hudAccent} strokeWidth="1.6" />
-                    <line x1="200" y1="379" x2="200" y2="390" stroke={hudAccent} strokeWidth="1.6" />
-                    <line x1="10" y1="200" x2="21" y2="200" stroke={hudAccent} strokeWidth="1.6" />
-                    <line x1="379" y1="200" x2="390" y2="200" stroke={hudAccent} strokeWidth="1.6" />
-                    <path d="M 192 14 L 200 10 L 208 14" fill="none" stroke={hudAccent} strokeWidth="1.1" />
-                    <path d="M 192 386 L 200 390 L 208 386" fill="none" stroke={hudAccent} strokeWidth="1.1" />
+                  {/* Cardinal Precision Azimuth Brackets + Overdrive Degree Markers */}
+                  <g opacity={isOverdrive ? '0.88' : '0.62'}>
+                    <line x1="200" y1="8" x2="200" y2="20" stroke={hudAccent} strokeWidth="1.7" />
+                    <line x1="200" y1="380" x2="200" y2="392" stroke={hudAccent} strokeWidth="1.7" />
+                    <line x1="8" y1="200" x2="20" y2="200" stroke={hudAccent} strokeWidth="1.7" />
+                    <line x1="380" y1="200" x2="392" y2="200" stroke={hudAccent} strokeWidth="1.7" />
+                    <path d="M 192 13 L 200 8 L 208 13" fill="none" stroke={hudAccent} strokeWidth="1.2" />
+                    <path d="M 192 387 L 200 392 L 208 387" fill="none" stroke={hudAccent} strokeWidth="1.2" />
+                    {isOverdrive && (
+                      <>
+                        <text x="200" y="34" textAnchor="middle" fill={hudAccent} fontSize="8" fontFamily="JetBrains Mono, monospace" opacity="0.8">000</text>
+                        <text x="366" y="203" textAnchor="middle" fill={hudAccent} fontSize="8" fontFamily="JetBrains Mono, monospace" opacity="0.8">090</text>
+                        <text x="200" y="372" textAnchor="middle" fill={hudAccent} fontSize="8" fontFamily="JetBrains Mono, monospace" opacity="0.8">180</text>
+                        <text x="34" y="203" textAnchor="middle" fill={hudAccent} fontSize="8" fontFamily="JetBrains Mono, monospace" opacity="0.8">270</text>
+                      </>
+                    )}
                   </g>
-                  <g style={{ transformOrigin: '200px 200px', animation: 'jarvis-spin-slow 60s linear infinite' }}>
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isOverdrive ? '36s' : '60s'} linear infinite` }}>
                     {rulerTicks.map((t, idx) => (
                       <line
                         key={idx}
@@ -717,31 +789,31 @@ export function HomeStage({
                         x2={t.x2}
                         y2={t.y2}
                         stroke={hudAccent}
-                        strokeOpacity={t.isMajor ? 0.58 : 0.2}
-                        strokeWidth={t.isMajor ? 1.4 : 1}
+                        strokeOpacity={t.isMajor ? (isOverdrive ? 0.78 : 0.6) : 0.24}
+                        strokeWidth={t.isMajor ? 1.5 : 1}
                       />
                     ))}
                   </g>
-                  <g style={{ transformOrigin: '200px 200px', animation: 'jarvis-spin-slow 32s linear infinite' }}>
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isOverdrive ? '18s' : '32s'} linear infinite` }}>
                     <circle
                       cx="200"
                       cy="200"
                       r="156"
                       fill="none"
                       stroke={hudAccent}
-                      strokeOpacity="0.5"
+                      strokeOpacity={isOverdrive ? '0.68' : '0.52'}
                       strokeWidth="2"
                       strokeDasharray="68 22 18 22"
                     />
                   </g>
-                  <g style={{ transformOrigin: '200px 200px', animation: 'jarvis-spin-reverse 20s linear infinite' }}>
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-reverse ${isOverdrive ? '12s' : '20s'} linear infinite` }}>
                     <circle
                       cx="200"
                       cy="200"
                       r="132"
                       fill="none"
                       stroke={hudAccent}
-                      strokeOpacity="0.34"
+                      strokeOpacity={isOverdrive ? '0.52' : '0.36'}
                       strokeWidth="1.4"
                       strokeDasharray="40 18 10 18"
                     />
@@ -854,7 +926,7 @@ export function HomeStage({
                 coreOrbitOpen ? 'top-[calc(36%+234px)]' : 'top-[calc(36%+176px)]'
               }`}
             >
-              <div className="jarvis-glass inline-flex items-center gap-0.5 rounded-2xl p-1">
+              <div className="jarvis-hud-plate inline-flex items-center gap-0.5 rounded-2xl p-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -908,6 +980,19 @@ export function HomeStage({
                 <button
                   type="button"
                   onClick={() => {
+                    soundFx.play('repulsor');
+                    onOpenProtocols?.();
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#A2B7CE] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                  title="Open Stark Protocol Matrix (Shift+P)"
+                >
+                  <Layers className="h-3.5 w-3.5" style={{ color: hudAccent }} />
+                  <span>Protocols</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     soundFx.play('target_lock');
                     onRunDiagnosticScan?.();
                   }}
@@ -921,27 +1006,34 @@ export function HomeStage({
                 <button
                   type="button"
                   onClick={() => {
-                    soundFx.play('hud_click');
-                    onToggleVisor?.();
+                    soundFx.play(isOverdrive ? 'hud_click' : 'repulsor');
+                    if (onCycleVisorIntensity) onCycleVisorIntensity();
+                    else onToggleVisor?.();
                   }}
                   style={
-                    visorEnabled
-                      ? { backgroundColor: hudAccentSoft, color: hudAccent }
+                    isVisorActive
+                      ? {
+                          backgroundColor: isOverdrive ? `${hudAccent}2b` : hudAccentSoft,
+                          color: hudAccent,
+                          boxShadow: isOverdrive ? `0 0 16px -4px ${hudAccentGlow}` : undefined,
+                        }
                       : undefined
                   }
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    visorEnabled
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                    isVisorActive
                       ? ''
                       : 'text-[#A2B7CE] hover:bg-white/[0.06] hover:text-white'
                   }`}
-                  title={visorEnabled ? 'Disable Live Visor HUD overlay' : 'Enable Live Visor HUD overlay'}
+                  title="Cycle Visor Mode: Standard → Overdrive → Off"
                 >
-                  {visorEnabled ? (
+                  {isOverdrive ? (
+                    <Flame className="h-3.5 w-3.5" />
+                  ) : isVisorActive ? (
                     <Eye className="h-3.5 w-3.5" />
                   ) : (
                     <EyeOff className="h-3.5 w-3.5" />
                   )}
-                  <span>Visor</span>
+                  <span>{isOverdrive ? 'Overdrive' : isVisorActive ? 'Visor' : 'Visor Off'}</span>
                 </button>
 
                 <button
@@ -987,16 +1079,17 @@ export function HomeStage({
         {/* Empty Screen Flex Spacer to keep the bottom input bar grounded */}
         {!hasConversation && <div className="flex-1 w-full pointer-events-none" />}
 
-          {/* Empty Screen: Left Signal Activity + Clock + Executive Sitrep */}
+          {/* Empty Screen: Left Signal Activity + Clock + Executive Sitrep (3D Helmet Perspective) */}
           {!hasConversation && (
             <motion.div
-              initial={{ opacity: 0, x: -24 }}
-              animate={{ opacity: coreOrbitOpen ? 0.16 : 1, x: 0 }}
-              transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+              initial={{ opacity: 0, x: -28, rotateY: 14 }}
+              animate={{ opacity: coreOrbitOpen ? 0.16 : 1, x: 0, rotateY: isOverdrive ? 9 : isVisorActive ? 5 : 0 }}
+              transition={{ duration: 0.52, ease: [0.16, 1, 0.3, 1] }}
+              style={{ transformPerspective: 1100, transformOrigin: 'left center' }}
               className="hidden lg:flex absolute left-6 xl:left-9 top-[43%] -translate-y-1/2 w-[232px] xl:w-[276px] flex-col gap-3.5 z-10"
             >
               {/* Live Signal Waveform Card */}
-              <div className="jarvis-glass rounded-2xl p-4">
+              <div className="jarvis-hud-plate rounded-2xl p-4">
                 <div className="mb-2.5 flex items-center justify-between font-mono text-[10.5px] text-[#7F96B1] tabular-nums">
                   <span>
                     In{' '}
@@ -1068,7 +1161,7 @@ export function HomeStage({
                     'Jarvis, give me an ambient lab SITREP on my active projects, hardware blockers, and system readiness.'
                   )
                 }
-                className="jarvis-glass group flex items-center justify-between rounded-2xl px-4 py-3 text-left hover:border-white/[0.16] transition-all cursor-pointer"
+                className="jarvis-hud-plate group flex items-center justify-between rounded-2xl px-4 py-3 text-left transition-all cursor-pointer"
               >
                 <div>
                   <div className="font-display text-xs font-semibold text-[#EEF5FD] group-hover:text-white">
@@ -1087,7 +1180,7 @@ export function HomeStage({
 
               {/* Live Now Playing Card (shown whenever music/video is loaded) */}
               {media.currentTrack && (
-                <div className="jarvis-glass relative flex flex-col rounded-2xl p-4 animate-in fade-in slide-in-from-left-4 duration-300">
+                <div className="jarvis-hud-plate relative flex flex-col rounded-2xl p-4 animate-in fade-in slide-in-from-left-4 duration-300">
                   <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
                     <div className="flex items-center gap-2">
                       <JarvisMusicVisualizerPill isPlaying={media.isPlaying} variant="inline" />
@@ -1182,80 +1275,16 @@ export function HomeStage({
             </motion.div>
           )}
 
-          {/* Empty Screen: Right System Telemetry + World Map */}
+          {/* Empty Screen: Right Holographic World Map Wing (3D Helmet Perspective) */}
           {!hasConversation && (
             <motion.div
-              initial={{ opacity: 0, x: 24 }}
-              animate={{ opacity: coreOrbitOpen ? 0.16 : 1, x: 0 }}
-              transition={{ duration: 0.48, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+              initial={{ opacity: 0, x: 28, rotateY: -14 }}
+              animate={{ opacity: coreOrbitOpen ? 0.16 : 1, x: 0, rotateY: isOverdrive ? -9 : isVisorActive ? -5 : 0 }}
+              transition={{ duration: 0.52, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+              style={{ transformPerspective: 1100, transformOrigin: 'right center' }}
               className="hidden lg:flex absolute right-6 xl:right-9 top-[43%] -translate-y-1/2 w-[238px] xl:w-[288px] flex-col gap-3.5 z-10"
             >
-              {/* Card 1: System Telemetry Plate */}
-              <div className="jarvis-glass rounded-2xl p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: hudAccent }} />
-                  <span className="font-display text-[11px] font-medium tracking-[0.06em] text-[#DCE8F6]">
-                    System Telemetry
-                  </span>
-                </div>
-
-                <div className="space-y-2.5 font-mono text-[10.5px] tabular-nums">
-                  {[
-                    {
-                      label: `CPU · ${osTelemetry?.cpuCores ?? '--'} cores`,
-                      pct: osTelemetry?.cpuPercent ?? 0,
-                    },
-                    {
-                      label: `Memory · ${osTelemetry?.memUsedGb ?? '--'} / ${osTelemetry?.memTotalGb ?? '--'} GB`,
-                      pct: osTelemetry?.memPercent ?? 0,
-                    },
-                    {
-                      label: `Disk · ${osTelemetry?.diskFreeGb ?? '--'} GB free`,
-                      pct: osTelemetry?.diskUsedPercent ?? 0,
-                    },
-                  ].map((row) => {
-                    const filled = Math.round((Math.max(0, Math.min(100, row.pct)) / 100) * 26);
-                    return (
-                      <div key={row.label}>
-                        <div className="mb-1 flex justify-between text-[#88A0BB]">
-                          <span>{row.label}</span>
-                          <span className="text-[#EEF5FD] font-medium">{row.pct}%</span>
-                        </div>
-                        <div className="flex items-center gap-[2px]">
-                          {Array.from({ length: 26 }).map((_, idx) => (
-                            <span
-                              key={idx}
-                              style={{
-                                backgroundColor: idx < filled ? hudAccent : 'rgba(255,255,255,0.07)',
-                                opacity: idx < filled ? 0.92 : 1,
-                                boxShadow: idx < filled ? `0 0 6px ${hudAccentGlow}` : undefined,
-                              }}
-                              className="h-[5px] flex-1 rounded-[1.5px] transition-all duration-300"
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-3.5 flex items-center justify-between border-t border-white/[0.07] pt-2.5 font-mono tabular-nums">
-                  <div>
-                    <div className="text-[10px] text-[#6B829D]">Uptime</div>
-                    <div className="text-xs font-medium text-[#E5EFFA]">
-                      {osTelemetry
-                        ? `${Math.floor(osTelemetry.uptimeSec / 86400)}d ${Math.floor((osTelemetry.uptimeSec % 86400) / 3600)}h`
-                        : '--'}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[10px] text-[#6B829D]">Processes</div>
-                    <div className="text-xs font-medium text-[#E5EFFA]">{osTelemetry?.processCount ?? '--'}</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 2: Real D3 + TopoJSON Holographic World Map */}
+              {/* Real D3 + TopoJSON Holographic World Map */}
               <HolographicWorldMap
                 persona={persona}
                 compact

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
   CheckSquare,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { DownloadableFile, VaultFolder, VaultItem } from '../types/jarvis';
 import { triggerBrowserDownload } from '../engine/toolExecutor';
+import { soundFx } from '../engine/soundFx';
 import { ModernAIMessage } from './smart-ui/MarkdownMessage';
 
 interface VaultPanelProps {
@@ -222,6 +224,7 @@ export function VaultPanel({
 
   const handleSaveEdit = async () => {
     if (!activeItem) return;
+    soundFx.play('target_lock');
     await onSaveItem({
       ...activeItem,
       content: draftContent,
@@ -255,6 +258,7 @@ export function VaultPanel({
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
+    soundFx.play('target_lock');
     await onCreateNote(newFolder, newTitle.trim(), newBody.trim() || `# ${newTitle.trim()}\n`);
     setNewTitle('');
     setNewBody('');
@@ -262,8 +266,14 @@ export function VaultPanel({
   };
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[#04070D] text-[#EEF4FC]">
-      {/* Left Directory Rail */}
+    <div
+      className="relative flex h-full w-full overflow-hidden bg-[#04070D] text-[#EEF4FC]"
+      style={{
+        backgroundImage:
+          'radial-gradient(ellipse 80% 42% at 68% -8%, var(--hud-accent-soft) 0%, transparent 64%)',
+      }}
+    >
+      {/* Left Holographic Directory Rail */}
       <aside
         onDragOver={(e) => {
           e.preventDefault();
@@ -281,38 +291,54 @@ export function VaultPanel({
             onUploadFiles(e.dataTransfer.files);
           }
         }}
-        className="relative flex w-[320px] lg:w-[348px] shrink-0 flex-col border-r border-white/[0.07] bg-[#050912]"
+        className="relative flex w-[320px] lg:w-[356px] shrink-0 flex-col border-r border-white/[0.08] bg-[#050A14]/88 backdrop-blur-xl"
       >
-        {/* Drag-over Drop Overlay */}
-        {isDraggingOver && (
-          <div className="pointer-events-none absolute inset-2 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--hud-accent)]/70 bg-[#050C18]/92 backdrop-blur-md">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--hud-accent)]/15 border border-[var(--hud-accent)]/35 text-[var(--hud-accent)]">
-              <Upload className="h-5 w-5" />
-            </div>
-            <span className="text-xs font-medium text-[#EEF5FD]">Drop files to ingest into Vault</span>
-          </div>
-        )}
+        {/* Drag-over Holographic Ingestion Portal */}
+        <AnimatePresence>
+          {isDraggingOver && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.97 }}
+              className="pointer-events-none absolute inset-2.5 z-30 flex flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-[var(--hud-accent)] bg-[#040B17]/94 backdrop-blur-md"
+              style={{ boxShadow: 'inset 0 0 42px var(--hud-accent-soft)' }}
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--hud-accent)]/18 border border-[var(--hud-accent)]/45 text-[var(--hud-accent)]">
+                <Upload className="h-5 w-5" />
+              </div>
+              <span className="font-mono text-xs tracking-wide text-[#EEF5FD]">
+                Drop files to ingest into Vault
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Top Directory Header */}
-        <div className="border-b border-white/[0.07] px-4 pt-4 pb-3.5 bg-[#060B15]/85">
+        <div className="border-b border-white/[0.08] px-4 pt-4 pb-3.5 bg-[#060C18]/80">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-baseline gap-2 min-w-0">
-              <h2 className="font-display text-[15px] font-semibold tracking-tight text-[#F2F7FD] truncate">
-                Neural Vault
-              </h2>
-              <span className="font-mono text-[11px] text-[#6F86A1] tabular-nums">
-                {items.length}
-              </span>
+            <div className="min-w-0">
+              <div className="font-mono text-[9.5px] tracking-[0.2em] uppercase text-[var(--hud-accent)]">
+                Archive Core
+              </div>
+              <div className="mt-0.5 flex items-baseline gap-2">
+                <h2 className="font-display text-base font-semibold tracking-tight text-[#F2F7FD] truncate">
+                  Neural Vault
+                </h2>
+                <span className="font-mono text-[11px] text-[#7D95B0] tabular-nums">
+                  {items.length}
+                </span>
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
+                  soundFx.play('hud_click');
                   setCreatingNote(true);
                   setEditing(false);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.09] bg-white/[0.04] px-2.5 py-1.5 text-[11.5px] font-medium text-[#DCE8F6] hover:border-[var(--hud-accent)]/40 hover:bg-[var(--hud-accent)]/10 hover:text-white transition-all cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-[11.5px] font-medium text-[#DCE8F6] hover:border-[var(--hud-accent)]/45 hover:bg-[var(--hud-accent)]/12 hover:text-white transition-all cursor-pointer"
                 title="Create a new knowledge note"
               >
                 <Plus className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
@@ -321,8 +347,12 @@ export function VaultPanel({
               <button
                 type="button"
                 disabled={uploadingFiles}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  soundFx.play('hud_click');
+                  fileInputRef.current?.click();
+                }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--hud-accent)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#04070D] hover:brightness-110 disabled:opacity-50 transition-all cursor-pointer"
+                style={{ boxShadow: '0 0 18px -4px var(--hud-accent-glow)' }}
                 title="Upload documents, code, spreadsheets, or images"
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -351,7 +381,7 @@ export function VaultPanel({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter files, tags, or content…"
-              className="w-full rounded-xl border border-white/[0.08] bg-[#080F1C] py-2 pr-8 pl-9 text-xs text-[#EEF5FD] placeholder:text-[#607791] focus:border-[var(--hud-accent)]/50 focus:outline-none transition-colors"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#070E1C]/90 py-2 pr-8 pl-9 text-xs text-[#EEF5FD] placeholder:text-[#607791] focus:border-[var(--hud-accent)]/55 focus:outline-none transition-colors"
             />
             {query && (
               <button
@@ -374,11 +404,14 @@ export function VaultPanel({
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() => setActiveCategory(cat.id)}
+                  onClick={() => {
+                    soundFx.play('hud_click');
+                    setActiveCategory(cat.id);
+                  }}
                   className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all cursor-pointer ${
                     isActive
-                      ? 'border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/14 text-[var(--hud-accent)]'
-                      : 'border border-transparent text-[#7D93AD] hover:bg-white/[0.04] hover:text-slate-200'
+                      ? 'border border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/16 text-[var(--hud-accent)]'
+                      : 'border border-transparent text-[#7D93AD] hover:bg-white/[0.05] hover:text-slate-200'
                   }`}
                 >
                   <Icon className="h-3 w-3" />
@@ -389,18 +422,18 @@ export function VaultPanel({
           </div>
 
           {/* Compact Selection / Batch Bar */}
-          <div className="mt-2.5 flex items-center justify-between pt-2 border-t border-white/[0.05] text-[11px]">
+          <div className="mt-2.5 flex items-center justify-between pt-2 border-t border-white/[0.06] text-[11px]">
             <button
               type="button"
               onClick={toggleSelectAll}
               className="flex items-center gap-1.5 text-[#7c94aa] hover:text-white cursor-pointer transition-colors"
             >
               {selectedIds.size > 0 && selectedIds.size === filteredItems.length ? (
-                <CheckSquare className="h-3.5 w-3.5 text-[#38d9f5]" />
+                <CheckSquare className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
               ) : (
                 <SquareIcon className="h-3.5 w-3.5" />
               )}
-              <span>
+              <span className="font-mono text-[10.5px] tabular-nums">
                 {selectedIds.size > 0
                   ? `${selectedIds.size} selected`
                   : `${filteredItems.length} ${filteredItems.length === 1 ? 'item' : 'items'}`}
@@ -413,8 +446,8 @@ export function VaultPanel({
                   <button
                     type="button"
                     onClick={handleBatchAttach}
-                    className="inline-flex items-center gap-1 rounded-md bg-[#38d9f5]/15 border border-[#38d9f5]/30 px-2 py-0.5 text-[11px] font-medium text-[#7ceeff] hover:bg-[#38d9f5]/25 transition-colors cursor-pointer"
-                    title="Attach selected files to J.A.R.V.I.S. chat"
+                    className="inline-flex items-center gap-1 rounded-md bg-[var(--hud-accent)]/15 border border-[var(--hud-accent)]/35 px-2 py-0.5 text-[11px] font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/25 transition-colors cursor-pointer"
+                    title="Attach selected files to chat"
                   >
                     <Send className="h-2.5 w-2.5" />
                     <span>Attach</span>
@@ -454,17 +487,17 @@ export function VaultPanel({
         </div>
 
         {/* File List */}
-        <div className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-1">
+        <div className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-1 chat-scroll-area">
           {filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 px-4 text-center gap-2">
-              <FolderOpen className="h-7 w-7 text-[#38d9f5]/30" />
-              <p className="text-xs text-[#698096]">
+              <FolderOpen className="h-7 w-7 text-[var(--hud-accent)]/40" />
+              <p className="text-xs text-[#738AA5]">
                 {query ? `No files matched "${query}".` : 'No files in this category yet.'}
               </p>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="mt-1 text-[11px] font-medium text-[#38d9f5] hover:text-[#7ceeff] cursor-pointer"
+                className="mt-1 text-[11px] font-medium text-[var(--hud-accent)] hover:underline cursor-pointer"
               >
                 Upload or drop files here
               </button>
@@ -480,6 +513,7 @@ export function VaultPanel({
                 <div
                   key={item.id}
                   onClick={() => {
+                    soundFx.play('hud_click');
                     setCreatingNote(false);
                     setEditing(false);
                     setConfirmSingleDelete(false);
@@ -487,11 +521,18 @@ export function VaultPanel({
                   }}
                   className={`group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 transition-all cursor-pointer border ${
                     selected
-                      ? 'border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/[0.09]'
-                      : 'border-transparent hover:border-white/[0.06] hover:bg-white/[0.035]'
+                      ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/[0.11] shadow-[0_0_20px_-8px_var(--hud-accent-soft)]'
+                      : 'border-transparent hover:border-white/[0.07] hover:bg-white/[0.04]'
                   }`}
                 >
-                  {/* Select Checkbox */}
+                  {/* Illuminated Active Light-Bar */}
+                  {selected && (
+                    <span
+                      className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r-full bg-[var(--hud-accent)]"
+                      style={{ boxShadow: '0 0 10px var(--hud-accent-glow)' }}
+                    />
+                  )}
+
                   <button
                     type="button"
                     onClick={(e) => toggleSelectId(item.id, e)}
@@ -509,12 +550,11 @@ export function VaultPanel({
                     )}
                   </button>
 
-                  {/* Thumbnail or Type Icon */}
                   <div
-                    className={`h-8 w-8 shrink-0 rounded-lg border flex items-center justify-center overflow-hidden ${
+                    className={`h-8 w-8 shrink-0 rounded-lg border flex items-center justify-center overflow-hidden transition-colors ${
                       selected
-                        ? 'border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 text-[var(--hud-accent)]'
-                        : 'border-white/[0.07] bg-[#080F1C] text-[#7389A2]'
+                        ? 'border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/15 text-[var(--hud-accent)]'
+                        : 'border-white/[0.08] bg-[#081020] text-[#7389A2]'
                     }`}
                   >
                     {item.previewDataUrl ? (
@@ -524,28 +564,29 @@ export function VaultPanel({
                     )}
                   </div>
 
-                  {/* Title & Concise Metadata */}
                   <div className="min-w-0 flex-1">
                     <div className={`truncate text-xs font-medium ${selected ? 'text-white' : 'text-[#DCE8F6]'}`}>
                       {item.title}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-[#68809B] font-mono tabular-nums">
-                      <span>{ext || (item.kind === 'upload' ? 'FILE' : 'MD')}</span>
+                      <span className={selected ? 'text-[var(--hud-accent)]' : ''}>
+                        {ext || (item.kind === 'upload' ? 'FILE' : 'MD')}
+                      </span>
                       <span>·</span>
                       <span>{formatBytes(item.size)}</span>
                     </div>
                   </div>
 
-                  {/* Quick Attach to Chat */}
                   {onAttachToChat && (
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        soundFx.play('hud_click');
                         onAttachToChat([item]);
                       }}
                       title="Attach to chat"
-                      className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-[#758EA8] hover:bg-[var(--hud-accent)]/14 hover:text-[var(--hud-accent)] transition-all cursor-pointer"
+                      className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-[#758EA8] hover:bg-[var(--hud-accent)]/16 hover:text-[var(--hud-accent)] transition-all cursor-pointer"
                     >
                       <Send className="h-3 w-3" />
                     </button>
@@ -558,13 +599,13 @@ export function VaultPanel({
 
         {/* Downloads Tray */}
         {downloads.length > 0 && (
-          <div className="border-t border-white/[0.06] px-3 py-2.5 bg-[#040913]">
+          <div className="border-t border-white/[0.07] px-3 py-2.5 bg-[#040913]/95">
             <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#9cb5cb]">
-              <span className="flex items-center gap-1.5 text-[#38d9f5]">
+              <span className="flex items-center gap-1.5 text-[var(--hud-accent)]">
                 <Download className="h-3.5 w-3.5" />
                 <span>Generated Artifacts</span>
               </span>
-              <span className="font-mono tabular-nums text-[#5d7c8f]">{downloads.length}</span>
+              <span className="font-mono tabular-nums text-[#6B849E]">{downloads.length}</span>
             </div>
             <div className="max-h-28 space-y-1 overflow-y-auto">
               {downloads.map((dl) => (
@@ -572,10 +613,10 @@ export function VaultPanel({
                   key={dl.id}
                   type="button"
                   onClick={() => triggerBrowserDownload(dl)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#07101c] px-2.5 py-1.5 text-left text-[11px] text-slate-300 hover:border-[#38d9f5]/35 hover:text-white transition-all cursor-pointer"
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#07101c] px-2.5 py-1.5 text-left text-[11px] text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-all cursor-pointer"
                 >
                   <span className="truncate font-mono">{dl.filename}</span>
-                  <Download className="h-3 w-3 shrink-0 text-[#38d9f5]" />
+                  <Download className="h-3 w-3 shrink-0 text-[var(--hud-accent)]" />
                 </button>
               ))}
             </div>
@@ -583,23 +624,32 @@ export function VaultPanel({
         )}
       </aside>
 
-      {/* Right Stage: Document Inspector / Editor */}
-      <section className="flex flex-1 flex-col overflow-hidden bg-[#03060B]">
+      {/* Right Holographic Document Stage */}
+      <section className="flex flex-1 flex-col overflow-hidden bg-transparent">
         {creatingNote ? (
-          <form onSubmit={handleCreateSubmit} className="flex h-full flex-col gap-4 p-6 lg:p-8 max-w-4xl mx-auto w-full">
-            <div className="flex items-center justify-between border-b border-white/[0.06] pb-4">
+          <motion.form
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            onSubmit={handleCreateSubmit}
+            className="flex h-full flex-col gap-4 p-6 lg:p-8 max-w-4xl mx-auto w-full"
+          >
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
               <div>
-                <h3 className="font-display text-lg font-semibold text-[#f0f6fc]">
+                <div className="font-mono text-[10px] tracking-[0.18em] uppercase text-[var(--hud-accent)]">
+                  Vault Synthesis
+                </div>
+                <h3 className="mt-0.5 font-display text-lg font-semibold text-[#f0f6fc]">
                   New Knowledge Note
                 </h3>
-                <p className="text-xs text-[#6f879d] mt-0.5">
-                  Saved to IndexedDB and linked into the 3D Knowledge Galaxy.
+                <p className="text-xs text-[#758DA6] mt-0.5">
+                  Saved to IndexedDB and linked directly into the 3D Knowledge Galaxy.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCreatingNote(false)}
-                className="rounded-lg border border-white/[0.08] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.04] hover:text-white cursor-pointer"
+                className="rounded-lg border border-white/[0.09] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.05] hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
@@ -612,7 +662,7 @@ export function VaultPanel({
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Note title..."
                 autoFocus
-                className="flex-1 rounded-xl border border-white/[0.08] bg-[#060c17] px-4 py-2.5 text-sm text-slate-100 placeholder:text-[#556d82] focus:border-[#38d9f5]/50 focus:outline-none"
+                className="flex-1 rounded-xl border border-white/[0.09] bg-[#060D1A]/90 px-4 py-2.5 text-sm text-slate-100 placeholder:text-[#556d82] focus:border-[var(--hud-accent)]/55 focus:outline-none"
                 required
               />
               <div className="flex items-center gap-2">
@@ -625,7 +675,7 @@ export function VaultPanel({
                       setNewFolder(e.target.value as VaultFolder);
                     }
                   }}
-                  className="rounded-xl border border-white/[0.08] bg-[#060c17] px-3.5 py-2.5 text-xs font-mono text-slate-200 focus:border-[#38d9f5]/50 focus:outline-none"
+                  className="rounded-xl border border-white/[0.09] bg-[#060D1A]/90 px-3.5 py-2.5 text-xs font-mono text-slate-200 focus:border-[var(--hud-accent)]/55 focus:outline-none"
                 >
                   {allCategories.map((cat) => (
                     <option key={cat} value={cat}>
@@ -650,12 +700,12 @@ export function VaultPanel({
                       }}
                       placeholder="Category name..."
                       autoFocus
-                      className="w-36 rounded-xl border border-[#38d9f5]/40 bg-[#060c17] px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-[#556d82] focus:outline-none"
+                      className="w-36 rounded-xl border border-[var(--hud-accent)]/45 bg-[#060D1A] px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-[#556d82] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={handleAddCustomCategory}
-                      className="rounded-xl bg-[#38d9f5]/20 border border-[#38d9f5]/40 px-2.5 py-2 text-[11px] font-mono text-[#7ceeff] hover:bg-[#38d9f5]/30 cursor-pointer"
+                      className="rounded-xl bg-[var(--hud-accent)]/20 border border-[var(--hud-accent)]/45 px-2.5 py-2 text-[11px] font-mono text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/30 cursor-pointer"
                     >
                       Add
                     </button>
@@ -668,30 +718,33 @@ export function VaultPanel({
               value={newBody}
               onChange={(e) => setNewBody(e.target.value)}
               placeholder="Write markdown content. Use [[note-name]] to link nodes in the 3D Knowledge Galaxy..."
-              className="flex-1 resize-none rounded-2xl border border-white/[0.07] bg-[#060c17] p-5 font-mono text-xs leading-relaxed text-slate-200 placeholder:text-[#4e6478] focus:border-[#38d9f5]/50 focus:outline-none"
+              className="jarvis-hud-plate flex-1 resize-none rounded-2xl p-5 font-mono text-xs leading-relaxed text-slate-200 placeholder:text-[#4e6478] focus:outline-none"
             />
 
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#38d9f5] px-5 py-2.5 text-xs font-semibold text-[#03121a] hover:bg-[#5ce3fa] shadow-[0_0_18px_rgba(56,217,245,0.28)] transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--hud-accent)] px-5 py-2.5 text-xs font-semibold text-[#04070D] hover:brightness-110 transition-all cursor-pointer"
+                style={{ boxShadow: '0 0 22px -4px var(--hud-accent-glow)' }}
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>Save to Vault</span>
               </button>
             </div>
-          </form>
+          </motion.form>
         ) : activeItem ? (
           <>
-            {/* Sleek Sticky Document Header */}
-            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] bg-[#060B15]/88 backdrop-blur-md px-6 lg:px-8 py-4">
+            {/* Illuminated Sticky Document Header */}
+            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] bg-[#060C18]/84 backdrop-blur-xl px-6 lg:px-8 py-4">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-[#738AA5]">
-                  <span className="truncate max-w-[260px]">{activeItem.path}</span>
+                  <span className="truncate max-w-[260px] text-[var(--hud-accent)]/90">{activeItem.path}</span>
                   <span>·</span>
                   <span className="tabular-nums whitespace-nowrap">{formatBytes(activeItem.size)}</span>
                   <span>·</span>
-                  <span className="whitespace-nowrap">Updated {new Date(activeItem.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span className="whitespace-nowrap">
+                    Updated {new Date(activeItem.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
                   {activeItem.tags && activeItem.tags.length > 0 && (
                     <>
                       <span>·</span>
@@ -707,9 +760,9 @@ export function VaultPanel({
                 </h3>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2 flex-wrap">
                 {!editing && (
-                  <div className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#080F1C] p-0.5 text-[11px]">
+                  <div className="inline-flex items-center rounded-lg border border-white/[0.09] bg-[#081020] p-0.5 text-[11px]">
                     <button
                       type="button"
                       onClick={() => setViewMode('preview')}
@@ -738,8 +791,11 @@ export function VaultPanel({
                 {onOpenInCode && /\.(html?|css|jsx?|tsx?|py|json|ino|c|cpp|h|rs|go|sh|ya?ml|sql|xml|svg)$/i.test(activeItem.ext ? (activeItem.ext.startsWith('.') ? activeItem.ext : `.${activeItem.ext}`) : activeItem.path) && (
                   <button
                     type="button"
-                    onClick={() => onOpenInCode(activeItem)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-2.5 py-1.5 text-xs font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/22 transition-all cursor-pointer"
+                    onClick={() => {
+                      soundFx.play('target_lock');
+                      onOpenInCode(activeItem);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 px-2.5 py-1.5 text-xs font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/24 transition-all cursor-pointer"
                     title="Open & edit this file in Code tab"
                   >
                     <FileCode className="h-3.5 w-3.5" />
@@ -750,8 +806,11 @@ export function VaultPanel({
                 {onAttachToChat && (
                   <button
                     type="button"
-                    onClick={() => onAttachToChat([activeItem])}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-3 py-1.5 text-xs font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/22 transition-all cursor-pointer"
+                    onClick={() => {
+                      soundFx.play('hud_click');
+                      onAttachToChat([activeItem]);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 px-3 py-1.5 text-xs font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/24 transition-all cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>Attach</span>
@@ -761,7 +820,7 @@ export function VaultPanel({
                 <button
                   type="button"
                   onClick={handleDownloadActiveItem}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-white/[0.18] hover:text-white transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-all cursor-pointer"
                   title="Download file to computer"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -770,7 +829,7 @@ export function VaultPanel({
                 <button
                   type="button"
                   onClick={() => void handleCopyContent()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-white/[0.18] hover:text-white transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-all cursor-pointer"
                   title="Copy content to clipboard"
                 >
                   {copiedContent ? (
@@ -791,14 +850,14 @@ export function VaultPanel({
                     <button
                       type="button"
                       onClick={() => setEditing(false)}
-                      className="rounded-lg border border-white/[0.08] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.05] cursor-pointer"
+                      className="rounded-lg border border-white/[0.09] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.05] cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleSaveEdit()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#38d9f5] px-3.5 py-1.5 text-xs font-semibold text-[#03121a] hover:bg-[#5ce3fa] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--hud-accent)] px-3.5 py-1.5 text-xs font-semibold text-[#04070D] hover:brightness-110 cursor-pointer"
                     >
                       <Save className="h-3.5 w-3.5" />
                       <span>Save</span>
@@ -808,7 +867,7 @@ export function VaultPanel({
                   <button
                     type="button"
                     onClick={handleStartEdit}
-                    className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-white/[0.18] hover:text-white cursor-pointer"
+                    className="rounded-lg border border-white/[0.09] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-[var(--hud-accent)]/40 hover:text-white cursor-pointer"
                   >
                     Edit
                   </button>
@@ -840,7 +899,7 @@ export function VaultPanel({
                     type="button"
                     onClick={() => setConfirmSingleDelete(true)}
                     title="Delete from Vault"
-                    className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-1.5 text-slate-400 hover:border-rose-500/35 hover:text-rose-400 transition-colors cursor-pointer"
+                    className="rounded-lg border border-white/[0.09] bg-white/[0.03] p-1.5 text-slate-400 hover:border-rose-500/35 hover:text-rose-400 transition-colors cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -848,11 +907,17 @@ export function VaultPanel({
               </div>
             </header>
 
-            {/* Document Body */}
-            <div className="flex-1 overflow-y-auto px-6 lg:px-8 py-6">
-              <div className="max-w-4xl mx-auto space-y-5">
+            {/* Holographic Document Body with Smooth Materialization */}
+            <div className="flex-1 overflow-y-auto px-6 lg:px-8 py-6 chat-scroll-area">
+              <motion.div
+                key={activeItem.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="max-w-4xl mx-auto space-y-5"
+              >
                 {activeItem.previewDataUrl && (
-                  <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#060c17] p-3 inline-block">
+                  <div className="jarvis-hud-plate overflow-hidden rounded-2xl p-3 inline-block">
                     <img
                       src={activeItem.previewDataUrl}
                       alt={activeItem.title}
@@ -862,28 +927,28 @@ export function VaultPanel({
                 )}
 
                 {activeItem.csvStats && (
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#060c17] p-5">
+                  <div className="jarvis-hud-plate rounded-2xl p-5">
                     <div className="mb-3 flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#7ceeff]">Dataset Summary</span>
-                      <span className="font-mono tabular-nums text-[#6d879e]">
+                      <span className="font-display font-semibold text-[var(--hud-accent)]">Dataset Summary</span>
+                      <span className="font-mono tabular-nums text-[#7C95B0]">
                         {activeItem.csvStats.rowCount.toLocaleString()} rows × {activeItem.csvStats.columns.length} columns
                       </span>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left font-mono text-xs tabular-nums">
                         <thead>
-                          <tr className="border-b border-white/[0.07] text-[#7a94ab]">
+                          <tr className="border-b border-white/[0.08] text-[#7a94ab]">
                             <th className="py-2 pr-4">Column</th>
                             <th className="py-2 pr-4">Type</th>
                             <th className="py-2 pr-4">Count</th>
                             <th className="py-2">Distribution</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/[0.04] text-slate-200">
+                        <tbody className="divide-y divide-white/[0.05] text-slate-200">
                           {activeItem.csvStats.columnStats.map((col) => (
-                            <tr key={col.name}>
+                            <tr key={col.name} className="hover:bg-white/[0.025]">
                               <td className="py-2 pr-4 font-medium text-white">{col.name}</td>
-                              <td className="py-2 pr-4 text-[#38d9f5]">
+                              <td className="py-2 pr-4 text-[var(--hud-accent)]">
                                 {col.numeric ? 'numeric' : 'categorical'}
                               </td>
                               <td className="py-2 pr-4">{col.count}</td>
@@ -904,14 +969,14 @@ export function VaultPanel({
                 )}
 
                 {activeItem.links.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#6e879d]">
-                    <span>Linked nodes:</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#758EA8]">
+                    <span className="font-mono text-[10.5px] uppercase tracking-wider">Linked Nodes:</span>
                     {activeItem.links.map((lk) => (
                       <button
                         key={lk}
                         type="button"
                         onClick={() => onNavigateWikilink(lk)}
-                        className="rounded-md border border-[#38d9f5]/25 bg-[#38d9f5]/10 px-2 py-0.5 font-mono text-[11px] text-[#7ceeff] hover:bg-[#38d9f5]/20 cursor-pointer transition-colors"
+                        className="rounded-md border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/12 px-2 py-0.5 font-mono text-[11px] text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/24 cursor-pointer transition-colors"
                       >
                         [[{lk}]]
                       </button>
@@ -923,10 +988,10 @@ export function VaultPanel({
                   <textarea
                     value={draftContent}
                     onChange={(e) => setDraftContent(e.target.value)}
-                    className="h-[calc(100vh-260px)] w-full resize-none rounded-2xl border border-[#38d9f5]/30 bg-[#060c17] p-5 font-mono text-xs leading-relaxed text-slate-200 focus:border-[#38d9f5]/60 focus:outline-none"
+                    className="jarvis-hud-plate h-[calc(100vh-260px)] w-full resize-none rounded-2xl p-5 font-mono text-xs leading-relaxed text-slate-200 focus:outline-none"
                   />
                 ) : viewMode === 'preview' && (activeItem.kind === 'note' || activeItem.ext === '.md' || !activeItem.ext) ? (
-                  <div className="rounded-2xl border border-white/[0.06] bg-[#060c17]/75 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+                  <div className="jarvis-hud-plate rounded-2xl p-6">
                     <ModernAIMessage
                       text={activeItem.content}
                       sourceVaultItems={items}
@@ -934,39 +999,57 @@ export function VaultPanel({
                     />
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-white/[0.06] bg-[#060c17]/75 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+                  <div className="jarvis-hud-plate rounded-2xl p-6">
                     <pre className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-7 text-[#d2e2f0]">
                       {activeItem.content}
                     </pre>
                   </div>
                 )}
-              </div>
+              </motion.div>
             </div>
           </>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/[0.07] bg-[#060c17] text-[#38d9f5]/60">
-              <FolderOpen className="h-7 w-7" />
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+            <div className="relative flex h-24 w-24 items-center justify-center">
+              <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full">
+                <g style={{ transformOrigin: '50px 50px', animation: 'jarvis-spin-slow 24s linear infinite' }}>
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    fill="none"
+                    stroke="var(--hud-accent)"
+                    strokeOpacity="0.38"
+                    strokeWidth="1.2"
+                    strokeDasharray="16 10"
+                  />
+                </g>
+              </svg>
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--hud-accent)]/35 bg-[#060D1A] text-[var(--hud-accent)]">
+                <FolderOpen className="h-7 w-7" />
+              </div>
             </div>
             <div>
-              <p className="text-sm font-medium text-[#d8e6f3]">Select a file to inspect or edit</p>
-              <p className="mt-1 text-xs text-[#5d778d]">
-                Drag and drop documents into the directory rail or create a new note.
+              <p className="font-display text-base font-semibold text-[#EEF5FD]">
+                Select a file to inspect or edit
+              </p>
+              <p className="mt-1 text-xs text-[#738AA5]">
+                Drag and drop documents into the directory rail or synthesize a new knowledge note.
               </p>
             </div>
-            <div className="mt-2 flex items-center gap-2">
+            <div className="mt-1 flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setCreatingNote(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-[#38d9f5]/40 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-[var(--hud-accent)]/45 cursor-pointer"
               >
-                <Plus className="h-3.5 w-3.5 text-[#38d9f5]" />
+                <Plus className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                 <span>New Note</span>
               </button>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#38d9f5] px-3 py-1.5 text-xs font-semibold text-[#03121a] hover:bg-[#5ce3fa] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--hud-accent)] px-3.5 py-2 text-xs font-semibold text-[#04070D] hover:brightness-110 cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" />
                 <span>Upload File</span>
@@ -978,3 +1061,4 @@ export function VaultPanel({
     </div>
   );
 }
+

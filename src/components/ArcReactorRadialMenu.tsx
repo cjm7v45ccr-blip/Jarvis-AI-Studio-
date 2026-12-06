@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Activity,
   Box,
   CheckSquare,
   Code2,
@@ -25,12 +24,10 @@ interface ArcReactorRadialMenuProps {
   isOpen: boolean;
   activeView: ActiveWorkspaceView;
   persona: HudPersona;
-  telemetryOpen: boolean;
   onClose: () => void;
   onNavigate: (view: ActiveWorkspaceView) => void;
   onToggleAmbient: () => void;
   onLockScreen: () => void;
-  onToggleTelemetry: () => void;
   onTogglePersona: () => void;
 }
 
@@ -54,12 +51,10 @@ export function ArcReactorRadialMenu({
   isOpen,
   activeView,
   persona,
-  telemetryOpen,
   onClose,
   onNavigate,
   onToggleAmbient,
   onLockScreen,
-  onToggleTelemetry,
   onTogglePersona,
 }: ArcReactorRadialMenuProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -290,23 +285,6 @@ export function ArcReactorRadialMenu({
             >
               <Sparkles className="h-3.5 w-3.5" style={{ color: accent }} />
               <span>Theme: {theme.label}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                soundFx.play('hud_click');
-                onToggleTelemetry();
-                onClose();
-              }}
-              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[11px] transition-colors cursor-pointer ${
-                telemetryOpen
-                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
-                  : 'border-white/[0.08] bg-white/[0.03] text-slate-200 hover:border-white/25'
-              }`}
-            >
-              <Activity className="h-3.5 w-3.5" style={{ color: accent }} />
-              <span>OS Telemetry</span>
             </button>
 
             <button

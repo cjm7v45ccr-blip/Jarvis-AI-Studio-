@@ -24,7 +24,7 @@ interface HudDiagnosticSweepProps {
 
 /**
  * Interactive Stark-style Full System Diagnostic Sweep overlay.
- * Runs REAL live probes against /api/health, /api/system/telemetry, /api/maps/tiles,
+ * Runs live probes against /api/health, /api/maps/tiles,
  * IndexedDB Vault state, and Voice Core while animating a dual-beam laser radar scan.
  */
 export function HudDiagnosticSweep({
@@ -42,13 +42,7 @@ export function HudDiagnosticSweep({
 
   const [scanning, setScanning] = useState(false);
   const [checks, setChecks] = useState<DiagnosticCheck[]>([]);
-  const [telemetry, setTelemetry] = useState<{
-    cpuPercent: number;
-    memPercent: number;
-    memUsedGb: number;
-    memTotalGb: number;
-    diskUsedPercent?: number;
-    uptimeSec: number;
+  const [activeModels, setActiveModels] = useState<{
     fastModel?: string;
     workshopModel?: string;
   } | null>(null);
@@ -57,7 +51,6 @@ export function HudDiagnosticSweep({
     setScanning(true);
     setChecks([
       { id: 'api', label: 'Neural API & Models', status: 'scanning', detail: 'Probing backend…' },
-      { id: 'host', label: 'Host Compute & Memory', status: 'scanning', detail: 'Reading live telemetry…' },
       { id: 'maps', label: 'OpenStreetMap Tile Proxy', status: 'scanning', detail: 'Testing tile pipeline…' },
       { id: 'vault', label: 'IndexedDB Knowledge Vault', status: 'scanning', detail: 'Indexing records…' },
       { id: 'voice', label: 'Real-Time Voice Link', status: 'scanning', detail: 'Checking stream state…' },
@@ -75,16 +68,10 @@ export function HudDiagnosticSweep({
         const ms = Math.round(performance.now() - t0);
         const data = await res.json();
         if (res.ok && data?.ok) {
-          setTelemetry((prev) => ({
-            cpuPercent: prev?.cpuPercent ?? 0,
-            memPercent: prev?.memPercent ?? 0,
-            memUsedGb: prev?.memUsedGb ?? 0,
-            memTotalGb: prev?.memTotalGb ?? 0,
-            diskUsedPercent: prev?.diskUsedPercent,
-            uptimeSec: prev?.uptimeSec ?? 0,
+          setActiveModels({
             fastModel: data.fastModel,
             workshopModel: data.workshopModel,
-          }));
+          });
           updateOne('api', {
             status: data.hasApiKey ? 'nominal' : 'warn',
             detail: data.hasApiKey
@@ -100,37 +87,7 @@ export function HudDiagnosticSweep({
       }
     })();
 
-    // 2. Host telemetry
-    const hostProbe = (async () => {
-      const t0 = performance.now();
-      try {
-        const res = await fetch('/api/system/telemetry');
-        const ms = Math.round(performance.now() - t0);
-        const data = await res.json();
-        if (res.ok && data?.ok) {
-          setTelemetry((prev) => ({
-            ...prev,
-            cpuPercent: Number(data.cpuPercent ?? 0),
-            memPercent: Number(data.memPercent ?? 0),
-            memUsedGb: Number(data.memUsedGb ?? 0),
-            memTotalGb: Number(data.memTotalGb ?? 0),
-            diskUsedPercent: data.diskUsedPercent !== undefined ? Number(data.diskUsedPercent) : undefined,
-            uptimeSec: Number(data.uptimeSec ?? 0),
-          }));
-          updateOne('host', {
-            status: Number(data.cpuPercent) > 90 || Number(data.memPercent) > 92 ? 'warn' : 'nominal',
-            detail: `CPU ${data.cpuPercent}% · RAM ${data.memUsedGb}/${data.memTotalGb} GB`,
-            latencyMs: ms,
-          });
-        } else {
-          updateOne('host', { status: 'warn', detail: 'Telemetry unavailable', latencyMs: ms });
-        }
-      } catch {
-        updateOne('host', { status: 'warn', detail: 'Telemetry probe failed' });
-      }
-    })();
-
-    // 3. OpenStreetMap tile proxy
+    // 2. OpenStreetMap tile proxy
     const mapProbe = (async () => {
       const t0 = performance.now();
       try {
@@ -146,7 +103,7 @@ export function HudDiagnosticSweep({
       }
     })();
 
-    // 4. Local Vault & Voice state (slight staggered reveal for crisp sweep rhythm)
+    // 3. Local Vault & Voice state
     await new Promise((r) => window.setTimeout(r, 220));
     updateOne('vault', {
       status: 'nominal',
@@ -160,7 +117,7 @@ export function HudDiagnosticSweep({
           : `Standby — ready (${theme.label})`,
     });
 
-    await Promise.allSettled([apiProbe, hostProbe, mapProbe]);
+    await Promise.allSettled([apiProbe, mapProbe]);
     setScanning(false);
   }, [liveState, pendingTaskCount, theme.label, vaultCount]);
 
@@ -175,13 +132,14 @@ export function HudDiagnosticSweep({
   }, [isOpen, onClose, runDiagnostics]);
 
   const nominalCount = checks.filter((c) => c.status === 'nominal').length;
+  const readinessPct = checks.length > 0 ? Math.round((nominalCount / checks.length) * 100) : 0;
 
   const handleAskAnalyze = () => {
     const report = checks
       .map((c) => `${c.label}: ${c.status.toUpperCase()} (${c.detail}${c.latencyMs ? `, ${c.latencyMs}ms` : ''})`)
       .join('; ');
     onClose();
-    onAskAnalysis(`Analyze this live system diagnostic scan and tell me if anything needs attention: ${report}`);
+    onAskAnalysis(`Analyze this live diagnostic scan and tell me if anything needs attention: ${report}`);
   };
 
   return (
@@ -215,7 +173,7 @@ export function HudDiagnosticSweep({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="jarvis-glass relative w-full max-w-2xl overflow-hidden rounded-2xl border border-white/[0.11] p-6 shadow-[0_32px_90px_rgba(0,0,0,0.88)]"
+            className="jarvis-hud-plate relative w-full max-w-2xl overflow-hidden rounded-2xl bg-[#050C18]/96 p-6 shadow-[0_32px_90px_rgba(0,0,0,0.88)]"
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
@@ -228,7 +186,7 @@ export function HudDiagnosticSweep({
                 </div>
                 <div>
                   <h2 className="font-display text-base font-semibold text-white">
-                    Live System Diagnostics
+                    Live Subsystem Diagnostics
                   </h2>
                   <p className="text-xs text-[#88A0BA]">
                     {scanning
@@ -259,13 +217,12 @@ export function HudDiagnosticSweep({
               </div>
             </div>
 
-            {/* Body: Animated Radial Gauges + Live Subsystem Checks */}
+            {/* Body: Animated Readiness Ring + Live Subsystem Checks */}
             <div className="mt-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
-              {/* Left: Dual Animated Radial Gauges */}
+              {/* Left: Subsystem Readiness Ring */}
               <div className="md:col-span-5 flex flex-col items-center justify-center rounded-xl border border-white/[0.06] bg-[#040914]/90 p-5">
                 <div className="relative flex h-40 w-40 items-center justify-center">
                   <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90">
-                    {/* Outer CPU Ring Track */}
                     <circle cx="80" cy="80" r="66" fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="7" />
                     <motion.circle
                       cx="80"
@@ -279,53 +236,30 @@ export function HudDiagnosticSweep({
                       initial={{ strokeDashoffset: 2 * Math.PI * 66 }}
                       animate={{
                         strokeDashoffset:
-                          2 * Math.PI * 66 * (1 - Math.max(0.04, (telemetry?.cpuPercent ?? 0) / 100)),
+                          2 * Math.PI * 66 * (1 - Math.max(0.04, readinessPct / 100)),
                       }}
                       transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-                    />
-                    {/* Inner Memory Ring Track */}
-                    <circle cx="80" cy="80" r="50" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="5" />
-                    <motion.circle
-                      cx="80"
-                      cy="80"
-                      r="50"
-                      fill="none"
-                      stroke={accent}
-                      strokeOpacity="0.55"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeDasharray={2 * Math.PI * 50}
-                      initial={{ strokeDashoffset: 2 * Math.PI * 50 }}
-                      animate={{
-                        strokeDashoffset:
-                          2 * Math.PI * 50 * (1 - Math.max(0.04, (telemetry?.memPercent ?? 0) / 100)),
-                      }}
-                      transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center font-mono tabular-nums">
                     <span className="text-2xl font-semibold text-white">
-                      {telemetry ? `${telemetry.cpuPercent}%` : '--'}
+                      {scanning ? '…' : `${readinessPct}%`}
                     </span>
                     <span className="text-[10px] tracking-[0.14em] text-[#7F97B2] uppercase">
-                      CPU Load
+                      Readiness
                     </span>
                   </div>
                 </div>
 
                 <div className="mt-4 grid w-full grid-cols-2 gap-3 border-t border-white/[0.06] pt-3 font-mono text-xs tabular-nums">
                   <div>
-                    <div className="text-[10px] text-[#738AA4]">Memory</div>
-                    <div className="mt-0.5 font-medium text-[#EAF2FC]">
-                      {telemetry ? `${telemetry.memPercent}%` : '--'}
-                    </div>
+                    <div className="text-[10px] text-[#738AA4]">Vault</div>
+                    <div className="mt-0.5 font-medium text-[#EAF2FC]">{vaultCount} files</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-[10px] text-[#738AA4]">Uptime</div>
-                    <div className="mt-0.5 font-medium text-[#EAF2FC]">
-                      {telemetry
-                        ? `${Math.floor(telemetry.uptimeSec / 3600)}h ${Math.floor((telemetry.uptimeSec % 3600) / 60)}m`
-                        : '--'}
+                    <div className="text-[10px] text-[#738AA4]">Model</div>
+                    <div className="mt-0.5 truncate font-medium text-[#EAF2FC]">
+                      {activeModels?.fastModel ? 'Online' : 'Ready'}
                     </div>
                   </div>
                 </div>

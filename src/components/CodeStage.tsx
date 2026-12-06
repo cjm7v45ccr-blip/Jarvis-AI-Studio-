@@ -13,11 +13,14 @@ import {
   Pencil,
   Play,
   Send,
+  Sparkles,
   Trash2,
   Upload,
   Plus,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { soundFx } from '../engine/soundFx';
 import type { CodeFile, CodeProject, LiveConnectionState, VaultItem } from '../types/jarvis';
 import { JarvisRing } from './JarvisRing';
 
@@ -432,8 +435,39 @@ export function CodeStage({
     setPromptInput('');
   };
 
+  const starterBlueprints = [
+    {
+      code: 'APP-01',
+      title: 'Tactical Focus Timer',
+      desc: 'Interactive Pomodoro app with audio chime & session log',
+      prompt: 'Build an interactive Pomodoro timer web app',
+    },
+    {
+      code: 'API-02',
+      title: 'FastAPI Microservice',
+      desc: 'Python FastAPI starter with health & CRUD item routes',
+      prompt: 'Write a Python FastAPI starter with health & items routes',
+    },
+    {
+      code: 'GFX-03',
+      title: 'Particle Constellation',
+      desc: 'Real-time HTML5 canvas interactive orbital node field',
+      prompt: 'Create an HTML5 particle constellation visualizer',
+    },
+  ];
+
   return (
-    <div className="flex h-full w-full flex-col bg-[#04070D] text-[#EEF4FC]">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#03060C] text-[#EEF4FC]">
+      {/* Ambient Persona Radial Glow & Blueprint Grid */}
+      <div
+        className="pointer-events-none absolute inset-0 z-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 80% 42% at 50% -10%, var(--hud-accent-soft) 0%, transparent 65%), linear-gradient(to right, rgba(255,255,255,0.016) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.016) 1px, transparent 1px)',
+          backgroundSize: '100% 100%, 40px 40px, 40px 40px',
+        }}
+      />
+
       <input
         ref={uploadInputRef}
         type="file"
@@ -447,24 +481,82 @@ export function CodeStage({
           }
         }}
       />
+
       {/* Main Code & Preview Stage */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {!activeProject ? (
-          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--hud-accent)]/25 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
-              <Code2 className="h-7 w-7" />
-            </div>
-            <h2 className="font-display text-xl font-semibold tracking-tight text-[#F1F6FC]">
-              J.A.R.V.I.S. Code Studio
-            </h2>
-            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#7F93AA]">
-              Ask J.A.R.V.I.S. to write an app or script, upload existing code files, or open a file from your Vault to edit and preview it here.
-            </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <div className="chat-scroll-area flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 text-center">
+            {/* Holographic Rotating Compiler Reticle */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
+              className="relative mb-6 flex h-28 w-28 items-center justify-center"
+            >
+              <svg
+                viewBox="0 0 120 120"
+                className="jarvis-spin-slow absolute inset-0 h-full w-full text-[var(--hud-accent)]/45"
+              >
+                <circle
+                  cx="60"
+                  cy="60"
+                  r="54"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1"
+                  strokeDasharray="12 6 3 6"
+                />
+              </svg>
+              <svg
+                viewBox="0 0 120 120"
+                className="jarvis-spin-reverse absolute inset-2 h-[calc(100%-16px)] w-[calc(100%-16px)] text-[var(--hud-accent)]/30"
+              >
+                <circle
+                  cx="60"
+                  cy="60"
+                  r="44"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1"
+                  strokeDasharray="2 7"
+                />
+              </svg>
+              <div
+                className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/14 text-[var(--hud-accent)]"
+                style={{ boxShadow: '0 0 28px var(--hud-accent-soft)' }}
+              >
+                <Code2 className="h-7 w-7" />
+              </div>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.08, duration: 0.35 }}
+            >
+              <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-[var(--hud-accent)]">
+                Holographic Compiler IDE
+              </div>
+              <h2 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-[#F5FAFF]">
+                Stark Code Studio
+              </h2>
+              <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#8297AE]">
+                Synthesize complete web apps and scripts with live sandbox preview, upload local code files, or mount documents directly from your Vault.
+              </p>
+            </motion.div>
+
+            {/* Primary Action Dock */}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.14, duration: 0.35 }}
+              className="mt-6 flex flex-wrap justify-center gap-2.5"
+            >
               {onCreateFile && (
                 <button
                   type="button"
                   onClick={() => {
+                    soundFx.play('hud_click');
                     onCreateFile(
                       null,
                       'index.html',
@@ -472,17 +564,21 @@ export function CodeStage({
                     );
                     setIsEditingFile(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/14 px-3.5 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-500/22 transition-colors cursor-pointer"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--hud-accent)]/55 bg-[var(--hud-accent)]/18 px-4 py-2 text-xs font-semibold text-[#F5FAFF] transition-all hover:border-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/28"
+                  style={{ boxShadow: '0 0 18px var(--hud-accent-soft)' }}
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                   <span>New Blank File</span>
                 </button>
               )}
               {onUploadFiles && (
                 <button
                   type="button"
-                  onClick={() => uploadInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 px-3.5 py-2 text-xs font-medium text-[#EEF4FC] hover:bg-[var(--hud-accent)]/24 transition-colors cursor-pointer"
+                  onClick={() => {
+                    soundFx.play('hud_click');
+                    uploadInputRef.current?.click();
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#EEF4FC] transition-all hover:border-[var(--hud-accent)]/45 hover:bg-[var(--hud-accent)]/10"
                 >
                   <Upload className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                   <span>Upload Code Files</span>
@@ -491,60 +587,94 @@ export function CodeStage({
               {onLoadVaultItem && vaultItems.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setVaultPickerOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-[var(--hud-accent)]/40 transition-colors cursor-pointer"
+                  onClick={() => {
+                    soundFx.play('hud_click');
+                    setVaultPickerOpen((v) => !v);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-4 py-2 text-xs font-medium text-slate-200 transition-all hover:border-[var(--hud-accent)]/45 hover:bg-[var(--hud-accent)]/10"
                 >
                   <FolderOpen className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                   <span>Load from Vault</span>
                 </button>
               )}
-            </div>
-            {vaultPickerOpen && onLoadVaultItem && vaultItems.length > 0 && (
-              <div className="jarvis-glass mt-3 max-h-48 w-full max-w-md overflow-y-auto rounded-xl p-2 text-left">
-                {vaultItems.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      onLoadVaultItem(item);
-                      setVaultPickerOpen(false);
-                    }}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 hover:bg-[var(--hud-accent)]/12 cursor-pointer"
-                  >
-                    <span className="truncate font-mono">{item.path}</span>
-                    <span className="shrink-0 text-[10px] text-[#7D92A8]">{item.ext}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="mt-6 flex flex-wrap justify-center gap-2 max-w-2xl">
-              {[
-                'Build an interactive Pomodoro timer web app',
-                'Write a Python FastAPI starter with health & items routes',
-                'Create an HTML5 particle constellation visualizer',
-              ].map((sample) => (
-                <button
-                  key={sample}
-                  type="button"
-                  onClick={() => onGenerateNew(sample)}
-                  className="rounded-xl border border-white/[0.09] bg-white/[0.03] px-3.5 py-2 text-xs text-[#C7D7E8] hover:border-[var(--hud-accent)]/40 hover:bg-[var(--hud-accent)]/10 hover:text-white transition-colors cursor-pointer"
+            </motion.div>
+
+            {/* Vault File Picker Dropdown */}
+            <AnimatePresence>
+              {vaultPickerOpen && onLoadVaultItem && vaultItems.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                  className="jarvis-hud-plate mt-3 max-h-48 w-full max-w-md overflow-y-auto rounded-xl p-2 text-left"
                 >
-                  {sample}
-                </button>
+                  {vaultItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        onLoadVaultItem(item);
+                        setVaultPickerOpen(false);
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 transition-colors hover:bg-[var(--hud-accent)]/14"
+                    >
+                      <span className="truncate font-mono">{item.path}</span>
+                      <span className="shrink-0 font-mono text-[10px] uppercase text-[var(--hud-accent)]/80">
+                        {item.ext}
+                      </span>
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Starter Blueprints Grid */}
+            <div className="mt-8 grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-3">
+              {starterBlueprints.map((bp, idx) => (
+                <motion.button
+                  key={bp.code}
+                  type="button"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.2 + idx * 0.06, duration: 0.3 }}
+                  onClick={() => {
+                    soundFx.play('target_lock');
+                    onGenerateNew(bp.prompt);
+                  }}
+                  className="jarvis-hud-plate group flex cursor-pointer flex-col items-start rounded-xl p-4 text-left transition-transform hover:-translate-y-0.5"
+                >
+                  <div className="flex w-full items-center justify-between">
+                    <span className="font-mono text-[10px] font-semibold tracking-widest text-[var(--hud-accent)]">
+                      {bp.code}
+                    </span>
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--hud-accent)]/60 transition-colors group-hover:text-[var(--hud-accent)]" />
+                  </div>
+                  <div className="mt-2 font-display text-sm font-semibold text-[#F5FAFF] transition-colors group-hover:text-[var(--hud-accent)]">
+                    {bp.title}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[#7F93AA]">{bp.desc}</p>
+                </motion.button>
               ))}
             </div>
           </div>
         ) : (
           <>
-            {/* Top Project Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#050A13]/92 px-4 py-2.5 backdrop-blur-md">
+            {/* Top Project Command Header */}
+            <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#040914]/88 px-4 py-3 backdrop-blur-xl">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2.5 flex-wrap">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 text-[var(--hud-accent)]">
+                    <Code2 className="h-3.5 w-3.5" />
+                  </div>
                   {projects.length > 1 ? (
                     <select
                       value={activeProject.id}
-                      onChange={(e) => onSelectProject(e.target.value)}
-                      className="max-w-[260px] rounded-lg border border-white/[0.1] bg-[#060C18] px-2.5 py-1 font-display text-sm font-semibold text-[#F1F6FC] focus:border-[var(--hud-accent)]/50 focus:outline-none"
+                      onChange={(e) => {
+                        soundFx.play('hud_click');
+                        onSelectProject(e.target.value);
+                      }}
+                      className="max-w-[260px] cursor-pointer rounded-lg border border-white/[0.11] bg-[#060C18] px-2.5 py-1 font-display text-sm font-semibold text-[#F5FAFF] focus:border-[var(--hud-accent)]/60 focus:outline-none"
                     >
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -553,45 +683,49 @@ export function CodeStage({
                       ))}
                     </select>
                   ) : (
-                    <h2 className="truncate font-display text-sm font-semibold text-[#F1F6FC]">
+                    <h2 className="truncate font-display text-sm font-semibold text-[#F5FAFF]">
                       {activeProject.title}
                     </h2>
                   )}
-                  <span className="font-mono text-[11px] text-[#7F93AA]">
-                    · {activeProject.modelUsed}
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#7F93AA]">
+                    // {activeProject.modelUsed}
                   </span>
                   <button
                     type="button"
-                    onClick={() => onDeleteProject(activeProject.id)}
+                    onClick={() => {
+                      soundFx.play('hud_click');
+                      onDeleteProject(activeProject.id);
+                    }}
                     title="Delete project"
-                    className="rounded-lg p-1 text-[#6F849B] hover:bg-rose-500/15 hover:text-rose-300 transition-colors cursor-pointer"
+                    className="cursor-pointer rounded-lg p-1 text-[#6F849B] transition-colors hover:bg-rose-500/15 hover:text-rose-300"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                   {activeProject.isGenerating && (
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-300">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-2.5 py-0.5 font-mono text-[10px] text-[var(--hud-accent)]">
                       <Loader2 className="h-3 w-3 animate-spin" />
                       <span>
                         {activeFile
-                          ? `Writing ${activeFile.path} (${activeFile.content.split('\n').length} lines)…`
-                          : 'Initializing Workshop coding model…'}
+                          ? `Synthesizing ${activeFile.path} (${activeFile.content.split('\n').length}L)…`
+                          : 'Initializing compiler stream…'}
                       </span>
                     </span>
                   )}
                 </div>
                 {activeProject.summary && (
-                  <p className="mt-0.5 truncate text-xs text-[#7F93AA]">
+                  <p className="mt-1 truncate pl-9.5 text-xs text-[#7F93AA]">
                     {activeProject.summary}
                   </p>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex flex-wrap items-center gap-2">
                 {activeProject.files.length > 0 && (
                   <>
                     <button
                       type="button"
                       onClick={() => {
+                        soundFx.play('hud_click');
                         const blob = buildZipBlob(activeProject.files);
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement('a');
@@ -601,7 +735,7 @@ export function CodeStage({
                         URL.revokeObjectURL(url);
                       }}
                       title="Download all project files as a .zip bundle"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-[var(--hud-accent)]/45 hover:text-white"
                     >
                       <Archive className="h-3.5 w-3.5 text-[var(--hud-accent)]" />
                       <span>ZIP</span>
@@ -610,12 +744,13 @@ export function CodeStage({
                       <button
                         type="button"
                         onClick={() => {
+                          soundFx.play('hud_click');
                           onSaveProjectToVault(activeProject);
                           setSavedProjectAll(true);
                           setTimeout(() => setSavedProjectAll(false), 2000);
                         }}
                         title="Save all project files into a folder in Vault"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-[var(--hud-accent)]/45 hover:text-white"
                       >
                         {savedProjectAll ? (
                           <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -631,6 +766,7 @@ export function CodeStage({
                   <button
                     type="button"
                     onClick={() => {
+                      soundFx.play('target_lock');
                       window.dispatchEvent(
                         new CustomEvent('jarvis-code-app-control', {
                           detail: { action: 'showcase' },
@@ -638,45 +774,70 @@ export function CodeStage({
                       );
                     }}
                     title="Auto-showcase all interactive features in this app"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 px-2.5 py-1.5 text-xs font-medium text-[#EEF4FC] hover:bg-[var(--hud-accent)]/22 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/14 px-2.5 py-1.5 text-xs font-medium text-[#F5FAFF] transition-colors hover:bg-[var(--hud-accent)]/24"
                   >
                     <Play className="h-3 w-3 fill-current text-[var(--hud-accent)]" />
                     <span>Showcase</span>
                   </button>
                 )}
                 {previewHtml && (
-                  <div className="flex items-center rounded-lg border border-white/[0.08] bg-[#050A14] p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('code')}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                        effectiveViewMode === 'code'
-                          ? 'bg-[var(--hud-accent)]/18 text-[#F1F6FC]'
-                          : 'text-[#8499B0] hover:text-slate-200'
-                      }`}
-                    >
-                      <Code2 className="h-3 w-3" />
-                      Code
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('preview')}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                        effectiveViewMode === 'preview'
-                          ? 'bg-[var(--hud-accent)]/18 text-[#F1F6FC]'
-                          : 'text-[#8499B0] hover:text-slate-200'
-                      }`}
-                    >
-                      <Eye className="h-3 w-3" />
-                      Preview
-                    </button>
+                  <div className="flex items-center rounded-xl border border-white/[0.09] bg-[#040812] p-0.5">
+                    {(
+                      [
+                        { id: 'code', label: 'Code', Icon: Code2 },
+                        { id: 'preview', label: 'Preview', Icon: Eye },
+                      ] as const
+                    ).map(({ id, label, Icon }) => {
+                      const active = effectiveViewMode === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            soundFx.play('hud_click');
+                            setViewMode(id);
+                          }}
+                          className={`relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active ? 'text-[#F5FAFF]' : 'text-[#8499B0] hover:text-slate-200'
+                          }`}
+                        >
+                          {active && (
+                            <motion.div
+                              layoutId="codeViewModePill"
+                              transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                              className="absolute inset-0 rounded-lg border border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/18"
+                            />
+                          )}
+                          <Icon
+                            className={`relative z-10 h-3 w-3 ${active ? 'text-[var(--hud-accent)]' : ''}`}
+                          />
+                          <span className="relative z-10">{label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
+
+              {/* Animated Laser Synthesis Progress Bar when Generating */}
+              {activeProject.isGenerating && (
+                <div className="pointer-events-none absolute right-0 bottom-0 left-0 h-[2px] overflow-hidden bg-white/[0.05]">
+                  <motion.div
+                    initial={{ x: '-100%' }}
+                    animate={{ x: '200%' }}
+                    transition={{ repeat: Infinity, duration: 1.4, ease: 'linear' }}
+                    className="h-full w-1/2"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, transparent, var(--hud-accent), transparent)',
+                    }}
+                  />
+                </div>
+              )}
             </div>
 
-            {/* File Tabs + Actions */}
-            <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#050912] px-3 py-1.5">
+            {/* File Tabs + Utilities Strip */}
+            <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#040811]/92 px-3 py-1.5 backdrop-blur-md">
               <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                 {activeProject.files.map((file, idx) => {
                   const isActive = file.path === activeFile?.path;
@@ -684,15 +845,29 @@ export function CodeStage({
                     <button
                       key={`${file.path}::${idx}`}
                       type="button"
-                      onClick={() => setSelectedFilePath(file.path)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        setSelectedFilePath(file.path);
+                      }}
+                      className={`relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-all ${
                         isActive
-                          ? 'border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/12 text-[#F1F6FC]'
+                          ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 text-[#F5FAFF]'
                           : 'border-transparent text-[#7D92A8] hover:bg-white/[0.04] hover:text-slate-200'
                       }`}
                     >
-                      <FileCode2 className={`h-3 w-3 ${isActive ? 'text-[var(--hud-accent)]' : ''}`} />
+                      <FileCode2
+                        className={`h-3 w-3 ${isActive ? 'text-[var(--hud-accent)]' : ''}`}
+                      />
                       <span>{file.path}</span>
+                      {isActive && (
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{
+                            backgroundColor: 'var(--hud-accent)',
+                            boxShadow: '0 0 8px var(--hud-accent-glow)',
+                          }}
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -703,6 +878,7 @@ export function CodeStage({
                         e.preventDefault();
                         const clean = newFileName.trim();
                         if (!clean) return;
+                        soundFx.play('hud_click');
                         onCreateFile(activeProject.id, clean, '');
                         setSelectedFilePath(clean);
                         setIsEditingFile(true);
@@ -717,11 +893,11 @@ export function CodeStage({
                         onChange={(e) => setNewFileName(e.target.value)}
                         placeholder="app.js"
                         autoFocus
-                        className="w-28 rounded-lg border border-[var(--hud-accent)]/45 bg-[#060C18] px-2 py-0.5 font-mono text-[11px] text-slate-100 focus:outline-none"
+                        className="w-28 rounded-lg border border-[var(--hud-accent)]/50 bg-[#060C18] px-2 py-0.5 font-mono text-[11px] text-slate-100 focus:outline-none"
                       />
                       <button
                         type="submit"
-                        className="rounded-lg bg-[var(--hud-accent)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#041019] cursor-pointer"
+                        className="cursor-pointer rounded-lg bg-[var(--hud-accent)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#041019]"
                       >
                         Add
                       </button>
@@ -731,7 +907,7 @@ export function CodeStage({
                           setCreatingFile(false);
                           setNewFileName('');
                         }}
-                        className="text-slate-400 hover:text-white cursor-pointer"
+                        className="cursor-pointer text-slate-400 hover:text-white"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -739,9 +915,12 @@ export function CodeStage({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setCreatingFile(true)}
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        setCreatingFile(true);
+                      }}
                       title="Create a new file in this project"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-white/[0.14] px-2.5 py-1 font-mono text-[11px] text-[#7D92A8] hover:border-[var(--hud-accent)]/45 hover:text-[#F1F6FC] transition-colors cursor-pointer"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-dashed border-white/[0.14] px-2.5 py-1 font-mono text-[11px] text-[#7D92A8] transition-colors hover:border-[var(--hud-accent)]/45 hover:text-[#F5FAFF]"
                     >
                       <Plus className="h-3 w-3" />
                       <span>New File</span>
@@ -755,9 +934,12 @@ export function CodeStage({
                   {onUploadFiles && (
                     <button
                       type="button"
-                      onClick={() => uploadInputRef.current?.click()}
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        uploadInputRef.current?.click();
+                      }}
                       title="Upload code file(s) to Code tab"
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-[var(--hud-accent)]/45 hover:text-white"
                     >
                       <Upload className="h-3 w-3" />
                       <span>Upload</span>
@@ -766,28 +948,34 @@ export function CodeStage({
                   {onLoadVaultItem && vaultItems.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => setVaultPickerOpen((v) => !v)}
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        setVaultPickerOpen((v) => !v);
+                      }}
                       title="Load file from Vault"
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-[var(--hud-accent)]/45 hover:text-white"
                     >
                       <FolderOpen className="h-3 w-3" />
                       <span>From Vault</span>
                     </button>
                   )}
                   {vaultPickerOpen && onLoadVaultItem && (
-                    <div className="jarvis-glass absolute top-8 right-0 z-30 max-h-60 w-72 overflow-y-auto rounded-xl border-[var(--hud-accent)]/25 p-1.5 shadow-2xl">
+                    <div className="jarvis-hud-plate absolute top-8 right-0 z-30 max-h-60 w-72 overflow-y-auto rounded-xl p-1.5 shadow-2xl">
                       {vaultItems.map((item) => (
                         <button
                           key={item.id}
                           type="button"
                           onClick={() => {
+                            soundFx.play('hud_click');
                             onLoadVaultItem(item);
                             setVaultPickerOpen(false);
                           }}
-                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[var(--hud-accent)]/14 cursor-pointer"
+                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-[var(--hud-accent)]/14"
                         >
                           <span className="truncate font-mono text-[11px]">{item.path}</span>
-                          <span className="shrink-0 font-mono text-[10px] text-[#7D92A8]">{item.ext}</span>
+                          <span className="shrink-0 font-mono text-[10px] text-[#7D92A8]">
+                            {item.ext}
+                          </span>
                         </button>
                       ))}
                     </div>
@@ -795,29 +983,46 @@ export function CodeStage({
                   {onUpdateFileContent && (
                     <button
                       type="button"
-                      onClick={() => setIsEditingFile((v) => !v)}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        setIsEditingFile((v) => !v);
+                      }}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
                         isEditingFile
-                          ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
-                          : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white'
+                          ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
+                          : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-[var(--hud-accent)]/45 hover:text-white'
                       }`}
                     >
-                      {isEditingFile ? <Check className="h-3 w-3" /> : <Pencil className="h-3 w-3" />}
+                      {isEditingFile ? (
+                        <Check className="h-3 w-3" />
+                      ) : (
+                        <Pencil className="h-3 w-3" />
+                      )}
                       <span>{isEditingFile ? 'Done' : 'Edit'}</span>
                     </button>
                   )}
                   <button
                     type="button"
-                    onClick={() => void handleCopy()}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
+                    onClick={() => {
+                      soundFx.play('hud_click');
+                      void handleCopy();
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-[var(--hud-accent)]/45 hover:text-white"
                   >
-                    {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                    {copied ? (
+                      <Check className="h-3 w-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
                     <span>{copied ? 'Copied' : 'Copy'}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={handleDownload}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
+                    onClick={() => {
+                      soundFx.play('hud_click');
+                      handleDownload();
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-[var(--hud-accent)]/45 hover:text-white"
                   >
                     <Download className="h-3 w-3" />
                     <span>Download</span>
@@ -825,8 +1030,11 @@ export function CodeStage({
                   {onSaveFileToVault && (
                     <button
                       type="button"
-                      onClick={handleSaveToVault}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white transition-colors cursor-pointer"
+                      onClick={() => {
+                        soundFx.play('hud_click');
+                        handleSaveToVault();
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-[var(--hud-accent)]/45 hover:text-white"
                     >
                       {savedPath === activeFile.path ? (
                         <Check className="h-3 w-3 text-emerald-400" />
@@ -847,11 +1055,11 @@ export function CodeStage({
             )}
 
             {/* Code or Live Preview Pane */}
-            <div className="flex min-h-0 flex-1 flex-col">
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
               {effectiveViewMode === 'code' && (
                 <div
                   ref={codeScrollRef}
-                  className="min-h-0 flex-1 overflow-auto bg-[#03060C] p-4 font-mono text-xs leading-relaxed text-[#D6E6F2]"
+                  className="chat-scroll-area min-h-0 flex-1 overflow-auto bg-[#02050A]/90 p-4 font-mono text-xs leading-relaxed text-[#D6E6F2]"
                 >
                   {activeFile ? (
                     isEditingFile && onUpdateFileContent ? (
@@ -883,11 +1091,11 @@ export function CodeStage({
                       <table className="w-full border-collapse">
                         <tbody>
                           {activeFile.content.split('\n').map((line, idx) => (
-                            <tr key={idx} className="hover:bg-white/[0.025]">
-                              <td className="w-10 select-none pr-4 text-right text-[11px] tabular-nums text-[#53687E] align-top">
+                            <tr key={idx} className="hover:bg-[var(--hud-accent)]/[0.04]">
+                              <td className="w-11 select-none border-r border-white/[0.05] pr-3 text-right align-top text-[11px] tabular-nums text-[#4E647B]">
                                 {idx + 1}
                               </td>
-                              <td className="whitespace-pre-wrap break-words text-[#E2EFFA]">
+                              <td className="whitespace-pre-wrap break-words pl-4 text-[#E2EFFA]">
                                 {line || ' '}
                               </td>
                             </tr>
@@ -896,15 +1104,23 @@ export function CodeStage({
                       </table>
                     )
                   ) : (
-                    <div className="flex h-full items-center justify-center text-xs text-[#6B8098]">
-                      {activeProject.isGenerating ? 'Receiving code stream…' : 'No file selected.'}
+                    <div className="flex h-full items-center justify-center font-mono text-xs text-[#6B8098]">
+                      {activeProject.isGenerating
+                        ? 'Receiving holographic code stream…'
+                        : 'No file selected.'}
                     </div>
                   )}
                 </div>
               )}
 
               {effectiveViewMode === 'preview' && previewHtml && (
-                <div className="relative min-h-[260px] flex-1 bg-white">
+                <motion.div
+                  key={`preview-${activeProject.id}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.25 }}
+                  className="relative min-h-[260px] flex-1 bg-white"
+                >
                   <iframe
                     ref={previewIframeRef}
                     title={`${activeProject.title} Preview`}
@@ -913,51 +1129,55 @@ export function CodeStage({
                     className="h-full w-full border-0"
                   />
                   {previewErrors.length > 0 && !activeProject.isGenerating && (
-                    <div className="jarvis-glass absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200 shadow-2xl">
+                    <div className="jarvis-hud-plate absolute right-3 bottom-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border-rose-500/45 bg-[#0A0710]/95 px-3.5 py-2.5 text-xs text-rose-200 shadow-2xl">
                       <div className="min-w-0 flex-1">
                         <span className="font-mono font-semibold text-rose-400">
-                          {previewErrors.length} Preview {previewErrors.length === 1 ? 'Error' : 'Errors'}:
+                          {previewErrors.length} Preview{' '}
+                          {previewErrors.length === 1 ? 'Error' : 'Errors'}:
                         </span>{' '}
                         <span className="truncate font-mono text-[11px] text-rose-100/90">
                           {previewErrors[previewErrors.length - 1]}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
+                            soundFx.play('target_lock');
                             const errSummary = previewErrors.join('\n');
                             setPreviewErrors([]);
-                            onEditActive(`Fix these runtime console errors in the preview:\n${errSummary}`);
+                            onEditActive(
+                              `Fix these runtime console errors in the preview:\n${errSummary}`
+                            );
                           }}
-                          className="rounded-lg bg-rose-500 px-3 py-1 font-medium text-[11px] text-white hover:bg-rose-400 transition-colors cursor-pointer"
+                          className="cursor-pointer rounded-lg bg-rose-500 px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-rose-400"
                         >
                           Auto-Fix with J.A.R.V.I.S.
                         </button>
                         <button
                           type="button"
                           onClick={() => setPreviewErrors([])}
-                          className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                          className="cursor-pointer rounded-lg border border-white/15 px-2.5 py-1 text-[11px] text-slate-300 hover:text-white"
                         >
                           Dismiss
                         </button>
                       </div>
                     </div>
                   )}
-                </div>
+                </motion.div>
               )}
             </div>
           </>
         )}
 
-        {/* Bottom Prompt Bar for New Code or Iterating on Active Project */}
-        <div className="border-t border-white/[0.07] bg-[#050A13]/92 px-4 py-3 backdrop-blur-md">
+        {/* Bottom Prompt Console */}
+        <div className="border-t border-white/[0.08] bg-[#040914]/90 px-4 py-3 backdrop-blur-xl">
           <form
             onSubmit={handleSubmitPrompt}
-            className="jarvis-glass mx-auto flex max-w-3xl items-center gap-2.5 rounded-2xl border-white/[0.11] px-3.5 py-1.5 focus-within:border-[var(--hud-accent)]/50 transition-colors"
+            className="jarvis-hud-plate mx-auto flex max-w-3xl items-center gap-2.5 rounded-2xl px-3.5 py-1.5 transition-all focus-within:border-[var(--hud-accent)]/60"
           >
             <div
-              className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full hover:scale-110 transition-transform cursor-pointer"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full transition-transform hover:scale-110"
               title={
                 liveState !== 'connected'
                   ? 'Click to connect voice microphone'
@@ -966,7 +1186,7 @@ export function CodeStage({
                     : 'Microphone active — Click to mute'
               }
             >
-              <div className="scale-[0.44] origin-center">
+              <div className="origin-center scale-[0.44]">
                 <JarvisRing
                   size="sm"
                   liveState={liveState}
@@ -992,8 +1212,8 @@ export function CodeStage({
               onChange={(e) => setPromptInput(e.target.value)}
               placeholder={
                 activeProject
-                  ? `Iterate on "${activeProject.title}" or ask to build something new…`
-                  : 'Ask J.A.R.V.I.S. to build an app or script…'
+                  ? `Iterate on "${activeProject.title}" or synthesize a new module…`
+                  : 'Command Stark Code Studio to build an app or script…'
               }
               className="min-w-0 flex-1 bg-transparent py-1 text-xs text-slate-100 placeholder:text-[#6B8098] focus:outline-none"
             />
@@ -1004,10 +1224,11 @@ export function CodeStage({
                 onClick={() => {
                   const q = promptInput.trim();
                   if (!q) return;
+                  soundFx.play('target_lock');
                   onGenerateNew(q);
                   setPromptInput('');
                 }}
-                className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-[var(--hud-accent)]/40 hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
+                className="cursor-pointer rounded-lg border border-white/[0.11] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-[var(--hud-accent)]/45 hover:text-white disabled:opacity-40"
               >
                 New
               </button>
@@ -1016,7 +1237,8 @@ export function CodeStage({
               type="submit"
               disabled={!promptInput.trim() || Boolean(activeProject?.isGenerating)}
               title={activeProject ? 'Update Code' : 'Generate Code'}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--hud-accent)]/18 text-[var(--hud-accent)] hover:bg-[var(--hud-accent)] hover:text-[#041019] disabled:opacity-40 transition-colors cursor-pointer"
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--hud-accent)]/45 bg-[var(--hud-accent)]/20 text-[var(--hud-accent)] transition-all hover:bg-[var(--hud-accent)] hover:text-[#041019] disabled:opacity-40"
+              style={{ boxShadow: '0 0 14px var(--hud-accent-soft)' }}
             >
               <Send className="h-3.5 w-3.5" />
             </button>
