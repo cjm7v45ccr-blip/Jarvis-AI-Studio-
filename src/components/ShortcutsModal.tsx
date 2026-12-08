@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Keyboard, X } from 'lucide-react';
+import { HUD_SPRING_ITEM, hudBackdropMotion, hudModalMotion } from '../engine/hudMotion';
 
 interface ShortcutsModalProps {
   isOpen: boolean;
@@ -47,66 +49,77 @@ export function ShortcutsModal({ isOpen, onClose }: ShortcutsModalProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="jarvis-glass w-full max-w-lg overflow-hidden rounded-2xl border-[var(--hud-accent)]/25 shadow-[0_32px_96px_rgba(0,0,0,0.88)]"
-        role="dialog"
-        aria-label="Keyboard Shortcuts"
-      >
-        <header className="flex items-center justify-between border-b border-white/[0.07] px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <Keyboard className="h-4 w-4 text-[var(--hud-accent)]" />
-            <h2 className="font-display text-sm font-semibold tracking-tight text-[#F1F6FC]">
-              Studio Keyboard Shortcuts
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-[#7D93AA] hover:bg-white/[0.06] hover:text-white cursor-pointer"
-            aria-label="Close shortcuts"
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          {...hudBackdropMotion}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          onClick={onClose}
+        >
+          <motion.div
+            {...hudModalMotion}
+            onClick={(e) => e.stopPropagation()}
+            className="jarvis-hud-plate w-full max-w-lg overflow-hidden rounded-2xl shadow-[0_32px_96px_rgba(0,0,0,0.88)] origin-center"
+            role="dialog"
+            aria-label="Keyboard Shortcuts"
           >
-            <X className="h-4 w-4" />
-          </button>
-        </header>
+            <div className="jarvis-specular pointer-events-none h-px w-full opacity-75" aria-hidden="true" />
+            <header className="flex items-center justify-between border-b border-white/[0.07] px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <Keyboard className="h-4 w-4 text-[var(--hud-accent)]" />
+                <h2 className="font-display text-sm font-semibold tracking-tight text-[#F1F6FC]">
+                  Studio Keyboard Shortcuts
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-1 text-[#7D93AA] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                aria-label="Close shortcuts"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
 
-        <div className="p-5 space-y-5 max-h-[70vh] overflow-y-auto">
-          {SHORTCUT_GROUPS.map((group) => (
-            <div key={group.title} className="space-y-2">
-              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#758CA3]">
-                {group.title}
-              </div>
-              <div className="rounded-xl border border-white/[0.06] bg-[#050A14]/85 divide-y divide-white/[0.05]">
-                {group.items.map((item) => (
-                  <div
-                    key={item.action}
-                    className="flex items-center justify-between gap-4 px-3.5 py-2.5 text-xs"
-                  >
-                    <span className="text-[#DCE8F4]">{item.action}</span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {item.keys.map((k, i) => (
-                        <span key={k} className="inline-flex items-center gap-1">
-                          {i > 0 && <span className="text-[#6B829A] text-[10px]">+</span>}
-                          <kbd className="rounded-md border border-white/[0.12] bg-[#0A1322] px-2 py-0.5 font-mono text-[10.5px] text-[var(--hud-accent)]">
-                            {k}
-                          </kbd>
-                        </span>
-                      ))}
-                    </div>
+            <div className="p-5 space-y-5 max-h-[70vh] overflow-y-auto">
+              {SHORTCUT_GROUPS.map((group, idx) => (
+                <motion.div
+                  key={group.title}
+                  initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...HUD_SPRING_ITEM, delay: idx * 0.04 }}
+                  className="space-y-2"
+                >
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#758CA3]">
+                    {group.title}
                   </div>
-                ))}
-              </div>
+                  <div className="rounded-xl border border-white/[0.06] bg-[#050A14]/85 divide-y divide-white/[0.05]">
+                    {group.items.map((item) => (
+                      <div
+                        key={item.action}
+                        className="flex items-center justify-between gap-4 px-3.5 py-2.5 text-xs"
+                      >
+                        <span className="text-[#DCE8F4]">{item.action}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {item.keys.map((k, i) => (
+                            <span key={k} className="inline-flex items-center gap-1">
+                              {i > 0 && <span className="text-[#6B829A] text-[10px]">+</span>}
+                              <kbd className="rounded-md border border-white/[0.12] bg-[#0A1322] px-2 py-0.5 font-mono text-[10.5px] text-[var(--hud-accent)]">
+                                {k}
+                              </kbd>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

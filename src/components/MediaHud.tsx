@@ -1,5 +1,6 @@
 // Top-Right Floating 16:9 YouTube Video HUD for J.A.R.V.I.S. (Expandable & Minimizable)
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronDown,
   ExternalLink,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { mediaControl, type MediaState, type MediaTrack } from '../engine/mediaControl';
+import { hudFloatingPanelMotion, hudPopoverMotion } from '../engine/hudMotion';
 
 interface MediaHudProps {
   drawerOpen?: boolean;
@@ -114,28 +116,33 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
     return `https://www.youtube-nocookie.com/embed/${track.youtubeVideoId}?autoplay=${autoParam}&controls=1&mute=0&enablejsapi=1&playsinline=1&rel=0&modestbranding=1${startParam}${originParam}`;
   }, [track?.id, track?.youtubeVideoId]);
 
-  if (!track || !track.isVideo || dismissedTrackId === track.id) return null;
+  const isVisible = Boolean(track && track.isVideo && dismissedTrackId !== track.id);
 
   const handleClose = () => {
+    if (!track) return;
     mediaControl.pause();
     setDismissedTrackId(track.id);
   };
 
   return (
-    <div
-      className={`fixed z-50 transition-all duration-300 ease-out ${
-        fullscreen
-          ? 'inset-4 flex items-center justify-center bg-black/80 backdrop-blur-md rounded-2xl'
-          : `top-4 ${drawerOpen ? 'right-[412px]' : 'right-4'} ${
-              minimized
-                ? 'w-72 sm:w-80'
-                : expanded
-                  ? 'w-[92vw] sm:w-[620px]'
-                  : 'w-[340px] sm:w-[400px]'
-            }`
-      }`}
-    >
-      <div className={`jarvis-glass relative overflow-hidden rounded-2xl border-white/[0.11] p-3.5 shadow-[0_28px_72px_rgba(0,0,0,0.82)] ${fullscreen ? 'w-full max-w-6xl' : ''}`}>
+    <AnimatePresence>
+      {isVisible && track && (
+        <motion.div
+          key="media-hud-shell"
+          {...hudFloatingPanelMotion}
+          className={`fixed z-50 origin-top-right transition-[width,right,inset] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            fullscreen
+              ? 'inset-4 flex items-center justify-center bg-black/80 backdrop-blur-md rounded-2xl'
+              : `top-4 ${drawerOpen ? 'right-[412px]' : 'right-4'} ${
+                  minimized
+                    ? 'w-72 sm:w-80'
+                    : expanded
+                      ? 'w-[92vw] sm:w-[620px]'
+                      : 'w-[340px] sm:w-[400px]'
+                }`
+          }`}
+        >
+          <div className={`jarvis-hud-plate relative overflow-hidden rounded-2xl border-white/[0.11] p-3.5 shadow-[0_28px_72px_rgba(0,0,0,0.82)] ${fullscreen ? 'w-full max-w-6xl' : ''}`}>
         {/* Header Bar */}
         <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
           <div className="flex items-center gap-2 min-w-0">
@@ -319,58 +326,66 @@ export function MediaHud({ drawerOpen = false, onAnalyzeVideo }: MediaHudProps) 
         )}
 
         {/* Inline Ask Box & Quick Actions */}
-        {!minimized && askOpen && onAnalyzeVideo && (
-          <div className="mt-3 pt-3 border-t border-white/[0.07] space-y-2.5">
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { label: 'Summarize', prompt: 'Summarize this video and give the key takeaways with [M:SS] timestamps.' },
-                { label: 'Study Notes', prompt: 'Create structured study notes from this video with key concepts and [M:SS] timestamps.' },
-                { label: 'Visual & Pacing', prompt: 'Analyze the visual footage, editing, pacing, and delivery of this video with [M:SS] timestamps.' },
-                { label: 'Key Moments', prompt: 'List the key moments and topic transitions in this video with clickable [M:SS] timestamps.' },
-              ].map((pill) => (
-                <button
-                  key={pill.label}
-                  type="button"
-                  onClick={() => {
-                    onAnalyzeVideo(track, pill.prompt);
-                    setAskOpen(false);
-                  }}
-                  className="rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-[#C8D9EC] hover:border-[var(--hud-accent)]/40 hover:bg-[var(--hud-accent)]/12 hover:text-white transition-colors cursor-pointer"
-                >
-                  {pill.label}
-                </button>
-              ))}
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const q = askInput.trim();
-                if (!q) return;
-                onAnalyzeVideo(track, q);
-                setAskInput('');
-                setAskOpen(false);
-              }}
-              className="flex items-center gap-1.5"
+        <AnimatePresence>
+          {!minimized && askOpen && onAnalyzeVideo && (
+            <motion.div
+              key="media-ask-drawer"
+              {...hudPopoverMotion}
+              className="mt-3 pt-3 border-t border-white/[0.07] space-y-2.5 origin-top"
             >
-              <input
-                type="text"
-                value={askInput}
-                onChange={(e) => setAskInput(e.target.value)}
-                placeholder="Ask or find a moment in this video…"
-                className="min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-[#050A14] px-3 py-1.5 text-xs text-slate-100 placeholder:text-[#5F758E] focus:border-[var(--hud-accent)]/55 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={!askInput.trim()}
-                title="Ask assistant"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--hud-accent)] text-[#04070D] hover:brightness-110 disabled:opacity-40 transition-all cursor-pointer"
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: 'Summarize', prompt: 'Summarize this video and give the key takeaways with [M:SS] timestamps.' },
+                  { label: 'Study Notes', prompt: 'Create structured study notes from this video with key concepts and [M:SS] timestamps.' },
+                  { label: 'Visual & Pacing', prompt: 'Analyze the visual footage, editing, pacing, and delivery of this video with [M:SS] timestamps.' },
+                  { label: 'Key Moments', prompt: 'List the key moments and topic transitions in this video with clickable [M:SS] timestamps.' },
+                ].map((pill) => (
+                  <button
+                    key={pill.label}
+                    type="button"
+                    onClick={() => {
+                      onAnalyzeVideo(track, pill.prompt);
+                      setAskOpen(false);
+                    }}
+                    className="rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-[#C8D9EC] hover:border-[var(--hud-accent)]/40 hover:bg-[var(--hud-accent)]/12 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const q = askInput.trim();
+                  if (!q) return;
+                  onAnalyzeVideo(track, q);
+                  setAskInput('');
+                  setAskOpen(false);
+                }}
+                className="flex items-center gap-1.5"
               >
-                <Send className="h-3.5 w-3.5" />
-              </button>
-            </form>
+                <input
+                  type="text"
+                  value={askInput}
+                  onChange={(e) => setAskInput(e.target.value)}
+                  placeholder="Ask or find a moment in this video…"
+                  className="min-w-0 flex-1 rounded-xl border border-white/[0.09] bg-[#050A14] px-3 py-1.5 text-xs text-slate-100 placeholder:text-[#5F758E] focus:border-[var(--hud-accent)]/55 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!askInput.trim()}
+                  title="Ask assistant"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--hud-accent)] text-[#04070D] hover:brightness-110 disabled:opacity-40 transition-all cursor-pointer"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                </button>
+              </form>
+            </motion.div>
+          )}
+        </AnimatePresence>
           </div>
-        )}
-      </div>
-    </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Radio, Sparkles } from 'lucide-react';
 import type { LiveConnectionState } from '../types/jarvis';
 import { getHudTheme, type HudPersona } from '../engine/hudTheme';
+import { HUD_SPRING_MODAL, HUD_SPRING_PANEL, hudBackdropMotion } from '../engine/hudMotion';
 
 interface AmbientHudOverlayProps {
   isOpen: boolean;
@@ -52,10 +53,7 @@ export function AmbientHudOverlay({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.35 }}
+          {...hudBackdropMotion}
           onClick={onDismiss}
           className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-[#02050a]/95 backdrop-blur-xl select-none cursor-pointer overflow-hidden"
         >
@@ -70,15 +68,27 @@ export function AmbientHudOverlay({
           />
 
           {/* Corner Tactical Reticles */}
-          <div className="pointer-events-none absolute inset-6">
+          <motion.div
+            initial={{ opacity: 0, scale: 1.04 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 1.03 }}
+            transition={HUD_SPRING_PANEL}
+            className="pointer-events-none absolute inset-6"
+          >
             <div className="absolute top-0 left-0 h-8 w-8 border-t-2 border-l-2" style={{ borderColor: accent }} />
             <div className="absolute top-0 right-0 h-8 w-8 border-t-2 border-r-2" style={{ borderColor: accent }} />
             <div className="absolute bottom-0 left-0 h-8 w-8 border-b-2 border-l-2" style={{ borderColor: accent }} />
             <div className="absolute bottom-0 right-0 h-8 w-8 border-b-2 border-r-2" style={{ borderColor: accent }} />
-          </div>
+          </motion.div>
 
           {/* Central Orbital Clock & Arc Reactor Sweep */}
-          <div className="relative flex h-[340px] w-[340px] items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.86 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.92 }}
+            transition={HUD_SPRING_MODAL}
+            className="relative flex h-[340px] w-[340px] items-center justify-center"
+          >
             <svg viewBox="0 0 340 340" className="absolute inset-0 h-full w-full">
               <circle
                 cx="170"
@@ -144,10 +154,16 @@ export function AmbientHudOverlay({
                 {dateStr}
               </div>
             </div>
-          </div>
+          </motion.div>
 
           {/* Bottom Status Strip */}
-          <div className="mt-8 flex items-center gap-4 rounded-full border border-white/[0.08] bg-white/[0.03] px-5 py-2 font-mono text-[11px] text-slate-300">
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.95 }}
+            transition={{ ...HUD_SPRING_PANEL, delay: 0.06 }}
+            className="mt-8 flex items-center gap-4 rounded-full border border-white/[0.08] bg-white/[0.03] px-5 py-2 font-mono text-[11px] text-slate-300"
+          >
             <span className="inline-flex items-center gap-1.5">
               <Radio
                 className="h-3.5 w-3.5"
@@ -157,7 +173,7 @@ export function AmbientHudOverlay({
             </span>
             <span className="text-white/20">|</span>
             <span className="text-slate-400">Click or press any key to wake HUD</span>
-          </div>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>

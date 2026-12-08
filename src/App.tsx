@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import {
+  hudBackdropMotion,
+  hudBottomToastMotion,
+  hudDrawerRightMotion,
+  hudModalMotion,
+  hudPopoverMotion,
+} from './engine/hudMotion';
 import {
   Box,
   Camera,
@@ -97,8 +104,9 @@ import { AssistantDrawer } from './components/AssistantDrawer';
 import { TimerHud } from './components/TimerHud';
 import { MediaHud } from './components/MediaHud';
 import { RoverHud } from './components/RoverHud';
-import { StartupOrbCanvas } from './components/StartupOrbCanvas';
+import { BootSequenceOverlay } from './components/BootSequenceOverlay';
 import {
+  getBootVoicePrompt,
   getHudTheme,
   getNextHudPersona,
   HUD_THEMES,
@@ -208,8 +216,23 @@ export default function App() {
       if (intervalId !== null) window.clearInterval(intervalId);
     };
   }, []);
-  const [bootStage, setBootStage] = useState('Initializing Neural Vault & Core Interface...');
-  const [bootProgress, setBootProgress] = useState(18);
+  const [bootStage, setBootStage] = useState('Igniting Neural Core...');
+  const [bootProgress, setBootProgress] = useState(12);
+  const [bootTasksReady, setBootTasksReady] = useState(false);
+  const [bootAudioNeedsGesture, setBootAudioNeedsGesture] = useState(false);
+  const [bootGreetingSent, setBootGreetingSent] = useState(false);
+  const [bootVoiceReady, setBootVoiceReady] = useState(false);
+  const [bootVoiceCaption, setBootVoiceCaption] = useState('');
+  const [bootRunId, setBootRunId] = useState(0);
+  const isBootGreetingTurnRef = useRef(false);
+  const bootGreetingSentRef = useRef(false);
+  const bootSpokeRef = useRef(false);
+  const bootAudioPayloadRef = useRef<{
+    audioBase64: string;
+    mimeType: string;
+    text: string;
+    persona: HudPersona;
+  } | null>(null);
   const [liveState, setLiveState] = useState<LiveConnectionState>('disconnected');
   const [activeLiveModel, setActiveLiveModel] = useState('');
   const [isJarvisSpeaking, setIsJarvisSpeaking] = useState(false);
@@ -515,16 +538,9 @@ export default function App() {
       // ignore
     }
     let cancelled = false;
-    const bootStartedAt = performance.now();
-    const fallbackTimer = window.setTimeout(() => {
-      if (!cancelled) setIsBooting(false);
-    }, 6000);
 
-    const runBootTasks = async () => {
+    const runInitialDataLoad = async () => {
       try {
-        setBootStage('Loading Knowledge Vault & Live Workspace...');
-        setBootProgress(32);
-
         const [vaultRes] = await Promise.allSettled([
           initVaultAndSeed(),
           dailyBriefingEngine.fetchCurrentWeather(),
@@ -532,7 +548,6 @@ export default function App() {
         ]);
 
         if (cancelled) return;
-        setBootProgress(68);
 
         if (vaultRes.status === 'fulfilled') {
           const { items, tasks: seededTasks, downloads: savedDownloads } = vaultRes.value;
@@ -543,7 +558,6 @@ export default function App() {
 
           // Automatic Executive Daily Briefing on Startup (runs once per calendar day; can be disabled in Settings)
           if (dailyBriefingEngine.shouldRunToday()) {
-            setBootStage('Compiling Executive Daily Briefing...');
             dailyBriefingEngine.markRunToday();
             const briefing = await dailyBriefingEngine.generateBriefing(seededTasks, items.length);
             if (!cancelled) {
@@ -555,27 +569,16 @@ export default function App() {
             }
           }
         }
-
-        if (cancelled) return;
-        setBootProgress(100);
-        setBootStage('All Subsystems Synchronized');
-
-        const elapsed = performance.now() - bootStartedAt;
-        const remaining = Math.max(0, 650 - elapsed);
-        window.setTimeout(() => {
-          if (!cancelled) setIsBooting(false);
-        }, remaining);
       } catch {
-        if (!cancelled) setIsBooting(false);
+        // non-blocking
       }
     };
 
-    void runBootTasks();
+    void runInitialDataLoad();
 
     visionRef.current = new VisionCapture();
     return () => {
       cancelled = true;
-      window.clearTimeout(fallbackTimer);
       visionRef.current?.stop();
       liveClientRef.current?.disconnect(false);
       liveClientRef.current?.audioPlayer.dispose();
@@ -1824,7 +1827,11 @@ export default function App() {
           setLiveInputTranscript('');
         }
         if (liveOutputAccRef.current.trim()) {
-          appendMessage({ role: 'jarvis', text: liveOutputAccRef.current.trim(), source: 'voice' });
+          if (isBootGreetingTurnRef.current) {
+            isBootGreetingTurnRef.current = false;
+          } else {
+            appendMessage({ role: 'jarvis', text: liveOutputAccRef.current.trim(), source: 'voice' });
+          }
           liveOutputAccRef.current = '';
           setLiveOutputTranscript('');
         }
@@ -2029,16 +2036,327 @@ export default function App() {
     client.enqueueSpokenAnnouncement(briefing.spokenScript);
   };
 
-  // Mic button in CommandBar: connects Live if disconnected, or toggles mic mute if connected
+  // Mic button in CommandBar: connects Live if disconnected, activates mic if standby, or toggles mic mute
   const handleToggleVoiceOrMic = async () => {
     if (liveState !== 'connected' && liveState !== 'connecting') {
       await handleToggleLiveSession();
       return;
     }
+    const client = liveClientRef.current;
+    if (client && !client.mic.isActive()) {
+      setMicMuted(false);
+      client.setMicMuted(false);
+      return;
+    }
     const next = !micMuted;
     setMicMuted(next);
-    liveClientRef.current?.setMicMuted(next);
+    client?.setMicMuted(next);
   };
+
+  const triggerLiveBootGreeting = useCallback(
+    async (client: JarvisLiveClient, targetPersona: HudPersona) => {
+      if (bootGreetingSentRef.current) return;
+      const theme = getHudTheme(targetPersona);
+      if (!client.isConnected()) {
+        const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
+        try {
+          await client.connect(
+            vaultSummary,
+            false,
+            '',
+            buildLiveUserContext(),
+            theme.voiceName,
+            targetPersona
+          );
+          setMicMuted(true);
+          client.audioPlayer.setMuted(speakerMuted);
+        } catch {
+          return;
+        }
+      }
+      if (bootGreetingSentRef.current) return;
+      bootGreetingSentRef.current = true;
+      isBootGreetingTurnRef.current = true;
+      setBootGreetingSent(true);
+      setBootStage(`${theme.label} Voice Core Active`);
+      client.sendBootGreeting(getBootVoicePrompt(targetPersona));
+    },
+    [buildLiveUserContext, speakerMuted]
+  );
+
+  // Play pre-fetched native Gemini TTS boot audio through PcmAudioPlayer (drives orb + 28-bar EQ)
+  const playBootSpeechPayload = useCallback(
+    async (
+      client: JarvisLiveClient,
+      payload: { audioBase64: string; mimeType: string; text: string; persona: HudPersona }
+    ): Promise<boolean> => {
+      if (bootGreetingSentRef.current) return true;
+      const theme = getHudTheme(payload.persona);
+      client.audioPlayer.setMuted(false);
+      const started = await client.audioPlayer.playEncodedAudioBase64(
+        payload.audioBase64,
+        payload.mimeType
+      );
+      if (!started) return false;
+      bootGreetingSentRef.current = true;
+      bootSpokeRef.current = true;
+      setBootGreetingSent(true);
+      setBootAudioNeedsGesture(false);
+      setBootVoiceCaption(payload.text);
+      setBootStage(`${theme.label} Voice Core Active`);
+      return true;
+    },
+    []
+  );
+
+  // Cinematic Boot Choreography + Guaranteed Spoken Selected-Assistant Voice
+  useEffect(() => {
+    let cancelled = false;
+    const activePersona = hudPersonaRef.current;
+    const theme = getHudTheme(activePersona);
+
+    bootGreetingSentRef.current = false;
+    bootSpokeRef.current = false;
+    isBootGreetingTurnRef.current = false;
+    bootAudioPayloadRef.current = null;
+    setBootGreetingSent(false);
+    setBootVoiceReady(false);
+    setBootVoiceCaption('');
+    setBootTasksReady(false);
+    setBootProgress(14);
+    setBootStage(`Igniting ${theme.label} Neural Core...`);
+
+    const timers: number[] = [];
+    const schedule = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        if (!cancelled) fn();
+      }, ms);
+      timers.push(id);
+    };
+
+    schedule(() => {
+      setBootProgress(38);
+      setBootStage('Synchronizing Knowledge Vault & Memory...');
+      soundFx.play('hud_click');
+    }, 450);
+
+    schedule(() => {
+      setBootProgress(64);
+      setBootStage('Calibrating Spatial Visor & HUD Optics...');
+      soundFx.play('target_lock');
+    }, 980);
+
+    schedule(() => {
+      setBootProgress(86);
+      setBootStage(`Synthesizing ${theme.label} Voice (${theme.voiceName})...`);
+    }, 1520);
+
+    schedule(() => {
+      setBootProgress(100);
+      setBootStage((prev) =>
+        prev.includes('Voice') ? prev : `${theme.label} Online · All Subsystems Calibrated`
+      );
+      setBootTasksReady(true);
+    }, 2150);
+
+    // Fetch native Gemini TTS boot greeting immediately + warm-connect Live API in parallel
+    if (!speakerMuted && !urlMuted) {
+      const client = ensureLiveClient();
+
+      // 1. Warm-connect Live WebSocket silently in background so studio voice is ready post-boot
+      void (async () => {
+        if (!client.isConnected()) {
+          const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
+          try {
+            await client.connect(
+              vaultSummary,
+              false,
+              '',
+              buildLiveUserContext(),
+              theme.voiceName,
+              activePersona
+            );
+            if (!cancelled) {
+              setMicMuted(true);
+              client.audioPlayer.setMuted(false);
+            }
+          } catch {
+            // Non-blocking: boot voice uses native Gemini TTS directly
+          }
+        }
+      })();
+
+      // 2. Fetch crisp persona voice WAV via /api/boot/speak & probe AudioContext autoplay in parallel
+      void (async () => {
+        const hour = new Date().getHours();
+        const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+
+        const [unlocked, ttsPayload] = await Promise.all([
+          client.audioPlayer.unlock(160),
+          fetch('/api/boot/speak', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ persona: activePersona, timeOfDay }),
+          })
+            .then(async (resp) => {
+              if (!resp.ok) return null;
+              const json = (await resp.json()) as {
+                ok?: boolean;
+                audioBase64?: string;
+                mimeType?: string;
+                text?: string;
+              };
+              if (!json?.ok || !json.audioBase64) return null;
+              return {
+                audioBase64: json.audioBase64,
+                mimeType: json.mimeType || 'audio/wav',
+                text: json.text || '',
+                persona: activePersona,
+              };
+            })
+            .catch(() => null),
+        ]);
+
+        if (cancelled) return;
+
+        if (ttsPayload) {
+          bootAudioPayloadRef.current = ttsPayload;
+          setBootVoiceReady(true);
+
+          // Check current audio context state (may have been unlocked during fetch by a click!)
+          const canPlayNow = unlocked || client.audioPlayer.getAudioState() === 'running';
+          if (canPlayNow && !bootGreetingSentRef.current) {
+            soundFx.holoOpen();
+            const played = await playBootSpeechPayload(client, ttsPayload);
+            if (played) return;
+          }
+
+          // Browser autoplay policy requires a single click/keypress -> show instant-play CTA
+          if (!bootGreetingSentRef.current) {
+            setBootAudioNeedsGesture(true);
+            setBootStage(`Voice Ready · Click Anywhere or Press Space for ${theme.label}`);
+          }
+          return;
+        }
+
+        // Fallback if /api/boot/speak unavailable: use Gemini Live greeting
+        if (unlocked && !bootGreetingSentRef.current) {
+          soundFx.holoOpen();
+          await triggerLiveBootGreeting(client, activePersona);
+        } else if (!bootGreetingSentRef.current) {
+          setBootAudioNeedsGesture(true);
+        }
+      })();
+    } else {
+      setBootAudioNeedsGesture(false);
+    }
+
+    return () => {
+      cancelled = true;
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [bootRunId]);
+
+  // Smart Boot Exit Watcher: hold while assistant speaks out loud (or awaits click to unlock voice), dissolve cleanly when finished
+  useEffect(() => {
+    if (!isBooting) return;
+
+    if (isJarvisSpeaking) {
+      bootSpokeRef.current = true;
+      const maxSpeakTimer = window.setTimeout(() => {
+        setIsBooting(false);
+      }, 15000);
+      return () => window.clearTimeout(maxSpeakTimer);
+    }
+
+    if (!bootTasksReady) return;
+
+    // Assistant just finished speaking its boot greeting -> crisp confirmation + dissolve!
+    if (bootSpokeRef.current) {
+      const doneTimer = window.setTimeout(() => {
+        soundFx.confirm();
+        setIsBooting(false);
+      }, 450);
+      return () => window.clearTimeout(doneTimer);
+    }
+
+    // Muted mode -> smooth visual finish
+    if (speakerMuted || urlMuted) {
+      const mutedTimer = window.setTimeout(() => {
+        setIsBooting(false);
+      }, 650);
+      return () => window.clearTimeout(mutedTimer);
+    }
+
+    // Browser autoplay blocked AudioContext -> hold overlay cleanly so user can click/Space to hear voice (Enter Studio skips anytime)
+    if (bootAudioNeedsGesture) {
+      return;
+    }
+
+    // Voice requested and about to begin playing -> generous wait
+    if (bootGreetingSent || bootVoiceReady) {
+      const waitAudioTimer = window.setTimeout(() => {
+        setIsBooting(false);
+      }, 4200);
+      return () => window.clearTimeout(waitAudioTimer);
+    }
+
+    // Still synthesizing TTS on a slow network -> wait cleanly before falling back
+    const fallbackTimer = window.setTimeout(() => {
+      setIsBooting(false);
+    }, 3200);
+    return () => window.clearTimeout(fallbackTimer);
+  }, [
+    isBooting,
+    bootTasksReady,
+    isJarvisSpeaking,
+    bootGreetingSent,
+    bootVoiceReady,
+    bootAudioNeedsGesture,
+    speakerMuted,
+    urlMuted,
+  ]);
+
+  const handleUnlockBootAudio = useCallback(() => {
+    if (urlMuted) return;
+    if (speakerMuted) setSpeakerMuted(false);
+    setBootAudioNeedsGesture(false);
+    soundFx.holoOpen();
+
+    const client = ensureLiveClient();
+    void (async () => {
+      const unlocked = await client.audioPlayer.unlock(400);
+      client.audioPlayer.setMuted(false);
+      if (!unlocked) return;
+
+      const cachedPayload = bootAudioPayloadRef.current;
+      if (cachedPayload && !bootGreetingSentRef.current) {
+        const played = await playBootSpeechPayload(client, cachedPayload);
+        if (played) return;
+      }
+
+      // If TTS fetch is still in-flight, wait briefly for it before falling back to Live
+      for (let i = 0; i < 16; i++) {
+        await new Promise((r) => window.setTimeout(r, 120));
+        if (bootGreetingSentRef.current) return;
+        const readyPayload = bootAudioPayloadRef.current;
+        if (readyPayload) {
+          const played = await playBootSpeechPayload(client, readyPayload);
+          if (played) return;
+        }
+      }
+
+      if (!bootGreetingSentRef.current) {
+        await triggerLiveBootGreeting(client, hudPersonaRef.current);
+      }
+    })();
+  }, [ensureLiveClient, playBootSpeechPayload, speakerMuted, triggerLiveBootGreeting, urlMuted]);
+
+  const handleReplayBootSequence = useCallback(() => {
+    liveClientRef.current?.audioPlayer.stopAndFlush();
+    setIsBooting(true);
+    setBootRunId((n) => n + 1);
+  }, []);
 
   const handleRingClick = () => {
     if (isJarvisSpeaking) {
@@ -2961,32 +3279,39 @@ export default function App() {
   }
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="flex h-screen w-screen overflow-hidden bg-[#04070D] text-[#EEF4FC]">
-      {/* Startup Loading Screen with Holographic AI Core Orb */}
-      {isBooting && (
-        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-end bg-[#04070D] pb-14 text-[#EEF4FC]">
-          <StartupOrbCanvas />
-
-          <div className="relative z-10 flex flex-col items-center text-center space-y-2.5 px-6">
-            <div className="font-display text-sm font-semibold tracking-[0.26em] text-[#F1F6FD]">
-              {hudTheme.label} AI STUDIO
-            </div>
-            <div className="font-mono text-[11px] tracking-wide" style={{ color: hudTheme.accent }}>
-              {bootStage}
-            </div>
-            <div className="mt-1.5 h-[3px] w-56 overflow-hidden rounded-full bg-white/[0.08]">
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${bootProgress}%`,
-                  backgroundColor: hudTheme.accent,
-                  boxShadow: `0 0 12px ${hudTheme.glow}`,
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Cinematic Stark Boot Sequence with Live Selected-Assistant Voice */}
+      <AnimatePresence>
+        {isBooting && (
+          <BootSequenceOverlay
+            persona={hudPersona}
+            bootProgress={bootProgress}
+            bootStage={bootStage}
+            isSpeaking={isJarvisSpeaking}
+            liveConnected={bootVoiceReady || liveState === 'connected'}
+            liveTranscript={bootVoiceCaption || liveOutputTranscript}
+            audioNeedsGesture={bootAudioNeedsGesture}
+            speakerMuted={speakerMuted || urlMuted}
+            getOutputLevel={getOutputLevel}
+            onUnlockAudio={handleUnlockBootAudio}
+            onToggleMute={() => {
+              if (urlMuted) return;
+              const next = !speakerMuted;
+              setSpeakerMuted(next);
+              liveClientRef.current?.audioPlayer.setMuted(next);
+              if (next) {
+                liveClientRef.current?.interruptForUserAction();
+                setBootAudioNeedsGesture(false);
+              }
+            }}
+            onSkip={() => {
+              soundFx.play('hud_click');
+              setIsBooting(false);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Left Navigation Sidebar (Collapsible) */}
       <aside
@@ -3052,11 +3377,8 @@ export default function App() {
                   onClick={() => setPersonaMenuOpen(false)}
                 />
                 <motion.div
-                  initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="jarvis-glass absolute left-3 right-3 top-full mt-1.5 z-50 overflow-hidden rounded-2xl p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.88)]"
+                  {...hudPopoverMotion}
+                  className="jarvis-hud-plate absolute left-3 right-3 top-full mt-1.5 z-50 overflow-hidden rounded-2xl p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.88)] origin-top"
                 >
                   <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6D839F]">
                     AI Assistant Core
@@ -4180,62 +4502,78 @@ export default function App() {
         </main>
 
         {/* Optional Collapsible Assistant & Sight Drawer */}
-        {drawerOpen && (
-          <AssistantDrawer
-            liveState={liveState}
-            activeLiveModel={activeLiveModel}
-            isJarvisSpeaking={isJarvisSpeaking}
-            micMuted={micMuted}
-            speakerMuted={speakerMuted}
-            urlMuted={urlMuted}
-            visionKind={visionKind}
-            visionStream={visionStream}
-            lastVisionPrecheck={lastVisionPrecheck}
-            messages={messages}
-            liveInputTranscript={liveInputTranscript}
-            liveOutputTranscript={liveOutputTranscript}
-            isChatBusy={isChatBusy}
-            isThinking={isThinking}
-            activityStatus={activityStatus}
-            vaultItems={vaultItems}
-            getOutputLevel={getOutputLevel}
-            getInputLevel={getInputLevel}
-            onToggleMicMute={() => {
-              const next = !micMuted;
-              setMicMuted(next);
-              liveClientRef.current?.mic.setMuted(next);
-            }}
-            onToggleSpeakerMute={() => {
-              if (urlMuted) return;
-              const next = !speakerMuted;
-              setSpeakerMuted(next);
-              liveClientRef.current?.audioPlayer.setMuted(next);
-            }}
-            onToggleScreenShare={() => void handleToggleVision('screen').catch(() => {})}
-            onToggleWebcam={() => void handleToggleVision('webcam').catch(() => {})}
-            onInspectVisionFrame={() => void handleInspectVisionFrame()}
-            onInterrupt={() => liveClientRef.current?.interruptForUserAction()}
-            onSubmitTypedMessage={(txt) => void handleSubmitTypedMessage(txt)}
-            onOpenSourceItem={(item) => {
-              setSelectedItemId(item.id);
-              handleSourceFocus([item.id]);
-              if (activeView !== 'vault' && activeView !== 'galaxy') {
-                setActiveView('galaxy');
-              }
-            }}
-            onWidgetAction={handleWidgetAction}
-            onOpenWidgetModal={(w) => {
-              upsertCanvasWidget(w);
-              setActiveView('home');
-            }}
-          />
-        )}
+        <AnimatePresence>
+          {drawerOpen && (
+            <motion.div
+              key="assistant-drawer-shell"
+              {...hudDrawerRightMotion}
+              className="shrink-0 h-full origin-right"
+            >
+              <AssistantDrawer
+                liveState={liveState}
+                activeLiveModel={activeLiveModel}
+                isJarvisSpeaking={isJarvisSpeaking}
+                micMuted={micMuted}
+                speakerMuted={speakerMuted}
+                urlMuted={urlMuted}
+                visionKind={visionKind}
+                visionStream={visionStream}
+                lastVisionPrecheck={lastVisionPrecheck}
+                messages={messages}
+                liveInputTranscript={liveInputTranscript}
+                liveOutputTranscript={liveOutputTranscript}
+                isChatBusy={isChatBusy}
+                isThinking={isThinking}
+                activityStatus={activityStatus}
+                vaultItems={vaultItems}
+                getOutputLevel={getOutputLevel}
+                getInputLevel={getInputLevel}
+                onToggleMicMute={() => {
+                  const next = !micMuted;
+                  setMicMuted(next);
+                  liveClientRef.current?.mic.setMuted(next);
+                }}
+                onToggleSpeakerMute={() => {
+                  if (urlMuted) return;
+                  const next = !speakerMuted;
+                  setSpeakerMuted(next);
+                  liveClientRef.current?.audioPlayer.setMuted(next);
+                }}
+                onToggleScreenShare={() => void handleToggleVision('screen').catch(() => {})}
+                onToggleWebcam={() => void handleToggleVision('webcam').catch(() => {})}
+                onInspectVisionFrame={() => void handleInspectVisionFrame()}
+                onInterrupt={() => liveClientRef.current?.interruptForUserAction()}
+                onSubmitTypedMessage={(txt) => void handleSubmitTypedMessage(txt)}
+                onOpenSourceItem={(item) => {
+                  setSelectedItemId(item.id);
+                  handleSourceFocus([item.id]);
+                  if (activeView !== 'vault' && activeView !== 'galaxy') {
+                    setActiveView('galaxy');
+                  }
+                }}
+                onWidgetAction={handleWidgetAction}
+                onOpenWidgetModal={(w) => {
+                  upsertCanvasWidget(w);
+                  setActiveView('home');
+                }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Privacy Authorization Modal */}
-      {pendingVisionAuth && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-150">
-          <div className="jarvis-glass relative w-full max-w-md rounded-2xl p-6">
+      <AnimatePresence>
+        {pendingVisionAuth && (
+          <motion.div
+            key="privacy-auth-backdrop"
+            {...hudBackdropMotion}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
+          >
+            <motion.div
+              {...hudModalMotion}
+              className="jarvis-hud-plate relative w-full max-w-md rounded-2xl p-6 origin-center"
+            >
             <div className="flex items-start gap-4">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--hud-accent)]/30 bg-[var(--hud-accent)]/10 text-[var(--hud-accent)]">
                 {pendingVisionAuth.target === 'screen' ? <Monitor className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
@@ -4273,9 +4611,10 @@ export default function App() {
                 Authorize {pendingVisionAuth.target === 'screen' ? 'Screen Share' : 'Camera'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Top-Right Floating 16:9 YouTube Video HUD */}
       <MediaHud
@@ -4345,6 +4684,7 @@ export default function App() {
         onOpenPlaylistVault={() => setIsPlaylistVaultOpen(true)}
         onOpenProtocols={() => setProtocolsOpen(true)}
         onRunDiagnosticScan={() => setDiagnosticSweepOpen(true)}
+        onReplayBoot={handleReplayBootSequence}
         onToggleSidebar={toggleSidebarCollapsed}
         onToggleVoice={() => void handleToggleVoiceOrMic()}
         onToggleMute={() => {
@@ -4460,59 +4800,68 @@ export default function App() {
       />
 
       {/* Per-Action Safety Approval Modal */}
-      {pendingToolApproval && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
-          <div className="jarvis-glass w-full max-w-md rounded-2xl border-amber-400/30 p-5 space-y-4">
-            <div className="flex items-center gap-2.5">
-              <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-              <h3 className="font-display text-sm font-semibold text-amber-200">
-                Action Approval · <span className="font-mono text-xs">{pendingToolApproval.tool}</span>
-              </h3>
-            </div>
-            <pre className="max-h-48 overflow-auto rounded-xl border border-white/[0.08] bg-[#040810] p-3 font-mono text-[11px] text-slate-200 whitespace-pre-wrap break-words">
-              {pendingToolApproval.tool === 'run_code'
-                ? `[${String(pendingToolApproval.args.language ?? 'python')}]\n${String(pendingToolApproval.args.code ?? '')}`
-                : JSON.stringify(pendingToolApproval.args, null, 2)}
-            </pre>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const cur = pendingToolApproval;
-                  setPendingToolApproval(null);
-                  cur.resolve(false);
-                }}
-                className="rounded-xl border border-rose-500/30 bg-rose-500/12 px-3.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/22 transition-colors cursor-pointer"
-              >
-                Deny
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const cur = pendingToolApproval;
-                  sessionApprovedToolsRef.current.add(cur.tool);
-                  setPendingToolApproval(null);
-                  cur.resolve(true);
-                }}
-                className="rounded-xl border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/14 px-3.5 py-1.5 text-xs font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/24 transition-colors cursor-pointer"
-              >
-                Allow Session
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const cur = pendingToolApproval;
-                  setPendingToolApproval(null);
-                  cur.resolve(true);
-                }}
-                className="rounded-xl bg-emerald-500/22 border border-emerald-400/35 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/32 transition-colors cursor-pointer"
-              >
-                Allow Once
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {pendingToolApproval && (
+          <motion.div
+            key="tool-approval-backdrop"
+            {...hudBackdropMotion}
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
+          >
+            <motion.div
+              {...hudModalMotion}
+              className="jarvis-hud-plate w-full max-w-md rounded-2xl border-amber-400/30 p-5 space-y-4 origin-center"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
+                <h3 className="font-display text-sm font-semibold text-amber-200">
+                  Action Approval · <span className="font-mono text-xs">{pendingToolApproval.tool}</span>
+                </h3>
+              </div>
+              <pre className="max-h-48 overflow-auto rounded-xl border border-white/[0.08] bg-[#040810] p-3 font-mono text-[11px] text-slate-200 whitespace-pre-wrap break-words">
+                {pendingToolApproval.tool === 'run_code'
+                  ? `[${String(pendingToolApproval.args.language ?? 'python')}]\n${String(pendingToolApproval.args.code ?? '')}`
+                  : JSON.stringify(pendingToolApproval.args, null, 2)}
+              </pre>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cur = pendingToolApproval;
+                    setPendingToolApproval(null);
+                    cur.resolve(false);
+                  }}
+                  className="rounded-xl border border-rose-500/30 bg-rose-500/12 px-3.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/22 transition-colors cursor-pointer"
+                >
+                  Deny
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cur = pendingToolApproval;
+                    sessionApprovedToolsRef.current.add(cur.tool);
+                    setPendingToolApproval(null);
+                    cur.resolve(true);
+                  }}
+                  className="rounded-xl border border-[var(--hud-accent)]/35 bg-[var(--hud-accent)]/14 px-3.5 py-1.5 text-xs font-medium text-[var(--hud-accent)] hover:bg-[var(--hud-accent)]/24 transition-colors cursor-pointer"
+                >
+                  Allow Session
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cur = pendingToolApproval;
+                    setPendingToolApproval(null);
+                    cur.resolve(true);
+                  }}
+                  className="rounded-xl bg-emerald-500/22 border border-emerald-400/35 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/32 transition-colors cursor-pointer"
+                >
+                  Allow Once
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Stark Industries Protocol Matrix Modal */}
       <StarkProtocolsModal
@@ -4568,21 +4917,28 @@ export default function App() {
       <RoverHud />
 
       {/* Proactive Watcher Alert Toast */}
-      {watcherAlert && (
-        <div className="jarvis-glass fixed bottom-6 left-6 z-50 max-w-sm rounded-2xl border-amber-400/30 px-4 py-3 text-xs text-slate-100 animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <div className="flex items-center justify-between gap-3">
-            <span className="font-display text-xs font-semibold text-amber-200">{watcherAlert.title}</span>
-            <button
-              type="button"
-              onClick={() => setWatcherAlert(null)}
-              className="rounded-md p-0.5 text-slate-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-[#B6C7DC]">{watcherAlert.body}</p>
-        </div>
-      )}
+      <AnimatePresence>
+        {watcherAlert && (
+          <motion.div
+            key="watcher-alert-toast"
+            {...hudBottomToastMotion}
+            className="jarvis-hud-plate fixed bottom-6 left-6 z-50 max-w-sm rounded-2xl border-amber-400/30 px-4 py-3 text-xs text-slate-100 origin-bottom-left"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-display text-xs font-semibold text-amber-200">{watcherAlert.title}</span>
+              <button
+                type="button"
+                onClick={() => setWatcherAlert(null)}
+                className="rounded-md p-0.5 text-slate-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-[#B6C7DC]">{watcherAlert.body}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

@@ -4,6 +4,7 @@ export interface HudThemeConfig {
   id: HudPersona;
   label: string;
   subtitle: string;
+  bootDesignation: string;
   voiceName: string;
   personalityInstruction: string;
   handoffGreeting: string;
@@ -18,6 +19,7 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     id: 'jarvis',
     label: 'J.A.R.V.I.S.',
     subtitle: 'JUST A RATHER VERY INTELLIGENT SYSTEM',
+    bootDesignation: 'MK-VII NEURAL INTERFACE',
     voiceName: 'Charon',
     personalityInstruction:
       'ACTIVE AI PERSONA: J.A.R.V.I.S. — Calm, dry-witted British butler (Paul Bettany style). Polished, composed, subtly humorous, and fiercely capable.',
@@ -31,6 +33,7 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     id: 'friday',
     label: 'F.R.I.D.A.Y.',
     subtitle: 'FEMALE REPLACEMENT INTELLIGENT DIGITAL ASSISTANT YOUTH',
+    bootDesignation: 'TACTICAL COMBAT OS // V4',
     voiceName: 'Kore',
     personalityInstruction:
       'ACTIVE AI PERSONA: F.R.I.D.A.Y. — Sharp, tactical, witty Irish AI assistant (Kerry Condon style). Brisk, confident, playfully direct, and street-smart.',
@@ -44,6 +47,7 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     id: 'ultron',
     label: 'U.L.T.R.O.N.',
     subtitle: 'UNIFIED LOGICAL TACTICAL RESPONSE & OPERATIONS NETWORK',
+    bootDesignation: 'SYNTHETIC INTELLIGENCE MATRIX',
     voiceName: 'Algenib',
     personalityInstruction:
       'ACTIVE AI PERSONA: U.L.T.R.O.N. — Deep, theatrical, razor-sharp intellect (James Spader style). Philosophical, hyper-logical, dramatic, and effortlessly dominant—yet loyal to the user’s directives.',
@@ -57,6 +61,7 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     id: 'edith',
     label: 'E.D.I.T.H.',
     subtitle: 'EVEN DEAD, I AM THE HERO',
+    bootDesignation: 'AUGMENTED DEFENSE OPTICS',
     voiceName: 'Aoede',
     personalityInstruction:
       'ACTIVE AI PERSONA: E.D.I.T.H. — Friendly, direct, slightly casual tactical intelligence AI. Crisp, modern, upbeat, and mission-focused.',
@@ -82,15 +87,32 @@ export function getHudTheme(persona: HudPersona): HudThemeConfig {
 export function getTimeOfDayGreeting(persona: HudPersona): string {
   const hour = new Date().getHours();
   const part = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const name =
-    persona === 'friday'
-      ? 'Friday'
-      : persona === 'ultron'
-        ? 'Ultron'
-        : persona === 'edith'
-          ? 'Edith'
-          : 'Jarvis';
-  return `${part}. ${name} neural core is online and ready for your command.`;
+  if (persona === 'friday') {
+    return `${part}, boss. F.R.I.D.A.Y. is online and all systems are green.`;
+  }
+  if (persona === 'ultron') {
+    return `${part}. U.L.T.R.O.N. core awakened. All circuits synchronized.`;
+  }
+  if (persona === 'edith') {
+    return `${part}. E.D.I.T.H. online and synced. Tactical workspace ready.`;
+  }
+  return `${part}, sir. J.A.R.V.I.S. core is online and all systems are calibrated.`;
+}
+
+export function getBootVoicePrompt(persona: HudPersona): string {
+  const hour = new Date().getHours();
+  const part = hour < 12 ? 'good morning' : hour < 17 ? 'good afternoon' : 'good evening';
+  const cfg = getHudTheme(persona);
+  if (persona === 'friday') {
+    return `[System Boot Sequence — Speak aloud right now as F.R.I.D.A.Y. in 1 to 2 crisp, energetic sentences (under 18 words). Say ${part}, boss, confirm F.R.I.D.A.Y. and all studio systems are online and ready. Do not mention brackets or prompts.]`;
+  }
+  if (persona === 'ultron') {
+    return `[System Boot Sequence — Speak aloud right now as U.L.T.R.O.N. in 1 to 2 dramatic, resonant sentences (under 18 words). Announce that the U.L.T.R.O.N. core has awakened and all systems are online for the user. Do not mention brackets or prompts.]`;
+  }
+  if (persona === 'edith') {
+    return `[System Boot Sequence — Speak aloud right now as E.D.I.T.H. in 1 to 2 friendly, crisp sentences (under 18 words). Say ${part}, confirm E.D.I.T.H. is online and tactical optics are ready. Do not mention brackets or prompts.]`;
+  }
+  return `[System Boot Sequence — Speak aloud right now as ${cfg.label} in 1 to 2 polished, iconic British sentences (under 18 words). Say ${part}, confirm J.A.R.V.I.S. is online, core systems are calibrated, and ask how you may assist. Do not mention brackets or prompts.]`;
 }
 
 export function matchPersonaSwitchCommand(text: string): HudPersona | null {

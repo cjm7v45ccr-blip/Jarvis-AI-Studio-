@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getHudTheme, type HudPersona } from '../engine/hudTheme';
+import { HUD_SPRING_ITEM, hudBackdropMotion, hudModalMotion } from '../engine/hudMotion';
 import { soundFx } from '../engine/soundFx';
 import type { VisorIntensity } from './LiveVisorHud';
 
@@ -109,20 +110,14 @@ export function StarkProtocolsModal({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          {...hudBackdropMotion}
           onClick={onClose}
           className="fixed inset-0 z-[115] flex items-center justify-center bg-[#02050B]/80 backdrop-blur-md p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            {...hudModalMotion}
             onClick={(e) => e.stopPropagation()}
-            className="jarvis-hud-plate relative w-full max-w-2xl overflow-hidden rounded-2xl p-6"
+            className="jarvis-hud-plate relative w-full max-w-2xl overflow-hidden rounded-2xl p-6 origin-center"
             style={{
               boxShadow: `0 28px 80px -20px rgba(0, 0, 0, 0.92), 0 0 42px -12px ${glow}`,
             }}
@@ -180,9 +175,11 @@ export function StarkProtocolsModal({
                   <motion.button
                     key={proto.id}
                     type="button"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: idx * 0.035, duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                    initial={{ opacity: 0, y: 12, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    whileHover={{ scale: 1.018, y: -1 }}
+                    whileTap={{ scale: 0.985 }}
+                    transition={{ ...HUD_SPRING_ITEM, delay: idx * 0.032 }}
                     onMouseEnter={() => soundFx.play('hud_click')}
                     onClick={() => {
                       soundFx.play('repulsor');

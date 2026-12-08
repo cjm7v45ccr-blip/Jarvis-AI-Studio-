@@ -26,6 +26,13 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { soundFx } from '../engine/soundFx';
+import {
+  HUD_SPRING_POPOVER,
+  hudBackdropMotion,
+  hudFloatingPanelMotion,
+  hudModalMotion,
+  hudPopoverMotion,
+} from '../engine/hudMotion';
 
 interface RoverLogEntry {
   ts: number;
@@ -794,32 +801,9 @@ export function RoverHud() {
     sendFastRc,
   ]);
 
-  // Hide completely whenever the rover is disconnected AND the HUD is not explicitly opened
-  if (!telemetry || (!telemetry.connected && !telemetry.hudVisible)) {
-    return null;
-  }
-
-  // Compact bottom-right dock pill when minimized
-  if (!telemetry.hudVisible || minimized) {
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          soundFx.play('hud_click');
-          setMinimized(false);
-          if (!telemetry.hudVisible) void toggleHud(true);
-        }}
-        className="jarvis-glass fixed bottom-24 right-5 z-40 flex items-center gap-2.5 rounded-xl border border-[var(--hud-accent)]/35 px-3.5 py-2 text-xs font-medium text-[#EEF4FC] shadow-[0_12px_36px_rgba(0,0,0,0.65)] hover:border-[var(--hud-accent)]/70 transition-all cursor-pointer"
-      >
-        <Bot className="h-4 w-4 text-[var(--hud-accent)]" />
-        <span className="whitespace-nowrap">Rover Pilot</span>
-        <span className="text-white/20">·</span>
-        <span className={`font-mono text-[10.5px] ${telemetry.connected ? 'text-emerald-300' : 'text-[#8FA4BC]'}`}>
-          {telemetry.connected ? 'Online' : 'Standby'}
-        </span>
-      </button>
-    );
-  }
+  const isHidden = !telemetry || (!telemetry.connected && !telemetry.hudVisible);
+  const isMinimized = !isHidden && Boolean(telemetry && (!telemetry.hudVisible || minimized));
+  const isCockpitOpen = !isHidden && !isMinimized && Boolean(telemetry);
 
   const toggleMirrorX = () => {
     soundFx.play('hud_click');
@@ -840,7 +824,7 @@ export function RoverHud() {
     const prev = qualityPreset;
     setQualityPreset(q);
 
-    if (!telemetry.connected) {
+    if (!telemetry?.connected) {
       setVisionNote('Rover offline — connect rover to apply stream quality.');
       return;
     }
@@ -862,7 +846,7 @@ export function RoverHud() {
     ? `/api/rover/capture?q=${qualityPreset}&t=${snapshotTick}`
     : `/api/rover/stream?q=${qualityPreset}&n=${streamNonce}`;
 
-  const dist = telemetry.lastDistanceCm;
+  const dist = telemetry?.lastDistanceCm ?? null;
   const isDangerClose = dist !== null && dist <= 20;
   const isCautionClose = dist !== null && dist > 20 && dist <= 45;
 
@@ -894,7 +878,7 @@ export function RoverHud() {
   const servoPct = Math.round((servoAngle / 180) * 100);
   const speedPct = Math.round(((speed - 80) / (255 - 80)) * 100);
   const turnCalPct = Math.round(((turnMsPer90 - 180) / (1200 - 180)) * 100);
-  const centerDeg = telemetry.servoCenterDeg ?? 60;
+  const centerDeg = telemetry?.servoCenterDeg ?? 60;
   const panOffsetDeg = servoAngle - centerDeg;
 
   const ms45 = Math.round(turnMsPer90 * 0.5);
@@ -921,30 +905,48 @@ export function RoverHud() {
 
   return (
     <AnimatePresence>
-      <motion.div
-        key="rover-hud-backdrop"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.2 }}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) {
+      {isMinimized && telemetry && (
+        <motion.button
+          key="rover-dock-pill"
+          type="button"
+          {...hudFloatingPanelMotion}
+          whileHover={{ scale: 1.03, y: -1 }}
+          whileTap={{ scale: 0.96 }}
+          onClick={() => {
             soundFx.play('hud_click');
-            setMinimized(true);
-          }
-        }}
-        className="fixed inset-0 z-[80] flex items-center justify-center bg-[#02050B]/78 backdrop-blur-md p-2 sm:p-5"
-      >
-        <motion.section
-          role="dialog"
-          aria-modal="true"
-          aria-label="Rover Optical Cockpit"
-          initial={{ opacity: 0, scale: 0.94, y: 14 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-          className="jarvis-hud-plate relative w-full max-w-[1100px] h-[min(86vh,680px)] min-h-[440px] overflow-hidden rounded-2xl border border-[var(--hud-accent)]/40 bg-[#03060C] text-[#EEF4FC] shadow-[0_36px_110px_rgba(0,0,0,0.92),0_0_54px_var(--hud-accent-soft)]"
+            setMinimized(false);
+            if (!telemetry.hudVisible) void toggleHud(true);
+          }}
+          className="jarvis-hud-plate fixed bottom-24 right-5 z-40 flex items-center gap-2.5 rounded-xl border border-[var(--hud-accent)]/35 px-3.5 py-2 text-xs font-medium text-[#EEF4FC] shadow-[0_12px_36px_rgba(0,0,0,0.65)] hover:border-[var(--hud-accent)]/70 transition-colors cursor-pointer origin-bottom-right"
         >
+          <Bot className="h-4 w-4 text-[var(--hud-accent)]" />
+          <span className="whitespace-nowrap">Rover Pilot</span>
+          <span className="text-white/20">·</span>
+          <span className={`font-mono text-[10.5px] ${telemetry.connected ? 'text-emerald-300' : 'text-[#8FA4BC]'}`}>
+            {telemetry.connected ? 'Online' : 'Standby'}
+          </span>
+        </motion.button>
+      )}
+
+      {isCockpitOpen && telemetry && (
+        <motion.div
+          key="rover-hud-backdrop"
+          {...hudBackdropMotion}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              soundFx.play('hud_click');
+              setMinimized(true);
+            }
+          }}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#02050B]/78 backdrop-blur-md p-2 sm:p-5"
+        >
+          <motion.section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Rover Optical Cockpit"
+            {...hudModalMotion}
+            className="jarvis-hud-plate relative w-full max-w-[1100px] h-[min(86vh,680px)] min-h-[440px] overflow-hidden rounded-2xl border border-[var(--hud-accent)]/40 bg-[#03060C] text-[#EEF4FC] shadow-[0_36px_110px_rgba(0,0,0,0.92),0_0_54px_var(--hud-accent-soft)] origin-center"
+          >
           {/* ================================================================ */}
           {/* LAYER 1: FULL-BLEED LIVE CAMERA VIEWPORT                         */}
           {/* ================================================================ */}
@@ -1110,10 +1112,11 @@ export function RoverHud() {
             <AnimatePresence>
               {activeTurn && (
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.85 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  className="absolute left-1/2 top-20 -translate-x-1/2 flex items-center gap-2.5 rounded-xl border border-[var(--hud-accent)]/65 bg-[#040A16]/80 px-4 py-2 backdrop-blur-md shadow-[0_0_28px_var(--hud-accent-glow)]"
+                  initial={{ opacity: 0, scale: 0.84, y: -6 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.9, y: -4 }}
+                  transition={HUD_SPRING_POPOVER}
+                  className="absolute left-1/2 top-20 -translate-x-1/2 flex items-center gap-2.5 rounded-xl border border-[var(--hud-accent)]/65 bg-[#040A16]/80 px-4 py-2 backdrop-blur-md shadow-[0_0_28px_var(--hud-accent-glow)] origin-top"
                 >
                   {activeTurn.direction === 'left' ? (
                     <RotateCcw className="h-4 w-4 text-[var(--hud-accent)] animate-spin" style={{ animationDirection: 'reverse' }} />
@@ -1384,10 +1387,8 @@ export function RoverHud() {
           <AnimatePresence>
             {visionNote && (
               <motion.div
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                className="absolute left-1/2 top-16 z-30 flex w-[min(92%,560px)] -translate-x-1/2 items-start gap-2.5 rounded-xl border border-[var(--hud-accent)]/40 bg-[#040A16]/85 px-3.5 py-2.5 text-xs leading-relaxed text-[#E3EFFC] backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
+                {...hudPopoverMotion}
+                className="absolute left-1/2 top-16 z-30 flex w-[min(92%,560px)] -translate-x-1/2 items-start gap-2.5 rounded-xl border border-[var(--hud-accent)]/40 bg-[#040A16]/85 px-3.5 py-2.5 text-xs leading-relaxed text-[#E3EFFC] backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.65)] origin-top"
               >
                 <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--hud-accent)]" />
                 <p className="min-w-0 flex-1 max-h-24 overflow-y-auto">{visionNote}</p>
@@ -1409,11 +1410,8 @@ export function RoverHud() {
           <AnimatePresence>
             {steeringCalOpen && (
               <motion.div
-                initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                transition={{ duration: 0.16 }}
-                className="absolute right-4 top-16 z-30 w-80 max-w-[calc(100%-2rem)] space-y-3.5 rounded-2xl border border-[var(--hud-accent)]/45 bg-[#040A16]/90 p-4 backdrop-blur-xl shadow-[0_20px_56px_rgba(0,0,0,0.82)]"
+                {...hudPopoverMotion}
+                className="absolute right-4 top-16 z-30 w-80 max-w-[calc(100%-2rem)] space-y-3.5 rounded-2xl border border-[var(--hud-accent)]/45 bg-[#040A16]/90 p-4 backdrop-blur-xl shadow-[0_20px_56px_rgba(0,0,0,0.82)] origin-top-right"
               >
                 <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                   <div className="flex items-center gap-2">
@@ -1605,11 +1603,8 @@ export function RoverHud() {
           <AnimatePresence>
             {tuneOpen && (
               <motion.div
-                initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                transition={{ duration: 0.16 }}
-                className="absolute right-4 top-16 z-30 w-72 space-y-4 rounded-2xl border border-[var(--hud-accent)]/40 bg-[#040A16]/88 p-4 backdrop-blur-xl shadow-[0_18px_48px_rgba(0,0,0,0.78)]"
+                {...hudPopoverMotion}
+                className="absolute right-4 top-16 z-30 w-72 space-y-4 rounded-2xl border border-[var(--hud-accent)]/40 bg-[#040A16]/88 p-4 backdrop-blur-xl shadow-[0_18px_48px_rgba(0,0,0,0.78)] origin-top-right"
               >
                 <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
                   <span className="font-display text-xs font-semibold text-white">
@@ -2112,8 +2107,9 @@ export function RoverHud() {
               </div>
             </div>
           </div>
-        </motion.section>
-      </motion.div>
+          </motion.section>
+        </motion.div>
+      )}
     </AnimatePresence>
   );
 }

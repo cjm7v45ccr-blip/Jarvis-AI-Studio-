@@ -7,6 +7,12 @@ import { HolographicWorldMap } from './HolographicWorldMap';
 import type { VisorIntensity } from './LiveVisorHud';
 import { soundFx } from '../engine/soundFx';
 import { getHudTheme, type HudPersona } from '../engine/hudTheme';
+import {
+  HUD_SPRING_PANEL,
+  HUD_SPRING_WING,
+  hudBackdropMotion,
+  hudModalMotion,
+} from '../engine/hudMotion';
 import type {
   ActiveWorkspaceView,
   AgentRunState,
@@ -1083,14 +1089,22 @@ export function HomeStage({
         {!hasConversation && <div className="flex-1 w-full pointer-events-none" />}
 
           {/* Empty Screen: Left Signal Activity + Clock + Executive Sitrep (3D Helmet Perspective) */}
-          {!hasConversation && (
-            <motion.div
-              initial={{ opacity: 0, x: -28, rotateY: 14 }}
-              animate={{ opacity: coreOrbitOpen ? 0.16 : 1, x: 0, rotateY: isOverdrive ? 9 : isVisorActive ? 5 : 0 }}
-              transition={{ duration: 0.52, ease: [0.16, 1, 0.3, 1] }}
-              style={{ transformPerspective: 1100, transformOrigin: 'left center' }}
-              className="hidden lg:flex absolute left-6 xl:left-9 top-[43%] -translate-y-1/2 w-[232px] xl:w-[276px] flex-col gap-3.5 z-10"
-            >
+          <AnimatePresence>
+            {!hasConversation && (
+              <motion.div
+                key="home-left-hud-wing"
+                initial={{ opacity: 0, x: -32, scale: 0.94, rotateY: 14 }}
+                animate={{
+                  opacity: coreOrbitOpen ? 0.16 : 1,
+                  x: 0,
+                  scale: coreOrbitOpen ? 0.97 : 1,
+                  rotateY: isOverdrive ? 9 : isVisorActive ? 5 : 0,
+                }}
+                exit={{ opacity: 0, x: -26, scale: 0.94, rotateY: 10 }}
+                transition={HUD_SPRING_WING}
+                style={{ transformPerspective: 1100, transformOrigin: 'left center' }}
+                className="hidden lg:flex absolute left-6 xl:left-9 top-[43%] -translate-y-1/2 w-[232px] xl:w-[276px] flex-col gap-3.5 z-10"
+              >
               {/* Live Signal Waveform Card */}
               <div className="jarvis-hud-plate rounded-2xl p-4">
                 <div className="mb-2.5 flex items-center justify-between font-mono text-[10.5px] text-[#7F96B1] tabular-nums">
@@ -1182,8 +1196,16 @@ export function HomeStage({
               </button>
 
               {/* Live Now Playing Card (shown whenever music/video is loaded) */}
-              {media.currentTrack && (
-                <div className="jarvis-hud-plate relative flex flex-col rounded-2xl p-4 animate-in fade-in slide-in-from-left-4 duration-300">
+              <AnimatePresence>
+                {media.currentTrack && (
+                  <motion.div
+                    key="home-now-playing"
+                    initial={{ opacity: 0, y: 14, scale: 0.93 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 10, scale: 0.94 }}
+                    transition={HUD_SPRING_PANEL}
+                    className="jarvis-hud-plate relative flex flex-col rounded-2xl p-4 origin-top"
+                  >
                   <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
                     <div className="flex items-center gap-2">
                       <JarvisMusicVisualizerPill isPlaying={media.isPlaying} variant="inline" />
@@ -1273,43 +1295,62 @@ export function HomeStage({
                       <SkipForward className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.div>
-          )}
+            )}
+          </AnimatePresence>
 
           {/* Empty Screen: Right Holographic World Map Wing (3D Helmet Perspective) */}
-          {!hasConversation && (
-            <motion.div
-              initial={{ opacity: 0, x: 28, rotateY: -14 }}
-              animate={{ opacity: coreOrbitOpen ? 0.16 : 1, x: 0, rotateY: isOverdrive ? -9 : isVisorActive ? -5 : 0 }}
-              transition={{ duration: 0.52, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-              style={{ transformPerspective: 1100, transformOrigin: 'right center' }}
-              className="hidden lg:flex absolute right-6 xl:right-9 top-[43%] -translate-y-1/2 w-[238px] xl:w-[288px] flex-col gap-3.5 z-10"
-            >
-              {/* Real D3 + TopoJSON Holographic World Map */}
-              <HolographicWorldMap
-                persona={persona}
-                compact
-                onExpand={() => setMapExpanded(true)}
-              />
-            </motion.div>
-          )}
-
-          {/* Full-Size Expanded Holographic World Map Modal */}
-          {mapExpanded && (
-            <div
-              onClick={() => setMapExpanded(false)}
-              className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-            >
-              <div onClick={(e) => e.stopPropagation()} className="w-full max-w-4xl">
+          <AnimatePresence>
+            {!hasConversation && (
+              <motion.div
+                key="home-right-hud-wing"
+                initial={{ opacity: 0, x: 32, scale: 0.94, rotateY: -14 }}
+                animate={{
+                  opacity: coreOrbitOpen ? 0.16 : 1,
+                  x: 0,
+                  scale: coreOrbitOpen ? 0.97 : 1,
+                  rotateY: isOverdrive ? -9 : isVisorActive ? -5 : 0,
+                }}
+                exit={{ opacity: 0, x: 26, scale: 0.94, rotateY: -10 }}
+                transition={{ ...HUD_SPRING_WING, delay: 0.04 }}
+                style={{ transformPerspective: 1100, transformOrigin: 'right center' }}
+                className="hidden lg:flex absolute right-6 xl:right-9 top-[43%] -translate-y-1/2 w-[238px] xl:w-[288px] flex-col gap-3.5 z-10"
+              >
+                {/* Real D3 + TopoJSON Holographic World Map */}
                 <HolographicWorldMap
                   persona={persona}
-                  onClose={() => setMapExpanded(false)}
+                  compact
+                  onExpand={() => setMapExpanded(true)}
                 />
-              </div>
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Full-Size Expanded Holographic World Map Modal */}
+          <AnimatePresence>
+            {mapExpanded && (
+              <motion.div
+                key="expanded-world-map-backdrop"
+                {...hudBackdropMotion}
+                onClick={() => setMapExpanded(false)}
+                className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
+              >
+                <motion.div
+                  {...hudModalMotion}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-4xl origin-center"
+                >
+                  <HolographicWorldMap
+                    persona={persona}
+                    onClose={() => setMapExpanded(false)}
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Top-Docked Orb when chat or canvas is active */}
           {hasConversation && (

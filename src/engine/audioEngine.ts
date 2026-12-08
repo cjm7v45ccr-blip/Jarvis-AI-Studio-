@@ -104,6 +104,30 @@ export class PcmAudioPlayer {
     return this.ctx;
   }
 
+  public getAudioState(): AudioContextState | 'uninitialized' {
+    return this.ctx ? this.ctx.state : 'uninitialized';
+  }
+
+  public async unlock(timeoutMs = 180): Promise<boolean> {
+    try {
+      const ctx = this.ensureContext();
+      const isRunning = () => ctx.state === 'running';
+      if (isRunning()) return true;
+      if (ctx.state === 'suspended') {
+        const resumed = await Promise.race<boolean>([
+          ctx.resume().then(isRunning).catch(() => false),
+          new Promise<boolean>((resolve) => {
+            window.setTimeout(() => resolve(isRunning()), timeoutMs);
+          }),
+        ]);
+        return resumed || isRunning();
+      }
+      return isRunning();
+    } catch {
+      return false;
+    }
+  }
+
   public setMuted(muted: boolean) {
     // ?mute=1 strictly silences output
     this.muted = isUrlMuted() ? true : muted;
@@ -126,6 +150,76 @@ export class PcmAudioPlayer {
   public isWithinEchoGuardWindow(): boolean {
     if (this.activeSources.size > 0) return true;
     return performance.now() - this.lastPlaybackEndAt < 60;
+  }
+
+  /**
+   * Play a base64-encoded WAV (or raw 24kHz PCM) clip through the player's analyser & gain graph.
+   * Returns true if playback started audibly on a running AudioContext; false if blocked by autoplay.
+   */
+  public async playEncodedAudioBase64(
+    base64: string,
+    mimeType = 'audio/wav',
+    onEnded?: () => void
+  ): Promise<boolean> {
+    if (!base64) return false;
+    const unlocked = await this.unlock();
+    if (!unlocked || !this.ctx || !this.analyserNode) return false;
+
+    const ctx = this.ctx;
+    const isRawPcm = /pcm|l16/i.test(mimeType) && !/wav/i.test(mimeType);
+    if (isRawPcm) {
+      this.enqueuePcm24kBase64(base64);
+      return true;
+    }
+
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+
+    let audioBuffer: AudioBuffer;
+    try {
+      audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+    } catch {
+      // Fallback: treat payload as 24kHz 16-bit LE PCM if RIFF header is absent
+      this.enqueuePcm24kBase64(base64);
+      return true;
+    }
+
+    if (ctx.state !== 'running') return false;
+
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(this.analyserNode);
+
+    const wasEmpty = this.activeSources.size === 0;
+    const now = ctx.currentTime;
+    const startAt = Math.max(now + 0.01, this.nextStartTime);
+    this.nextStartTime = startAt + audioBuffer.duration;
+
+    this.activeSources.add(source);
+    if (wasEmpty) {
+      this.onPlaybackChange?.(true);
+    }
+
+    source.onended = () => {
+      this.activeSources.delete(source);
+      try {
+        source.disconnect();
+      } catch {
+        // ignore
+      }
+      if (this.activeSources.size === 0) {
+        this.lastPlaybackEndAt = performance.now();
+        this.onPlaybackChange?.(false);
+        this.onDrained?.();
+      }
+      onEnded?.();
+    };
+
+    source.start(startAt);
+    return true;
   }
 
   public enqueuePcm24kBase64(base64: string) {

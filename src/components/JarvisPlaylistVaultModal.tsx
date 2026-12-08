@@ -1,6 +1,8 @@
 // J.A.R.V.I.S. Obsidian Audio Matrix Playlist Vault & Library Modal
 import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { mediaControl, type Playlist, type MediaTrack } from '../engine/mediaControl';
+import { hudBackdropMotion, hudModalMotion } from '../engine/hudMotion';
 
 interface JarvisPlaylistVaultModalProps {
   isOpen: boolean;
@@ -62,8 +64,6 @@ export function JarvisPlaylistVaultModal({
       setSelectedId(initialPlaylistId);
     }
   }, [initialPlaylistId]);
-
-  if (!isOpen) return null;
 
   const activePlaylist = playlists.find((p) => p.id === selectedId) || playlists[0];
 
@@ -183,12 +183,20 @@ export function JarvisPlaylistVaultModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div
-        className="relative w-full max-w-5xl h-[86vh] flex flex-col rounded-2xl bg-[#060c14]/95 border border-[#38d9f5]/30 shadow-[0_32px_96px_rgba(0,0,0,0.95),0_0_48px_rgba(56,217,245,0.15)] overflow-hidden"
-        role="dialog"
-        aria-label="Playlist Vault"
-      >
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          {...hudBackdropMotion}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md"
+        >
+          <motion.div
+            {...hudModalMotion}
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-5xl h-[86vh] flex flex-col rounded-2xl bg-[#060c14]/95 border border-[#38d9f5]/30 shadow-[0_32px_96px_rgba(0,0,0,0.95),0_0_48px_rgba(56,217,245,0.15)] overflow-hidden origin-center"
+            role="dialog"
+            aria-label="Playlist Vault"
+          >
         {/* Modal Top Header */}
         <header className="flex items-center justify-between px-5 py-3.5 border-b border-[#38d9f5]/20 bg-[#04080e]/90">
           <div className="flex items-center gap-3">
@@ -782,7 +790,9 @@ export function JarvisPlaylistVaultModal({
             )}
           </main>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

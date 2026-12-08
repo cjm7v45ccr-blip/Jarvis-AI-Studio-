@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, AlertTriangle, RefreshCw, Sparkles, X, ShieldCheck } from 'lucide-react';
 import { getHudTheme, type HudPersona } from '../engine/hudTheme';
+import { HUD_SPRING_ITEM, hudBackdropMotion, hudModalMotion } from '../engine/hudMotion';
 import type { LiveConnectionState } from '../types/jarvis';
 
 interface DiagnosticCheck {
@@ -146,10 +147,7 @@ export function HudDiagnosticSweep({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          {...hudBackdropMotion}
           onClick={onClose}
           className="fixed inset-0 z-[105] flex items-center justify-center bg-[#02050B]/80 backdrop-blur-md p-4"
         >
@@ -168,12 +166,9 @@ export function HudDiagnosticSweep({
           )}
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            {...hudModalMotion}
             onClick={(e) => e.stopPropagation()}
-            className="jarvis-hud-plate relative w-full max-w-2xl overflow-hidden rounded-2xl bg-[#050C18]/96 p-6 shadow-[0_32px_90px_rgba(0,0,0,0.88)]"
+            className="jarvis-hud-plate relative w-full max-w-2xl overflow-hidden rounded-2xl bg-[#050C18]/96 p-6 shadow-[0_32px_90px_rgba(0,0,0,0.88)] origin-center"
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
@@ -270,9 +265,9 @@ export function HudDiagnosticSweep({
                 {checks.map((check, idx) => (
                   <motion.div
                     key={check.id}
-                    initial={{ opacity: 0, x: 10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.2, delay: idx * 0.045 }}
+                    initial={{ opacity: 0, x: 14, scale: 0.96 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    transition={{ ...HUD_SPRING_ITEM, delay: idx * 0.045 }}
                     className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">

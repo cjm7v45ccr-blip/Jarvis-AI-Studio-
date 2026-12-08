@@ -266,6 +266,20 @@ export class JarvisLiveClient {
   }
 
   /**
+   * Deliver an immediate spoken startup greeting right after Live connects during boot.
+   */
+  public sendBootGreeting(promptText: string): boolean {
+    const clean = promptText.trim();
+    if (!clean) return false;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || this.state !== 'connected') {
+      return false;
+    }
+    this.setThinking(true);
+    this.ws.send(JSON.stringify({ type: 'text', text: clean }));
+    return true;
+  }
+
+  /**
    * ONLY called on:
    * (1) User speaks (mic barge-in / Live interrupted event)
    * (2) User submits a typed message

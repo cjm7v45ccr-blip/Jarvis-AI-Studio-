@@ -199,7 +199,15 @@ ${vaultSummary || '(Loading vault...)'}`;
       if (allowFallback && !fellBack && modelName !== FALLBACK_LIVE_MODEL && !closedByClient) {
         console.warn(`[Live] ${modelName} failed (${errMsg}), falling back to ${FALLBACK_LIVE_MODEL}`);
         preferredLiveModel = FALLBACK_LIVE_MODEL;
-        await connectLive(FALLBACK_LIVE_MODEL, vaultSummary, chatHistory, false, userContext);
+        await connectLive(
+          FALLBACK_LIVE_MODEL,
+          vaultSummary,
+          chatHistory,
+          false,
+          userContext,
+          voiceName,
+          persona
+        );
         return;
       }
       sendToClient({ type: 'error', message: errMsg });

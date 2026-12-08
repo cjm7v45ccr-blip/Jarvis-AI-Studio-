@@ -31,6 +31,7 @@ import {
 import type { ActiveWorkspaceView, VaultItem } from '../types/jarvis';
 import { mediaControl } from '../engine/mediaControl';
 import { getHudTheme, HUD_THEMES, HUD_THEME_ORDER, type HudPersona } from '../engine/hudTheme';
+import { hudBackdropMotion, hudCommandPaletteMotion } from '../engine/hudMotion';
 import { soundFx } from '../engine/soundFx';
 
 export interface CommandPaletteAction {
@@ -54,6 +55,7 @@ interface CommandPaletteProps {
   onOpenPlaylistVault: () => void;
   onOpenProtocols?: () => void;
   onRunDiagnosticScan?: () => void;
+  onReplayBoot?: () => void;
   onToggleSidebar: () => void;
   onToggleVoice: () => void;
   onToggleMute: () => void;
@@ -73,6 +75,7 @@ export function CommandPalette({
   onOpenPlaylistVault,
   onOpenProtocols,
   onRunDiagnosticScan,
+  onReplayBoot,
   onToggleSidebar,
   onToggleVoice,
   onToggleMute,
@@ -217,6 +220,18 @@ export function CommandPalette({
               shortcut: '⇧S',
               icon: ShieldCheck,
               run: onRunDiagnosticScan,
+            },
+          ]
+        : []),
+      ...(onReplayBoot
+        ? [
+            {
+              id: 'sys-replay-boot',
+              category: 'System' as const,
+              label: 'Replay Cinematic Boot Sequence',
+              subtitle: `Re-run ${personaLabel} startup animation with live voice greeting`,
+              icon: Sparkles,
+              run: onReplayBoot,
             },
           ]
         : []),
@@ -394,20 +409,14 @@ export function CommandPalette({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          {...hudBackdropMotion}
           className="fixed inset-0 z-[110] flex items-start justify-center pt-[11vh] px-4 bg-black/75 backdrop-blur-md"
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, y: -12, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.985 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            {...hudCommandPaletteMotion}
             onClick={(e) => e.stopPropagation()}
-            className="jarvis-hud-plate relative w-full max-w-xl overflow-hidden rounded-2xl shadow-[0_36px_100px_rgba(0,0,0,0.92)]"
+            className="jarvis-hud-plate relative w-full max-w-xl overflow-hidden rounded-2xl shadow-[0_36px_100px_rgba(0,0,0,0.92)] origin-top"
             role="dialog"
             aria-label="Command Palette"
           >

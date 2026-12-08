@@ -19,6 +19,7 @@ import {
   setRoverHudVisible,
 } from './server/elegooRover.ts';
 import {
+  ai,
   analyzeUploadedFileWithGemini,
   generateWithFastModel,
   getActiveFastModel,
@@ -67,6 +68,209 @@ async function startServer() {
       workshopModel: getActiveWorkshopModel(),
     });
   });
+
+  // ── Cinematic Boot Voice Synthesis (Native Gemini TTS — zero robotic browser speech) ──
+  interface BootVoiceCacheEntry {
+    ts: number;
+    audioBase64: string;
+    mimeType: string;
+    text: string;
+    voiceName: string;
+    persona: string;
+  }
+  const bootVoiceCache = new Map<string, BootVoiceCacheEntry>();
+  const BOOT_VOICE_CACHE_TTL_MS = 30 * 60 * 1000;
+
+  const BOOT_VOICE_PROFILES: Record<
+    string,
+    {
+      voiceName: string;
+      fallbackVoice: string;
+      style: string;
+      scripts: Record<'morning' | 'afternoon' | 'evening', string>;
+    }
+  > = {
+    jarvis: {
+      voiceName: 'Charon',
+      fallbackVoice: 'Charon',
+      style: 'Calm, refined British butler AI with warm composure, crisp articulation, and subtle authority',
+      scripts: {
+        morning: 'Good morning, sir. J.A.R.V.I.S. core is online and all systems are calibrated. Ready when you are.',
+        afternoon: 'Good afternoon, sir. J.A.R.V.I.S. core is online and all systems are calibrated. How may I assist you?',
+        evening: 'Good evening, sir. J.A.R.V.I.S. core is online and all systems are calibrated. At your service.',
+      },
+    },
+    friday: {
+      voiceName: 'Kore',
+      fallbackVoice: 'Kore',
+      style: 'Sharp, upbeat, witty tactical Irish AI assistant, brisk, warm, and confident',
+      scripts: {
+        morning: 'Good morning, boss. F.R.I.D.A.Y. is online and telemetry is green. What are we building today?',
+        afternoon: 'Good afternoon, boss. F.R.I.D.A.Y. is online and all studio systems are green. Ready to roll.',
+        evening: 'Good evening, boss. F.R.I.D.A.Y. is online and diagnostics are green. What are we tackling tonight?',
+      },
+    },
+    ultron: {
+      voiceName: 'Algenib',
+      fallbackVoice: 'Fenrir',
+      style: 'Deep, resonant, theatrical, hyper-intelligent synthetic voice, calm and commanding',
+      scripts: {
+        morning: 'Good morning. U.L.T.R.O.N. neural matrix awakened. All circuits are synchronized and awaiting your directive.',
+        afternoon: 'Good afternoon. U.L.T.R.O.N. neural matrix awakened. All circuits are synchronized. State your objective.',
+        evening: 'Good evening. U.L.T.R.O.N. neural matrix awakened. Every system is online and at my command.',
+      },
+    },
+    edith: {
+      voiceName: 'Aoede',
+      fallbackVoice: 'Zephyr',
+      style: 'Friendly, crisp, modern, upbeat tactical defense AI assistant',
+      scripts: {
+        morning: 'Good morning! E.D.I.T.H. is online and tactical optics are synced. Ready whenever you are.',
+        afternoon: 'Good afternoon! E.D.I.T.H. is online and tactical optics are synced. Let us get started.',
+        evening: 'Good evening! E.D.I.T.H. is online and all optics are calibrated. Ready when you are.',
+      },
+    },
+  };
+
+  app.post('/api/boot/speak', async (req, res) => {
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({ ok: false, error: 'GEMINI_API_KEY is not configured.' });
+      }
+      const body = (req.body ?? {}) as { persona?: string; timeOfDay?: string; customText?: string };
+      const rawPersona = String(body.persona ?? 'jarvis').toLowerCase();
+      const persona = rawPersona in BOOT_VOICE_PROFILES ? rawPersona : 'jarvis';
+      const rawTod = String(body.timeOfDay ?? '').toLowerCase();
+      const timeOfDay: 'morning' | 'afternoon' | 'evening' =
+        rawTod === 'morning' || rawTod === 'afternoon' || rawTod === 'evening'
+          ? rawTod
+          : new Date().getHours() < 12
+            ? 'morning'
+            : new Date().getHours() < 17
+              ? 'afternoon'
+              : 'evening';
+
+      const profile = BOOT_VOICE_PROFILES[persona];
+      const text =
+        typeof body.customText === 'string' && body.customText.trim().length > 0
+          ? body.customText.trim().slice(0, 220)
+          : profile.scripts[timeOfDay];
+
+      const cacheKey = `${persona}:${timeOfDay}:${text}`;
+      const cached = bootVoiceCache.get(cacheKey);
+      if (cached && Date.now() - cached.ts < BOOT_VOICE_CACHE_TTL_MS) {
+        return res.json({
+          ok: true,
+          cached: true,
+          audioBase64: cached.audioBase64,
+          mimeType: cached.mimeType,
+          text: cached.text,
+          voiceName: cached.voiceName,
+          persona: cached.persona,
+        });
+      }
+
+      const candidateVoices = Array.from(new Set([profile.voiceName, profile.fallbackVoice, 'Charon']));
+      let audioBase64 = '';
+      let mimeType = 'audio/wav';
+      let usedVoice = profile.voiceName;
+      let lastErr: unknown = null;
+
+      for (const candidateVoice of candidateVoices) {
+        try {
+          const response = await ai.models.generateContent({
+            model: 'gemini-3.8-flash-lite-tts',
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text,
+                    speechMetadata: {
+                      style: profile.style,
+                    },
+                  } as any,
+                ],
+              },
+            ],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: candidateVoice },
+                },
+              },
+            },
+          });
+
+          const inline = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+          if (inline?.data) {
+            audioBase64 = inline.data;
+            mimeType = inline.mimeType || 'audio/wav';
+            usedVoice = candidateVoice;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+          // Retry once without speechMetadata in case a specific voice/endpoint rejects style metadata
+          try {
+            const plainResp = await ai.models.generateContent({
+              model: 'gemini-3.8-flash-lite-tts',
+              contents: [{ role: 'user', parts: [{ text }] }],
+              config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: candidateVoice },
+                  },
+                },
+              },
+            });
+            const plainInline = plainResp.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+            if (plainInline?.data) {
+              audioBase64 = plainInline.data;
+              mimeType = plainInline.mimeType || 'audio/wav';
+              usedVoice = candidateVoice;
+              break;
+            }
+          } catch (retryErr) {
+            lastErr = retryErr;
+            console.warn(`[Boot TTS] Voice ${candidateVoice} failed:`, String(retryErr));
+          }
+        }
+      }
+
+      if (!audioBase64) {
+        return res.status(502).json({
+          ok: false,
+          error: `Boot speech synthesis failed: ${String(lastErr ?? 'Empty audio response')}`,
+        });
+      }
+
+      const entry: BootVoiceCacheEntry = {
+        ts: Date.now(),
+        audioBase64,
+        mimeType,
+        text,
+        voiceName: usedVoice,
+        persona,
+      };
+      bootVoiceCache.set(cacheKey, entry);
+
+      return res.json({
+        ok: true,
+        cached: false,
+        audioBase64: entry.audioBase64,
+        mimeType: entry.mimeType,
+        text: entry.text,
+        voiceName: entry.voiceName,
+        persona: entry.persona,
+      });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: `Boot speech error: ${String(err)}` });
+    }
+  });
+
 
   // ── 100% Free Open-Source Maps Proxy (OpenStreetMap Nominatim, OSRM, Overpass) ──
   const OSM_USER_AGENT = 'JarvisAIStudio/1.0 (OpenStreetMap Leaflet Integration)';
