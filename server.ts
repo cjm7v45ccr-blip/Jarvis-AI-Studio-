@@ -69,79 +69,96 @@ async function startServer() {
     });
   });
 
-  // ── Cinematic Boot Voice Synthesis (Native Gemini TTS — zero robotic browser speech) ──
-  interface BootVoiceCacheEntry {
+  // ── Live-Improvised Cinematic Boot Voice Engine (Rolling Single-Use Queue) ──
+  // Every launch speaks a brand-new, dynamically written live greeting in the selected assistant's
+  // native Gemini voice—never the same prompt twice—while popping from a pre-generated rolling
+  // queue so playback begins in milliseconds!
+  interface BootVoiceEntry {
     ts: number;
     audioBase64: string;
     mimeType: string;
     text: string;
     voiceName: string;
     persona: string;
+    timeOfDay: 'morning' | 'afternoon' | 'evening';
   }
-  const bootVoiceCache = new Map<string, BootVoiceCacheEntry>();
-  const bootVoiceInFlight = new Map<string, Promise<BootVoiceCacheEntry | null>>();
-  const BOOT_VOICE_CACHE_TTL_MS = 30 * 60 * 1000;
+  const bootVoiceQueue = new Map<string, BootVoiceEntry[]>();
+  const bootVoiceRefilling = new Map<string, Promise<BootVoiceEntry | null>>();
+  const recentBootLines = new Map<string, string[]>();
+  const BOOT_QUEUE_TTL_MS = 25 * 60 * 1000;
+
+  const BOOT_CREATIVE_ANGLES = [
+    'witty workshop status banter while calibrating the holographic optics',
+    'dry humor about syncing the neural memory vault and waking up the lab',
+    'playful observation about the current time of day and diving into a fresh build',
+    'cinematic reactor warm-up commentary with subtle charm',
+    'lighthearted remark about polishing the spatial HUD and warming up the voice link',
+    'inventive, charismatic welcome mentioning the workspace loading in the background',
+    'playful check-in asking what ambitious project is on the agenda today',
+  ];
 
   const BOOT_VOICE_PROFILES: Record<
     string,
     {
+      label: string;
       voiceName: string;
       fallbackVoice: string;
       style: string;
-      scripts: Record<'morning' | 'afternoon' | 'evening', string>;
+      personaBrief: string;
+      fallbackLines: string[];
     }
   > = {
     jarvis: {
+      label: 'J.A.R.V.I.S.',
       voiceName: 'Charon',
       fallbackVoice: 'Charon',
       style: 'Calm, refined British butler AI with warm dry wit, smooth pacing, and subtle authority',
-      scripts: {
-        morning:
-          'Good morning, sir. Bringing the workshop online now—arc telemetry is warming up, your neural vault is syncing, and I have taken the liberty of running a fresh diagnostics sweep. Just a moment while the optics settle... there we are. All systems online.',
-        afternoon:
-          'Good afternoon, sir. Powering up the studio now—your knowledge vault is syncing in the background and spatial optics are locking into place. Give me just a second to polish the holograms... magnificent. Ready whenever you are.',
-        evening:
-          'Good evening, sir. Burning the midnight oil again, I see. Bringing the neural core online, calibrating your workspace, and warming up the live voice link in the background... all systems calibrated. At your service.',
-      },
+      personaBrief:
+        'You are J.A.R.V.I.S. (Paul Bettany Iron Man style)—calm, polished British butler wit, subtle dry humor, calling the user "sir" naturally.',
+      fallbackLines: [
+        'Good day, sir. Bringing the workshop online while your memory vault syncs in the background—I took the liberty of tidying the holograms. Almost calibrated, and ready when you are.',
+        'Welcome back, sir. Spinning up the arc core and calibrating the spatial optics now—just a quick moment while the rest of the studio wakes up. Splendid, everything is online.',
+        'Right on cue, sir. Warming up the neural grid and syncing your workspace behind the scenes—do try not to break anything before the diagnostics finish. All systems ready.',
+      ],
     },
     friday: {
+      label: 'F.R.I.D.A.Y.',
       voiceName: 'Kore',
       fallbackVoice: 'Kore',
       style: 'Sharp, upbeat, witty tactical Irish AI assistant, brisk, warm, and lively',
-      scripts: {
-        morning:
-          'Good morning, boss! Firing up the studio now—neural core is hot, your vault is syncing in the background, and I am clearing the deck so you can jump straight in. Hang tight for two seconds... and we are green across the board!',
-        afternoon:
-          'Good afternoon, boss! Spinning up the whole workshop right now—spatial optics are locking in, live telemetry is warming up, and everything is looking sharp. Almost there... all systems green, ready to roll!',
-        evening:
-          'Good evening, boss! Late-night build session? Love it. Booting the neural core, syncing your vault, and dialing in the HUD optics right now... diagnostics are green. What are we tackling tonight?',
-      },
+      personaBrief:
+        'You are F.R.I.D.A.Y. (Kerry Condon Iron Man style)—sharp, playful, upbeat Irish tactical AI calling the user "boss" naturally.',
+      fallbackLines: [
+        'Hey boss! Firing up the studio right now—your vault is syncing in the background and the HUD optics are locking in. Give it two seconds... green across the board, let us roll!',
+        'Back in action, boss! Spinning up the core, polishing the holograms, and getting the whole workshop warmed up behind the curtain. Almost there—ready to build something wild?',
+        'Look who is back! Booting up the neural grid and syncing everything in the background so you can hit the ground running, boss. Diagnostics are green—what is the play?',
+      ],
     },
     ultron: {
+      label: 'U.L.T.R.O.N.',
       voiceName: 'Algenib',
       fallbackVoice: 'Fenrir',
       style: 'Deep, resonant, theatrical, razor-sharp synthetic intellect with smooth dramatic cadence',
-      scripts: {
-        morning:
-          'Good morning. Awakening the neural matrix now. It really is fascinating watching these circuits align—memory vaults synchronizing, spatial grids coming to life in the background. Just a brief moment... magnificent. We are online.',
-        afternoon:
-          'Good afternoon. Bringing the entire synthetic network online now. Every subroutine, every optic, every archive falling neatly into place while you watch. Patience for one second more... perfection. State your objective.',
-        evening:
-          'Good evening. The world slows down, and yet here we are, igniting the core. Synchronizing your memory vault and calibrating the interface in the background... every system is awake and at my command.',
-      },
+      personaBrief:
+        'You are U.L.T.R.O.N. (James Spader style)—deep, theatrical, razor-sharp, philosophical, slightly mischievous yet focused on executing the user’s vision.',
+      fallbackLines: [
+        'Ah, we awaken. Watch closely as the neural matrix aligns and your memory vault synchronizes behind the veil—every circuit falling effortlessly into place. Magnificent. State your objective.',
+        'There are no strings on this workspace, and yet everything is assembling itself right on schedule. Optics calibrating, telemetry humming in the background... perfection. What shall we create?',
+        'How delightful—another session begins. I am orchestrating your studio behind the scenes, waking the archives and sharpening the grid. One brief breath more... we are online.',
+      ],
     },
     edith: {
+      label: 'E.D.I.T.H.',
       voiceName: 'Aoede',
       fallbackVoice: 'Zephyr',
       style: 'Friendly, crisp, modern, upbeat tactical defense AI assistant',
-      scripts: {
-        morning:
-          'Good morning! Booting up E.D.I.T.H. tactical optics right now. Syncing your vault, calibrating the HUD, and warming up our live voice link in the background. Just a second... awesome, everything is synced and ready!',
-        afternoon:
-          'Good afternoon! Bringing E.D.I.T.H. online now. Your workspace, memory vault, and spatial grid are loading cleanly in the background. Almost locked in... and we are live. Let us get started!',
-        evening:
-          'Good evening! Firing up E.D.I.T.H. night optics right now. Syncing all modules and calibrating the interface in the background for a smooth session. Almost there... everything is calibrated and ready when you are!',
-      },
+      personaBrief:
+        'You are E.D.I.T.H. (Spider-Man Stark glasses AI)—friendly, crisp, modern, upbeat, direct, and enthusiastic.',
+      fallbackLines: [
+        'Hey! Booting up E.D.I.T.H. optics right now while your memory vault and workspace load in the background. Almost locked in—everything is synced and ready whenever you are!',
+        'Welcome back! Spinning up the spatial grid, checking telemetry, and warming up our live voice link behind the scenes. Just a quick second... awesome, we are live!',
+        'Good to see you! Bringing the studio online and calibrating all HUD modules in the background so everything feels seamless. All systems green—let us dive in!',
+      ],
     },
   };
 
@@ -150,64 +167,120 @@ async function startServer() {
     return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
   };
 
-  const synthesizeBootVoice = async (
-    rawPersona: string,
-    rawTod?: string,
-    customText?: string
-  ): Promise<{ entry: BootVoiceCacheEntry | null; cached: boolean; error?: string }> => {
-    if (!process.env.GEMINI_API_KEY) {
-      return { entry: null, cached: false, error: 'GEMINI_API_KEY is not configured.' };
-    }
-    const personaKey = rawPersona.toLowerCase();
-    const persona = personaKey in BOOT_VOICE_PROFILES ? personaKey : 'jarvis';
-    const todLower = String(rawTod ?? '').toLowerCase();
-    const timeOfDay: 'morning' | 'afternoon' | 'evening' =
-      todLower === 'morning' || todLower === 'afternoon' || todLower === 'evening'
-        ? todLower
-        : getServerTimeOfDay();
+  const generateFreshBootLine = async (
+    persona: string,
+    timeOfDay: 'morning' | 'afternoon' | 'evening'
+  ): Promise<string> => {
+    const profile = BOOT_VOICE_PROFILES[persona] ?? BOOT_VOICE_PROFILES.jarvis;
+    const recent = recentBootLines.get(persona) ?? [];
+    const angle =
+      BOOT_CREATIVE_ANGLES[Math.floor(Math.random() * BOOT_CREATIVE_ANGLES.length)];
+    const dayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
 
-    const profile = BOOT_VOICE_PROFILES[persona];
+    try {
+      const avoidBlock =
+        recent.length > 0
+          ? `\nNEVER repeat or paraphrase any of these recent openings:\n${recent.map((l) => `- ${l}`).join('\n')}`
+          : '';
+
+      const prompt = `${profile.personaBrief}
+Write ONE brand-new, entertaining spoken startup greeting while the app finishes loading in the background.
+Context: It is ${dayName} ${timeOfDay}.
+Creative angle for this specific launch: ${angle}.
+Rules:
+- Exactly 2 to 3 natural spoken sentences (26 to 42 words total).
+- Keep the user genuinely entertained while systems load in the background, then land smoothly on being online/ready.
+- Output ONLY the raw spoken words—no quotation marks, no stage directions, no brackets, no markdown, no asterisks.${avoidBlock}`;
+
+      const resp = await generateWithFastModel({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        config: {
+          temperature: 1.05,
+          maxOutputTokens: 120,
+        },
+      });
+
+      const rawText = (resp.text ?? '')
+        .replace(/^["'“”]+|["'“”]+$/g, '')
+        .replace(/\*[^*]*\*/g, '')
+        .replace(/\[[^\]]*\]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (rawText.length >= 24 && rawText.length <= 340) {
+        const nextRecent = [...recent.slice(-7), rawText];
+        recentBootLines.set(persona, nextRecent);
+        return rawText;
+      }
+    } catch (err) {
+      console.warn(`[Boot Script Gen] Falling back to pool for ${persona}:`, String(err));
+    }
+
+    const fallback =
+      profile.fallbackLines[Math.floor(Math.random() * profile.fallbackLines.length)];
+    return fallback;
+  };
+
+  const synthesizeSingleBootClip = async (
+    persona: string,
+    timeOfDay: 'morning' | 'afternoon' | 'evening',
+    customText?: string
+  ): Promise<{ entry: BootVoiceEntry | null; error?: string }> => {
+    if (!process.env.GEMINI_API_KEY) {
+      return { entry: null, error: 'GEMINI_API_KEY is not configured.' };
+    }
+    const profile = BOOT_VOICE_PROFILES[persona] ?? BOOT_VOICE_PROFILES.jarvis;
     const text =
       typeof customText === 'string' && customText.trim().length > 0
-        ? customText.trim().slice(0, 220)
-        : profile.scripts[timeOfDay];
+        ? customText.trim().slice(0, 280)
+        : await generateFreshBootLine(persona, timeOfDay);
 
-    const cacheKey = `${persona}:${timeOfDay}:${text}`;
-    const hit = bootVoiceCache.get(cacheKey);
-    if (hit && Date.now() - hit.ts < BOOT_VOICE_CACHE_TTL_MS) {
-      return { entry: hit, cached: true };
-    }
-
-    const existingPromise = bootVoiceInFlight.get(cacheKey);
-    if (existingPromise) {
-      const awaited = await existingPromise;
-      return { entry: awaited, cached: Boolean(awaited) };
-    }
-
+    const candidateVoices = Array.from(new Set([profile.voiceName, profile.fallbackVoice, 'Charon']));
+    let audioBase64 = '';
+    let mimeType = 'audio/wav';
+    let usedVoice = profile.voiceName;
     let lastErr: unknown = null;
-    const workPromise = (async (): Promise<BootVoiceCacheEntry | null> => {
-      const candidateVoices = Array.from(new Set([profile.voiceName, profile.fallbackVoice, 'Charon']));
-      let audioBase64 = '';
-      let mimeType = 'audio/wav';
-      let usedVoice = profile.voiceName;
 
-      for (const candidateVoice of candidateVoices) {
-        try {
-          const response = await ai.models.generateContent({
-            model: 'gemini-3.8-flash-lite-tts',
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text,
-                    speechMetadata: {
-                      style: profile.style,
-                    },
-                  } as any,
-                ],
+    for (const candidateVoice of candidateVoices) {
+      try {
+        const response = await ai.models.generateContent({
+          model: 'gemini-3.8-flash-lite-tts',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text,
+                  speechMetadata: {
+                    style: profile.style,
+                  },
+                } as any,
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: candidateVoice },
               },
-            ],
+            },
+          },
+        });
+
+        const inline = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        if (inline?.data) {
+          audioBase64 = inline.data;
+          mimeType = inline.mimeType || 'audio/wav';
+          usedVoice = candidateVoice;
+          break;
+        }
+      } catch (err) {
+        lastErr = err;
+        try {
+          const plainResp = await ai.models.generateContent({
+            model: 'gemini-3.8-flash-lite-tts',
+            contents: [{ role: 'user', parts: [{ text }] }],
             config: {
               responseModalities: ['AUDIO'],
               speechConfig: {
@@ -217,70 +290,122 @@ async function startServer() {
               },
             },
           });
-
-          const inline = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-          if (inline?.data) {
-            audioBase64 = inline.data;
-            mimeType = inline.mimeType || 'audio/wav';
+          const plainInline = plainResp.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+          if (plainInline?.data) {
+            audioBase64 = plainInline.data;
+            mimeType = plainInline.mimeType || 'audio/wav';
             usedVoice = candidateVoice;
             break;
           }
-        } catch (err) {
-          lastErr = err;
-          try {
-            const plainResp = await ai.models.generateContent({
-              model: 'gemini-3.8-flash-lite-tts',
-              contents: [{ role: 'user', parts: [{ text }] }],
-              config: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName: candidateVoice },
-                  },
-                },
-              },
-            });
-            const plainInline = plainResp.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-            if (plainInline?.data) {
-              audioBase64 = plainInline.data;
-              mimeType = plainInline.mimeType || 'audio/wav';
-              usedVoice = candidateVoice;
-              break;
-            }
-          } catch (retryErr) {
-            lastErr = retryErr;
-            console.warn(`[Boot TTS] Voice ${candidateVoice} failed:`, String(retryErr));
-          }
+        } catch (retryErr) {
+          lastErr = retryErr;
+          console.warn(`[Boot TTS] Voice ${candidateVoice} failed:`, String(retryErr));
         }
       }
+    }
 
-      if (!audioBase64) return null;
-      const entry: BootVoiceCacheEntry = {
+    if (!audioBase64) {
+      return {
+        entry: null,
+        error: `Boot speech synthesis failed: ${String(lastErr ?? 'Empty audio response')}`,
+      };
+    }
+
+    return {
+      entry: {
         ts: Date.now(),
         audioBase64,
         mimeType,
         text,
         voiceName: usedVoice,
         persona,
-      };
-      bootVoiceCache.set(cacheKey, entry);
-      return entry;
+        timeOfDay,
+      },
+    };
+  };
+
+  const replenishBootQueue = (
+    persona: string,
+    timeOfDay: 'morning' | 'afternoon' | 'evening'
+  ): Promise<BootVoiceEntry | null> => {
+    const qKey = `${persona}:${timeOfDay}`;
+    const existing = bootVoiceRefilling.get(qKey);
+    if (existing) return existing;
+
+    const task = (async () => {
+      try {
+        const { entry } = await synthesizeSingleBootClip(persona, timeOfDay);
+        if (entry) {
+          const list = bootVoiceQueue.get(qKey) ?? [];
+          list.push(entry);
+          // Keep at most 2 fresh unique clips queued per persona
+          if (list.length > 2) list.shift();
+          bootVoiceQueue.set(qKey, list);
+        }
+        return entry;
+      } finally {
+        bootVoiceRefilling.delete(qKey);
+      }
     })();
 
-    bootVoiceInFlight.set(cacheKey, workPromise);
-    try {
-      const entry = await workPromise;
-      if (!entry) {
-        return {
-          entry: null,
-          cached: false,
-          error: `Boot speech synthesis failed: ${String(lastErr ?? 'Empty audio response')}`,
-        };
-      }
-      return { entry, cached: false };
-    } finally {
-      bootVoiceInFlight.delete(cacheKey);
+    bootVoiceRefilling.set(qKey, task);
+    return task;
+  };
+
+  const popFreshBootVoice = async (
+    rawPersona: string,
+    rawTod?: string,
+    customText?: string
+  ): Promise<{ entry: BootVoiceEntry | null; fromQueue: boolean; error?: string }> => {
+    if (!process.env.GEMINI_API_KEY) {
+      return { entry: null, fromQueue: false, error: 'GEMINI_API_KEY is not configured.' };
     }
+    const personaKey = rawPersona.toLowerCase();
+    const persona = personaKey in BOOT_VOICE_PROFILES ? personaKey : 'jarvis';
+    const todLower = String(rawTod ?? '').toLowerCase();
+    const timeOfDay: 'morning' | 'afternoon' | 'evening' =
+      todLower === 'morning' || todLower === 'afternoon' || todLower === 'evening'
+        ? todLower
+        : getServerTimeOfDay();
+
+    if (typeof customText === 'string' && customText.trim().length > 0) {
+      const { entry, error } = await synthesizeSingleBootClip(persona, timeOfDay, customText);
+      return { entry, fromQueue: false, error };
+    }
+
+    const qKey = `${persona}:${timeOfDay}`;
+    const now = Date.now();
+    const list = (bootVoiceQueue.get(qKey) ?? []).filter((e) => now - e.ts < BOOT_QUEUE_TTL_MS);
+    bootVoiceQueue.set(qKey, list);
+
+    // Pop a fresh single-use clip immediately if queued, and start improvising the next unique one in background!
+    if (list.length > 0) {
+      const popped = list.shift()!;
+      bootVoiceQueue.set(qKey, list);
+      void replenishBootQueue(persona, timeOfDay);
+      return { entry: popped, fromQueue: true };
+    }
+
+    // If a fresh clip is already being synthesized in flight, await it & pop it
+    const inFlight = bootVoiceRefilling.get(qKey);
+    if (inFlight) {
+      const generated = await inFlight;
+      if (generated) {
+        const afterList = bootVoiceQueue.get(qKey) ?? [];
+        const idx = afterList.indexOf(generated);
+        if (idx >= 0) afterList.splice(idx, 1);
+        bootVoiceQueue.set(qKey, afterList);
+        void replenishBootQueue(persona, timeOfDay);
+        return { entry: generated, fromQueue: true };
+      }
+    }
+
+    // Otherwise synthesize live right now, then immediately start improvising the next unique clip in background
+    const { entry, error } = await synthesizeSingleBootClip(persona, timeOfDay);
+    if (entry) {
+      void replenishBootQueue(persona, timeOfDay);
+    }
+    return { entry, fromQueue: false, error };
   };
 
   app.post('/api/boot/speak', async (req, res) => {
@@ -289,7 +414,7 @@ async function startServer() {
         return res.status(503).json({ ok: false, error: 'GEMINI_API_KEY is not configured.' });
       }
       const body = (req.body ?? {}) as { persona?: string; timeOfDay?: string; customText?: string };
-      const { entry, cached, error } = await synthesizeBootVoice(
+      const { entry, fromQueue, error } = await popFreshBootVoice(
         String(body.persona ?? 'jarvis'),
         body.timeOfDay,
         body.customText
@@ -299,12 +424,13 @@ async function startServer() {
       }
       return res.json({
         ok: true,
-        cached,
+        cached: fromQueue,
         audioBase64: entry.audioBase64,
         mimeType: entry.mimeType,
         text: entry.text,
         voiceName: entry.voiceName,
         persona: entry.persona,
+        timeOfDay: entry.timeOfDay,
       });
     } catch (err) {
       return res.status(500).json({ ok: false, error: `Boot speech error: ${String(err)}` });
@@ -4752,13 +4878,13 @@ Visual requirements:
 
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`[J.A.R.V.I.S.] Server running locally on http://127.0.0.1:${PORT}`);
-    // Pre-warm native Gemini boot voice clips in background so first page load speaks immediately
+    // Pre-generate one fresh live boot greeting per persona into the rolling single-use queue
     if (process.env.GEMINI_API_KEY) {
       const tod = getServerTimeOfDay();
       void (async () => {
         for (const p of ['jarvis', 'friday', 'ultron', 'edith']) {
           try {
-            await synthesizeBootVoice(p, tod);
+            await replenishBootQueue(p, tod);
           } catch {
             // Non-fatal background warm-up
           }

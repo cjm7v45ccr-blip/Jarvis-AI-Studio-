@@ -2232,13 +2232,13 @@ export default function App() {
         unsubscribeEarly = early.subscribe(syncEarly);
         syncEarly(early);
       } else {
-        // Replay boot sequence (bootRunId > 0): stop any prior early audio & speak immediately from cache/API
+        // Replay boot sequence (bootRunId > 0): always pop a brand-new live-improvised clip!
         early?.stop();
 
         void (async () => {
           const hour = new Date().getHours();
           const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
-          const storageKey = `jarvis_boot_voice_v2_${activePersona}_${timeOfDay}`;
+          const nextClipKey = `jarvis_next_boot_voice_${activePersona}`;
 
           let ttsPayload: {
             audioBase64: string;
@@ -2247,15 +2247,20 @@ export default function App() {
             persona: HudPersona;
           } | null = null;
 
+          // Consume a prefetched single-use clip if ready for this persona, otherwise pop fresh from server queue
           try {
-            const cachedRaw = window.localStorage.getItem(storageKey);
-            if (cachedRaw) {
-              const parsed = JSON.parse(cachedRaw) as {
+            const raw = window.localStorage.getItem(nextClipKey);
+            if (raw) {
+              window.localStorage.removeItem(nextClipKey);
+              const parsed = JSON.parse(raw) as {
                 audioBase64?: string;
                 mimeType?: string;
                 text?: string;
+                timeOfDay?: string;
+                ts?: number;
               };
-              if (parsed?.audioBase64) {
+              const freshEnough = parsed?.ts && Date.now() - parsed.ts < 3 * 60 * 60 * 1000;
+              if (parsed?.audioBase64 && parsed.timeOfDay === timeOfDay && freshEnough) {
                 ttsPayload = {
                   audioBase64: parsed.audioBase64,
                   mimeType: parsed.mimeType || 'audio/wav',
@@ -2283,18 +2288,12 @@ export default function App() {
                   text?: string;
                 };
                 if (!json?.ok || !json.audioBase64) return null;
-                const payload = {
+                return {
                   audioBase64: json.audioBase64,
                   mimeType: json.mimeType || 'audio/wav',
                   text: json.text || '',
                   persona: activePersona,
                 };
-                try {
-                  window.localStorage.setItem(storageKey, JSON.stringify(payload));
-                } catch {
-                  // ignore
-                }
-                return payload;
               })
               .catch(() => null);
           }
@@ -2336,6 +2335,73 @@ export default function App() {
       timers.forEach((id) => window.clearTimeout(id));
     };
   }, [bootRunId]);
+
+  // Background Rolling Prefetch: once inside the studio (or when switching assistant), quietly queue
+  // ONE brand-new live-improvised clip for the NEXT launch so it speaks at t=0ms and never repeats!
+  useEffect(() => {
+    if (isBooting || speakerMuted || urlMuted) return;
+    let cancelled = false;
+    const nextClipKey = `jarvis_next_boot_voice_${hudPersona}`;
+
+    const timerId = window.setTimeout(() => {
+      void (async () => {
+        const hour = new Date().getHours();
+        const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+
+        // Skip if we already have a fresh unused clip queued for this persona & time of day
+        try {
+          const existingRaw = window.localStorage.getItem(nextClipKey);
+          if (existingRaw) {
+            const parsed = JSON.parse(existingRaw) as { timeOfDay?: string; ts?: number };
+            if (
+              parsed?.timeOfDay === timeOfDay &&
+              parsed?.ts &&
+              Date.now() - parsed.ts < 2 * 60 * 60 * 1000
+            ) {
+              return;
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        try {
+          const resp = await fetch('/api/boot/speak', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ persona: hudPersona, timeOfDay }),
+          });
+          if (!resp.ok || cancelled) return;
+          const json = (await resp.json()) as {
+            ok?: boolean;
+            audioBase64?: string;
+            mimeType?: string;
+            text?: string;
+            timeOfDay?: string;
+          };
+          if (!json?.ok || !json.audioBase64 || cancelled) return;
+          window.localStorage.setItem(
+            nextClipKey,
+            JSON.stringify({
+              audioBase64: json.audioBase64,
+              mimeType: json.mimeType || 'audio/wav',
+              text: json.text || '',
+              persona: hudPersona,
+              timeOfDay: json.timeOfDay || timeOfDay,
+              ts: Date.now(),
+            })
+          );
+        } catch {
+          // Non-fatal background prefetch
+        }
+      })();
+    }, 1800);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [hudPersona, isBooting, speakerMuted, urlMuted]);
 
   // Smart Boot Exit Watcher: hold while assistant speaks out loud (or awaits tap to unlock), dissolve cleanly when finished
   useEffect(() => {

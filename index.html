@@ -30,7 +30,7 @@
           var persona = ['jarvis', 'friday', 'ultron', 'edith'].indexOf(rawPersona) >= 0 ? rawPersona : 'jarvis';
           var hour = new Date().getHours();
           var timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
-          var storageKey = 'jarvis_boot_voice_v2_' + persona + '_' + timeOfDay;
+          var nextClipKey = 'jarvis_next_boot_voice_' + persona;
 
           var listeners = [];
           var currentUrl = null;
@@ -146,20 +146,24 @@
             }
           }
 
-          // 1. Check instant 0ms localStorage cache first
-          var cached = null;
+          // 1. Consume single-use prefetched fresh clip at t=0ms (immediately deleted so it NEVER repeats!)
+          var prefetched = null;
           try {
-            var raw = window.localStorage.getItem(storageKey);
+            var raw = window.localStorage.getItem(nextClipKey);
             if (raw) {
+              window.localStorage.removeItem(nextClipKey);
               var parsed = JSON.parse(raw);
-              if (parsed && parsed.audioBase64) cached = parsed;
+              var freshEnough = parsed && parsed.ts && (Date.now() - parsed.ts < 3 * 60 * 60 * 1000);
+              if (parsed && parsed.audioBase64 && parsed.timeOfDay === timeOfDay && freshEnough) {
+                prefetched = parsed;
+              }
             }
           } catch (e) {}
 
-          if (cached) {
-            startFromPayload(cached);
+          if (prefetched) {
+            startFromPayload(prefetched);
           } else {
-            // 2. Fetch pre-warmed voice in parallel while JS/React/Three.js download & parse
+            // 2. Pop a brand-new live-improvised clip from the server's rolling queue while app bundles load
             fetch('/api/boot/speak', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -172,16 +176,12 @@
                   ctrl._emit();
                   return;
                 }
-                var payload = {
+                startFromPayload({
                   audioBase64: json.audioBase64,
                   mimeType: json.mimeType || 'audio/wav',
                   text: json.text || '',
                   persona: persona,
-                };
-                try {
-                  window.localStorage.setItem(storageKey, JSON.stringify(payload));
-                } catch (e) {}
-                startFromPayload(payload);
+                });
               })
               .catch(function () {
                 ctrl.state = 'failed';
