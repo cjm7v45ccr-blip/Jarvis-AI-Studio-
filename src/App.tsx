@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
+  HUD_SPRING_ITEM,
+  HUD_SPRING_POPOVER,
   hudBackdropMotion,
   hudBottomToastMotion,
   hudDrawerRightMotion,
@@ -2238,7 +2240,7 @@ export default function App() {
         void (async () => {
           const hour = new Date().getHours();
           const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
-          const nextClipKey = `jarvis_next_boot_voice_${activePersona}`;
+          const nextClipKey = `jarvis_next_boot_voice_v2_${activePersona}`;
 
           let ttsPayload: {
             audioBase64: string;
@@ -2341,7 +2343,7 @@ export default function App() {
   useEffect(() => {
     if (isBooting || speakerMuted || urlMuted) return;
     let cancelled = false;
-    const nextClipKey = `jarvis_next_boot_voice_${hudPersona}`;
+    const nextClipKey = `jarvis_next_boot_voice_v2_${hudPersona}`;
 
     const timerId = window.setTimeout(() => {
       void (async () => {
@@ -3484,13 +3486,16 @@ export default function App() {
               />
             </div>
             {!sidebarCollapsed && (
-              <button
+              <motion.button
                 type="button"
+                whileHover={{ scale: 1.025, y: -0.5 }}
+                whileTap={{ scale: 0.965 }}
+                transition={HUD_SPRING_POPOVER}
                 onClick={() => {
                   soundFx.play('hud_click');
                   setPersonaMenuOpen((v) => !v);
                 }}
-                className="group min-w-0 rounded-lg px-1.5 py-1 -mx-1.5 text-left transition-colors hover:bg-white/[0.05] cursor-pointer"
+                className="group min-w-0 rounded-lg px-1.5 py-1 -mx-1.5 text-left transition-colors hover:bg-white/[0.06] cursor-pointer"
                 title="Switch AI Assistant"
               >
                 <div className="flex items-center gap-1.5">
@@ -3500,16 +3505,18 @@ export default function App() {
                   >
                     {hudTheme.label}
                   </span>
-                  <ChevronDown
-                    className={`h-3 w-3 shrink-0 text-[#6E829C] transition-transform duration-200 group-hover:text-slate-200 ${
-                      personaMenuOpen ? 'rotate-180' : ''
-                    }`}
-                  />
+                  <motion.span
+                    animate={{ rotate: personaMenuOpen ? 180 : 0 }}
+                    transition={HUD_SPRING_POPOVER}
+                    className="inline-flex shrink-0 text-[#6E829C] group-hover:text-slate-200 transition-colors"
+                  >
+                    <ChevronDown className="h-3 w-3" />
+                  </motion.span>
                 </div>
-                <div className="text-[10.5px] text-[#6E829C] whitespace-nowrap">
+                <div className="text-[10.5px] text-[#6E829C] group-hover:text-[#96AEC8] transition-colors whitespace-nowrap">
                   Switch Assistant
                 </div>
-              </button>
+              </motion.button>
             )}
           </div>
 
@@ -3530,30 +3537,37 @@ export default function App() {
                 <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6D839F] whitespace-nowrap">
                   AI Assistant Core
                 </div>
-                {HUD_THEME_ORDER.map((id) => {
+                {HUD_THEME_ORDER.map((id, idx) => {
                   const cfg = HUD_THEMES[id];
                   const active = hudPersona === id;
                   return (
-                    <button
+                    <motion.button
                       key={id}
                       type="button"
+                      initial={{ opacity: 0, x: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, x: 0, scale: 1 }}
+                      transition={{ ...HUD_SPRING_ITEM, delay: idx * 0.03 }}
+                      whileHover={{ x: 4, scale: 1.018 }}
+                      whileTap={{ scale: 0.97 }}
                       onClick={() => {
                         soundFx.play('target_lock');
                         setPersonaMenuOpen(false);
                         void switchAiPersona(id);
                       }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                      className={`group/item relative flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
                         active
                           ? 'bg-white/[0.08] text-white'
-                          : 'text-[#B9CCE0] hover:bg-white/[0.05] hover:text-white'
+                          : 'text-[#B9CCE0] hover:bg-white/[0.06] hover:text-white'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
+                        <motion.span
+                          animate={active ? { scale: [1, 1.22, 1] } : { scale: 1 }}
+                          transition={HUD_SPRING_ITEM}
+                          className="h-2 w-2 shrink-0 rounded-full transition-transform group-hover/item:scale-125"
                           style={{
                             backgroundColor: cfg.accent,
-                            boxShadow: `0 0 8px ${cfg.accent}`,
+                            boxShadow: `0 0 10px ${cfg.accent}`,
                           }}
                         />
                         <span className="min-w-0">
@@ -3563,32 +3577,44 @@ export default function App() {
                           >
                             {cfg.label}
                           </span>
-                          <span className="block font-mono text-[10px] text-[#6F85A0] whitespace-nowrap">
+                          <span className="block font-mono text-[10px] text-[#6F85A0] group-hover/item:text-[#96AFC9] transition-colors whitespace-nowrap">
                             Voice · {cfg.voiceName}
                           </span>
                         </span>
                       </span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: cfg.accent }} />}
-                    </button>
+                      {active && (
+                        <motion.span
+                          initial={{ scale: 0.4, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={HUD_SPRING_POPOVER}
+                          className="shrink-0"
+                        >
+                          <Check className="h-3.5 w-3.5" style={{ color: cfg.accent }} />
+                        </motion.span>
+                      )}
+                    </motion.button>
                   );
                 })}
               </motion.div>
             )}
           </AnimatePresence>
 
-          <button
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
+            transition={HUD_SPRING_POPOVER}
             onClick={toggleSidebarCollapsed}
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.025] text-[#7D91AA] hover:border-white/[0.15] hover:bg-white/[0.06] hover:text-white transition-all cursor-pointer"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.025] text-[#7D91AA] hover:border-white/[0.15] hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
             ) : (
               <PanelLeftClose className="h-3.5 w-3.5" strokeWidth={1.75} />
             )}
-          </button>
+          </motion.button>
         </div>
 
         {/* Quick Jump Command Palette Trigger */}
