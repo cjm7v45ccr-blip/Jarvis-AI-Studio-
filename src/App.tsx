@@ -3513,64 +3513,66 @@ export default function App() {
             )}
           </div>
 
+          {personaMenuOpen && !sidebarCollapsed && (
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setPersonaMenuOpen(false)}
+            />
+          )}
+
           <AnimatePresence>
             {personaMenuOpen && !sidebarCollapsed && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setPersonaMenuOpen(false)}
-                />
-                <motion.div
-                  {...hudPopoverMotion}
-                  className="jarvis-hud-plate absolute left-3 right-3 top-full mt-1.5 z-50 overflow-hidden rounded-2xl p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.88)] origin-top"
-                >
-                  <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6D839F]">
-                    AI Assistant Core
-                  </div>
-                  {HUD_THEME_ORDER.map((id) => {
-                    const cfg = HUD_THEMES[id];
-                    const active = hudPersona === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => {
-                          soundFx.play('target_lock');
-                          setPersonaMenuOpen(false);
-                          void switchAiPersona(id);
-                        }}
-                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-white/[0.08] text-white'
-                            : 'text-[#B9CCE0] hover:bg-white/[0.05] hover:text-white'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5 min-w-0">
+              <motion.div
+                key="persona-switcher-menu"
+                {...hudPopoverMotion}
+                className="jarvis-hud-plate absolute left-2.5 right-2.5 top-full mt-1.5 z-50 min-w-[200px] overflow-hidden rounded-2xl bg-[#070E1C]/96 p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.88)] origin-top"
+              >
+                <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6D839F] whitespace-nowrap">
+                  AI Assistant Core
+                </div>
+                {HUD_THEME_ORDER.map((id) => {
+                  const cfg = HUD_THEMES[id];
+                  const active = hudPersona === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        soundFx.play('target_lock');
+                        setPersonaMenuOpen(false);
+                        void switchAiPersona(id);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-white/[0.08] text-white'
+                          : 'text-[#B9CCE0] hover:bg-white/[0.05] hover:text-white'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{
+                            backgroundColor: cfg.accent,
+                            boxShadow: `0 0 8px ${cfg.accent}`,
+                          }}
+                        />
+                        <span className="min-w-0">
                           <span
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{
-                              backgroundColor: cfg.accent,
-                              boxShadow: `0 0 8px ${cfg.accent}`,
-                            }}
-                          />
-                          <span className="min-w-0">
-                            <span
-                              style={active ? { color: cfg.accent } : undefined}
-                              className="block font-display text-[11.5px] font-semibold tracking-[0.16em] truncate"
-                            >
-                              {cfg.label}
-                            </span>
-                            <span className="block font-mono text-[10px] text-[#6F85A0]">
-                              Voice · {cfg.voiceName}
-                            </span>
+                            style={active ? { color: cfg.accent } : undefined}
+                            className="block font-display text-[11.5px] font-semibold tracking-[0.16em] whitespace-nowrap"
+                          >
+                            {cfg.label}
+                          </span>
+                          <span className="block font-mono text-[10px] text-[#6F85A0] whitespace-nowrap">
+                            Voice · {cfg.voiceName}
                           </span>
                         </span>
-                        {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: cfg.accent }} />}
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              </>
+                      </span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: cfg.accent }} />}
+                    </button>
+                  );
+                })}
+              </motion.div>
             )}
           </AnimatePresence>
 
