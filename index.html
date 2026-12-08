@@ -19,8 +19,180 @@
     <!-- Vendored Leaflet (100% free OpenStreetMap engine, zero external CDN or npm dependency) -->
     <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
     <script defer src="/vendor/leaflet/leaflet.js"></script>
+    <!-- Early Boot Voice Bootstrapper: starts selected assistant speaking at t=0ms while app loads in background -->
+    <script>
+      (function () {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          if (params.get('mute') === '1') return;
+
+          var rawPersona = (window.localStorage.getItem('jarvis_hud_persona') || 'jarvis').toLowerCase();
+          var persona = ['jarvis', 'friday', 'ultron', 'edith'].indexOf(rawPersona) >= 0 ? rawPersona : 'jarvis';
+          var hour = new Date().getHours();
+          var timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+          var storageKey = 'jarvis_boot_voice_v2_' + persona + '_' + timeOfDay;
+
+          var listeners = [];
+          var currentUrl = null;
+
+          var ctrl = {
+            persona: persona,
+            timeOfDay: timeOfDay,
+            state: 'loading',
+            text: '',
+            audio: null,
+            payload: null,
+            subscribe: function (fn) {
+              listeners.push(fn);
+              return function () {
+                listeners = listeners.filter(function (l) { return l !== fn; });
+              };
+            },
+            _emit: function () {
+              for (var i = 0; i < listeners.length; i++) {
+                try { listeners[i](ctrl); } catch (e) {}
+              }
+            },
+            stop: function () {
+              if (ctrl.audio) {
+                try {
+                  ctrl.audio.onended = null;
+                  ctrl.audio.onerror = null;
+                  ctrl.audio.pause();
+                  ctrl.audio.src = '';
+                } catch (e) {}
+                ctrl.audio = null;
+              }
+              if (currentUrl) {
+                try { URL.revokeObjectURL(currentUrl); } catch (e) {}
+                currentUrl = null;
+              }
+              if (ctrl.state === 'playing') {
+                ctrl.state = 'ended';
+                ctrl._emit();
+              }
+            },
+            unlock: function () {
+              if (!ctrl.audio) return false;
+              if (ctrl.state === 'playing' || ctrl.state === 'ended') return true;
+              try {
+                var p = ctrl.audio.play();
+                if (p && typeof p.then === 'function') {
+                  p.then(function () {
+                    ctrl.state = 'playing';
+                    ctrl._emit();
+                  }).catch(function () {});
+                } else {
+                  ctrl.state = 'playing';
+                  ctrl._emit();
+                }
+                return true;
+              } catch (e) {
+                return false;
+              }
+            },
+          };
+
+          window.__jarvisEarlyBoot = ctrl;
+
+          function startFromPayload(payload) {
+            if (!payload || !payload.audioBase64) {
+              ctrl.state = 'failed';
+              ctrl._emit();
+              return;
+            }
+            ctrl.payload = payload;
+            ctrl.text = payload.text || '';
+
+            try {
+              var bin = atob(payload.audioBase64);
+              var bytes = new Uint8Array(bin.length);
+              for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              var blob = new Blob([bytes], { type: payload.mimeType || 'audio/wav' });
+              currentUrl = URL.createObjectURL(blob);
+              var el = new Audio(currentUrl);
+              el.preload = 'auto';
+              ctrl.audio = el;
+
+              el.onended = function () {
+                ctrl.state = 'ended';
+                ctrl._emit();
+                if (currentUrl) {
+                  try { URL.revokeObjectURL(currentUrl); } catch (e) {}
+                  currentUrl = null;
+                }
+              };
+              el.onerror = function () {
+                ctrl.state = 'failed';
+                ctrl._emit();
+              };
+
+              var playPromise = el.play();
+              if (playPromise && typeof playPromise.then === 'function') {
+                playPromise.then(function () {
+                  ctrl.state = 'playing';
+                  ctrl._emit();
+                }).catch(function () {
+                  ctrl.state = 'blocked';
+                  ctrl._emit();
+                });
+              } else {
+                ctrl.state = 'playing';
+                ctrl._emit();
+              }
+            } catch (e) {
+              ctrl.state = 'failed';
+              ctrl._emit();
+            }
+          }
+
+          // 1. Check instant 0ms localStorage cache first
+          var cached = null;
+          try {
+            var raw = window.localStorage.getItem(storageKey);
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              if (parsed && parsed.audioBase64) cached = parsed;
+            }
+          } catch (e) {}
+
+          if (cached) {
+            startFromPayload(cached);
+          } else {
+            // 2. Fetch pre-warmed voice in parallel while JS/React/Three.js download & parse
+            fetch('/api/boot/speak', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ persona: persona, timeOfDay: timeOfDay }),
+            })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (json) {
+                if (!json || !json.ok || !json.audioBase64) {
+                  ctrl.state = 'failed';
+                  ctrl._emit();
+                  return;
+                }
+                var payload = {
+                  audioBase64: json.audioBase64,
+                  mimeType: json.mimeType || 'audio/wav',
+                  text: json.text || '',
+                  persona: persona,
+                };
+                try {
+                  window.localStorage.setItem(storageKey, JSON.stringify(payload));
+                } catch (e) {}
+                startFromPayload(payload);
+              })
+              .catch(function () {
+                ctrl.state = 'failed';
+                ctrl._emit();
+              });
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#04070D] text-[#EEF4FC] antialiased selection:bg-sky-500/25 selection:text-sky-100">
+  <body class="bg-[#03060B] text-[#EEF4FC] antialiased selection:bg-sky-500/25 selection:text-sky-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

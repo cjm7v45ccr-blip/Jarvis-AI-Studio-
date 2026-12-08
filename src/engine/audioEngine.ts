@@ -72,6 +72,8 @@ export class PcmAudioPlayer {
   private gainNode: GainNode | null = null;
   public analyserNode: AnalyserNode | null = null;
   private activeSources = new Set<AudioBufferSourceNode>();
+  private activeHtmlAudio: HTMLAudioElement | null = null;
+  private activeHtmlAudioUrl: string | null = null;
   private nextStartTime = 0;
   private muted: boolean;
   private lastPlaybackEndAt = 0;
@@ -108,7 +110,7 @@ export class PcmAudioPlayer {
     return this.ctx ? this.ctx.state : 'uninitialized';
   }
 
-  public async unlock(timeoutMs = 180): Promise<boolean> {
+  public async unlock(timeoutMs = 50): Promise<boolean> {
     try {
       const ctx = this.ensureContext();
       const isRunning = () => ctx.state === 'running';
@@ -134,6 +136,9 @@ export class PcmAudioPlayer {
     if (this.gainNode && this.ctx) {
       this.gainNode.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.01);
     }
+    if (this.activeHtmlAudio) {
+      this.activeHtmlAudio.muted = this.muted;
+    }
   }
 
   public isMuted(): boolean {
@@ -141,20 +146,44 @@ export class PcmAudioPlayer {
   }
 
   public isPlaying(): boolean {
-    return this.activeSources.size > 0;
+    return this.activeSources.size > 0 || this.activeHtmlAudio !== null;
   }
 
   /**
    * True while playback is active OR within the 60ms echo tail window.
    */
   public isWithinEchoGuardWindow(): boolean {
-    if (this.activeSources.size > 0) return true;
+    if (this.activeSources.size > 0 || this.activeHtmlAudio !== null) return true;
     return performance.now() - this.lastPlaybackEndAt < 60;
   }
 
+  private clearHtmlAudio() {
+    if (this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.onended = null;
+        this.activeHtmlAudio.onerror = null;
+        this.activeHtmlAudio.pause();
+        this.activeHtmlAudio.src = '';
+      } catch {
+        // ignore
+      }
+      this.activeHtmlAudio = null;
+    }
+    if (this.activeHtmlAudioUrl) {
+      try {
+        URL.revokeObjectURL(this.activeHtmlAudioUrl);
+      } catch {
+        // ignore
+      }
+      this.activeHtmlAudioUrl = null;
+    }
+  }
+
   /**
-   * Play a base64-encoded WAV (or raw 24kHz PCM) clip through the player's analyser & gain graph.
-   * Returns true if playback started audibly on a running AudioContext; false if blocked by autoplay.
+   * Play a base64-encoded WAV (or raw 24kHz PCM) clip immediately.
+   * Uses Web Audio Analyser graph when running, and falls back instantly to standalone
+   * HTMLAudioElement (which Chrome MEI often permits even when AudioContext starts suspended).
+   * Returns true if audible playback began; false only if browser strictly requires a user gesture.
    */
   public async playEncodedAudioBase64(
     base64: string,
@@ -162,15 +191,6 @@ export class PcmAudioPlayer {
     onEnded?: () => void
   ): Promise<boolean> {
     if (!base64) return false;
-    const unlocked = await this.unlock();
-    if (!unlocked || !this.ctx || !this.analyserNode) return false;
-
-    const ctx = this.ctx;
-    const isRawPcm = /pcm|l16/i.test(mimeType) && !/wav/i.test(mimeType);
-    if (isRawPcm) {
-      this.enqueuePcm24kBase64(base64);
-      return true;
-    }
 
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
@@ -178,48 +198,92 @@ export class PcmAudioPlayer {
       bytes[i] = binary.charCodeAt(i);
     }
 
-    let audioBuffer: AudioBuffer;
-    try {
-      audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
-    } catch {
-      // Fallback: treat payload as 24kHz 16-bit LE PCM if RIFF header is absent
-      this.enqueuePcm24kBase64(base64);
-      return true;
-    }
+    const unlocked = await this.unlock(45);
+    if (unlocked && this.ctx && this.analyserNode) {
+      const ctx = this.ctx;
+      const isRawPcm = /pcm|l16/i.test(mimeType) && !/wav/i.test(mimeType);
+      if (isRawPcm) {
+        this.enqueuePcm24kBase64(base64);
+        return true;
+      }
 
-    if (ctx.state !== 'running') return false;
-
-    const source = ctx.createBufferSource();
-    source.buffer = audioBuffer;
-    source.connect(this.analyserNode);
-
-    const wasEmpty = this.activeSources.size === 0;
-    const now = ctx.currentTime;
-    const startAt = Math.max(now + 0.01, this.nextStartTime);
-    this.nextStartTime = startAt + audioBuffer.duration;
-
-    this.activeSources.add(source);
-    if (wasEmpty) {
-      this.onPlaybackChange?.(true);
-    }
-
-    source.onended = () => {
-      this.activeSources.delete(source);
+      let audioBuffer: AudioBuffer;
       try {
-        source.disconnect();
+        audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
       } catch {
-        // ignore
+        this.enqueuePcm24kBase64(base64);
+        return true;
       }
-      if (this.activeSources.size === 0) {
-        this.lastPlaybackEndAt = performance.now();
-        this.onPlaybackChange?.(false);
-        this.onDrained?.();
-      }
-      onEnded?.();
-    };
 
-    source.start(startAt);
-    return true;
+      if (ctx.state === 'running') {
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(this.analyserNode);
+
+        const wasEmpty = !this.isPlaying();
+        const now = ctx.currentTime;
+        const startAt = Math.max(now + 0.005, this.nextStartTime);
+        this.nextStartTime = startAt + audioBuffer.duration;
+
+        this.activeSources.add(source);
+        if (wasEmpty) {
+          this.onPlaybackChange?.(true);
+        }
+
+        source.onended = () => {
+          this.activeSources.delete(source);
+          try {
+            source.disconnect();
+          } catch {
+            // ignore
+          }
+          if (!this.isPlaying()) {
+            this.lastPlaybackEndAt = performance.now();
+            this.onPlaybackChange?.(false);
+            this.onDrained?.();
+          }
+          onEnded?.();
+        };
+
+        source.start(startAt);
+        return true;
+      }
+    }
+
+    // Fallback: standalone HTMLAudioElement (succeeds instantly if Chrome MEI / iframe allows autoplay)
+    if (!/wav|mp3|mpeg|ogg|webm|audio/i.test(mimeType)) return false;
+    try {
+      this.clearHtmlAudio();
+      const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      const audioEl = new Audio(url);
+      audioEl.muted = this.muted;
+      audioEl.preload = 'auto';
+
+      this.activeHtmlAudio = audioEl;
+      this.activeHtmlAudioUrl = url;
+
+      const finish = () => {
+        if (this.activeHtmlAudio !== audioEl) return;
+        this.clearHtmlAudio();
+        if (!this.isPlaying()) {
+          this.lastPlaybackEndAt = performance.now();
+          this.onPlaybackChange?.(false);
+          this.onDrained?.();
+        }
+        onEnded?.();
+      };
+
+      audioEl.onended = finish;
+      audioEl.onerror = finish;
+
+      await audioEl.play();
+      this.onPlaybackChange?.(true);
+      return true;
+    } catch {
+      this.clearHtmlAudio();
+      return false;
+    }
   }
 
   public enqueuePcm24kBase64(base64: string) {
@@ -240,7 +304,7 @@ export class PcmAudioPlayer {
     source.buffer = audioBuffer;
     source.connect(this.analyserNode!);
 
-    const wasEmpty = this.activeSources.size === 0;
+    const wasEmpty = !this.isPlaying();
     const now = ctx.currentTime;
     const startAt = Math.max(now + 0.012, this.nextStartTime);
     this.nextStartTime = startAt + audioBuffer.duration;
@@ -257,7 +321,7 @@ export class PcmAudioPlayer {
       } catch {
         // ignore
       }
-      if (this.activeSources.size === 0) {
+      if (!this.isPlaying()) {
         this.lastPlaybackEndAt = performance.now();
         this.onPlaybackChange?.(false);
         this.onDrained?.();
@@ -272,7 +336,8 @@ export class PcmAudioPlayer {
    * ONLY invoked on user barge-in, Live `interrupted` event, or user typed message submission.
    */
   public stopAndFlush() {
-    const hadAudio = this.activeSources.size > 0;
+    const hadAudio = this.isPlaying();
+    this.clearHtmlAudio();
     for (const src of this.activeSources) {
       src.onended = null;
       try {

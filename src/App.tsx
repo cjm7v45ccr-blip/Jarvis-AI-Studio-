@@ -2109,9 +2109,10 @@ export default function App() {
     []
   );
 
-  // Cinematic Boot Choreography + Guaranteed Spoken Selected-Assistant Voice
+  // Cinematic Boot Choreography + Instant t=0ms Spoken Selected-Assistant Voice while App Loads in BG
   useEffect(() => {
     let cancelled = false;
+    let unsubscribeEarly: (() => void) | null = null;
     const activePersona = hudPersonaRef.current;
     const theme = getHudTheme(activePersona);
 
@@ -2123,8 +2124,8 @@ export default function App() {
     setBootVoiceReady(false);
     setBootVoiceCaption('');
     setBootTasksReady(false);
-    setBootProgress(14);
-    setBootStage(`Igniting ${theme.label} Neural Core...`);
+    setBootProgress(16);
+    setBootStage('Initializing');
 
     const timers: number[] = [];
     const schedule = (fn: () => void, ms: number) => {
@@ -2135,35 +2136,30 @@ export default function App() {
     };
 
     schedule(() => {
-      setBootProgress(38);
-      setBootStage('Synchronizing Knowledge Vault & Memory...');
-      soundFx.play('hud_click');
-    }, 450);
+      setBootProgress(42);
+      setBootStage('Syncing Memory');
+    }, 520);
 
     schedule(() => {
-      setBootProgress(64);
-      setBootStage('Calibrating Spatial Visor & HUD Optics...');
-      soundFx.play('target_lock');
-    }, 980);
+      setBootProgress(70);
+      setBootStage('Calibrating Optics');
+    }, 1150);
 
     schedule(() => {
-      setBootProgress(86);
-      setBootStage(`Synthesizing ${theme.label} Voice (${theme.voiceName})...`);
-    }, 1520);
+      setBootProgress(90);
+      setBootStage('Preparing Workspace');
+    }, 1820);
 
     schedule(() => {
       setBootProgress(100);
-      setBootStage((prev) =>
-        prev.includes('Voice') ? prev : `${theme.label} Online · All Subsystems Calibrated`
-      );
+      setBootStage('Online');
       setBootTasksReady(true);
-    }, 2150);
+    }, 2450);
 
-    // Fetch native Gemini TTS boot greeting immediately + warm-connect Live API in parallel
+    // Warm-connect Live WebSocket silently in background while assistant entertains the user
     if (!speakerMuted && !urlMuted) {
       const client = ensureLiveClient();
 
-      // 1. Warm-connect Live WebSocket silently in background so studio voice is ready post-boot
       void (async () => {
         if (!client.isConnected()) {
           const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
@@ -2181,83 +2177,167 @@ export default function App() {
               client.audioPlayer.setMuted(false);
             }
           } catch {
-            // Non-blocking: boot voice uses native Gemini TTS directly
+            // Non-blocking background uplink
           }
         }
       })();
 
-      // 2. Fetch crisp persona voice WAV via /api/boot/speak & probe AudioContext autoplay in parallel
-      void (async () => {
-        const hour = new Date().getHours();
-        const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+      // On initial page open (bootRunId === 0), adopt the t=0ms index.html early boot audio controller!
+      const early = (window as unknown as {
+        __jarvisEarlyBoot?: {
+          persona: string;
+          state: 'loading' | 'playing' | 'blocked' | 'ended' | 'failed';
+          text: string;
+          payload: { audioBase64: string; mimeType: string; text: string; persona: HudPersona } | null;
+          subscribe: (fn: (c: any) => void) => () => void;
+          unlock: () => boolean;
+          stop: () => void;
+        };
+      }).__jarvisEarlyBoot;
 
-        const [unlocked, ttsPayload] = await Promise.all([
-          client.audioPlayer.unlock(160),
-          fetch('/api/boot/speak', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ persona: activePersona, timeOfDay }),
-          })
-            .then(async (resp) => {
-              if (!resp.ok) return null;
-              const json = (await resp.json()) as {
-                ok?: boolean;
+      if (bootRunId === 0 && early && early.persona === activePersona) {
+        const syncEarly = (ctrl: typeof early) => {
+          if (cancelled) return;
+          if (ctrl.payload) {
+            bootAudioPayloadRef.current = { ...ctrl.payload, persona: activePersona };
+            setBootVoiceReady(true);
+          }
+          if (ctrl.text) {
+            setBootVoiceCaption(ctrl.text);
+          }
+          if (ctrl.state === 'playing') {
+            bootGreetingSentRef.current = true;
+            bootSpokeRef.current = true;
+            setBootGreetingSent(true);
+            setBootAudioNeedsGesture(false);
+            setIsJarvisSpeaking(true);
+          } else if (ctrl.state === 'blocked') {
+            setBootVoiceReady(true);
+            setBootAudioNeedsGesture(true);
+            setBootStage('Ready');
+          } else if (ctrl.state === 'ended') {
+            bootSpokeRef.current = true;
+            setIsJarvisSpeaking(false);
+          } else if (ctrl.state === 'failed') {
+            void (async () => {
+              const unlocked = await client.audioPlayer.unlock(50);
+              if (cancelled) return;
+              if (unlocked && !bootGreetingSentRef.current) {
+                await triggerLiveBootGreeting(client, activePersona);
+              }
+            })();
+          }
+        };
+
+        unsubscribeEarly = early.subscribe(syncEarly);
+        syncEarly(early);
+      } else {
+        // Replay boot sequence (bootRunId > 0): stop any prior early audio & speak immediately from cache/API
+        early?.stop();
+
+        void (async () => {
+          const hour = new Date().getHours();
+          const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+          const storageKey = `jarvis_boot_voice_v2_${activePersona}_${timeOfDay}`;
+
+          let ttsPayload: {
+            audioBase64: string;
+            mimeType: string;
+            text: string;
+            persona: HudPersona;
+          } | null = null;
+
+          try {
+            const cachedRaw = window.localStorage.getItem(storageKey);
+            if (cachedRaw) {
+              const parsed = JSON.parse(cachedRaw) as {
                 audioBase64?: string;
                 mimeType?: string;
                 text?: string;
               };
-              if (!json?.ok || !json.audioBase64) return null;
-              return {
-                audioBase64: json.audioBase64,
-                mimeType: json.mimeType || 'audio/wav',
-                text: json.text || '',
-                persona: activePersona,
-              };
+              if (parsed?.audioBase64) {
+                ttsPayload = {
+                  audioBase64: parsed.audioBase64,
+                  mimeType: parsed.mimeType || 'audio/wav',
+                  text: parsed.text || '',
+                  persona: activePersona,
+                };
+              }
+            }
+          } catch {
+            // ignore
+          }
+
+          if (!ttsPayload) {
+            ttsPayload = await fetch('/api/boot/speak', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ persona: activePersona, timeOfDay }),
             })
-            .catch(() => null),
-        ]);
-
-        if (cancelled) return;
-
-        if (ttsPayload) {
-          bootAudioPayloadRef.current = ttsPayload;
-          setBootVoiceReady(true);
-
-          // Check current audio context state (may have been unlocked during fetch by a click!)
-          const canPlayNow = unlocked || client.audioPlayer.getAudioState() === 'running';
-          if (canPlayNow && !bootGreetingSentRef.current) {
-            soundFx.holoOpen();
-            const played = await playBootSpeechPayload(client, ttsPayload);
-            if (played) return;
+              .then(async (resp) => {
+                if (!resp.ok) return null;
+                const json = (await resp.json()) as {
+                  ok?: boolean;
+                  audioBase64?: string;
+                  mimeType?: string;
+                  text?: string;
+                };
+                if (!json?.ok || !json.audioBase64) return null;
+                const payload = {
+                  audioBase64: json.audioBase64,
+                  mimeType: json.mimeType || 'audio/wav',
+                  text: json.text || '',
+                  persona: activePersona,
+                };
+                try {
+                  window.localStorage.setItem(storageKey, JSON.stringify(payload));
+                } catch {
+                  // ignore
+                }
+                return payload;
+              })
+              .catch(() => null);
           }
 
-          // Browser autoplay policy requires a single click/keypress -> show instant-play CTA
-          if (!bootGreetingSentRef.current) {
+          if (cancelled) return;
+
+          if (ttsPayload) {
+            bootAudioPayloadRef.current = ttsPayload;
+            setBootVoiceReady(true);
+
+            if (!bootGreetingSentRef.current) {
+              const played = await playBootSpeechPayload(client, ttsPayload);
+              if (played) return;
+            }
+
+            if (!bootGreetingSentRef.current) {
+              setBootAudioNeedsGesture(true);
+              setBootStage('Ready');
+            }
+            return;
+          }
+
+          const unlocked = await client.audioPlayer.unlock(50);
+          if (cancelled) return;
+          if (unlocked && !bootGreetingSentRef.current) {
+            await triggerLiveBootGreeting(client, activePersona);
+          } else if (!bootGreetingSentRef.current) {
             setBootAudioNeedsGesture(true);
-            setBootStage(`Voice Ready · Click Anywhere or Press Space for ${theme.label}`);
           }
-          return;
-        }
-
-        // Fallback if /api/boot/speak unavailable: use Gemini Live greeting
-        if (unlocked && !bootGreetingSentRef.current) {
-          soundFx.holoOpen();
-          await triggerLiveBootGreeting(client, activePersona);
-        } else if (!bootGreetingSentRef.current) {
-          setBootAudioNeedsGesture(true);
-        }
-      })();
+        })();
+      }
     } else {
       setBootAudioNeedsGesture(false);
     }
 
     return () => {
       cancelled = true;
+      if (unsubscribeEarly) unsubscribeEarly();
       timers.forEach((id) => window.clearTimeout(id));
     };
   }, [bootRunId]);
 
-  // Smart Boot Exit Watcher: hold while assistant speaks out loud (or awaits click to unlock voice), dissolve cleanly when finished
+  // Smart Boot Exit Watcher: hold while assistant speaks out loud (or awaits tap to unlock), dissolve cleanly when finished
   useEffect(() => {
     if (!isBooting) return;
 
@@ -2265,18 +2345,18 @@ export default function App() {
       bootSpokeRef.current = true;
       const maxSpeakTimer = window.setTimeout(() => {
         setIsBooting(false);
-      }, 15000);
+      }, 22000);
       return () => window.clearTimeout(maxSpeakTimer);
     }
 
     if (!bootTasksReady) return;
 
-    // Assistant just finished speaking its boot greeting -> crisp confirmation + dissolve!
+    // Assistant just finished speaking its boot intro -> crisp confirmation + dissolve straight into loaded workspace!
     if (bootSpokeRef.current) {
       const doneTimer = window.setTimeout(() => {
         soundFx.confirm();
         setIsBooting(false);
-      }, 450);
+      }, 420);
       return () => window.clearTimeout(doneTimer);
     }
 
@@ -2288,9 +2368,13 @@ export default function App() {
       return () => window.clearTimeout(mutedTimer);
     }
 
-    // Browser autoplay blocked AudioContext -> hold overlay cleanly so user can click/Space to hear voice (Enter Studio skips anytime)
+    // Browser autoplay blocked AudioContext -> hold cleanly while voice is ready so one tap plays it out loud
     if (bootAudioNeedsGesture) {
-      return;
+      if (bootVoiceReady) return;
+      const noTtsTimer = window.setTimeout(() => {
+        setIsBooting(false);
+      }, 3600);
+      return () => window.clearTimeout(noTtsTimer);
     }
 
     // Voice requested and about to begin playing -> generous wait
@@ -2321,23 +2405,28 @@ export default function App() {
     if (urlMuted) return;
     if (speakerMuted) setSpeakerMuted(false);
     setBootAudioNeedsGesture(false);
-    soundFx.holoOpen();
+
+    // 1. If the t=0ms early boot audio element is loaded & paused by browser policy, unlock it synchronously (<1ms!)
+    const early = (window as unknown as {
+      __jarvisEarlyBoot?: { state: string; unlock: () => boolean };
+    }).__jarvisEarlyBoot;
+    if (bootRunId === 0 && early && early.state === 'blocked') {
+      if (early.unlock()) return;
+    }
 
     const client = ensureLiveClient();
+    client.audioPlayer.setMuted(false);
+
+    const cachedPayload = bootAudioPayloadRef.current;
+    if (cachedPayload && !bootGreetingSentRef.current) {
+      void playBootSpeechPayload(client, cachedPayload);
+      return;
+    }
+
     void (async () => {
-      const unlocked = await client.audioPlayer.unlock(400);
-      client.audioPlayer.setMuted(false);
-      if (!unlocked) return;
-
-      const cachedPayload = bootAudioPayloadRef.current;
-      if (cachedPayload && !bootGreetingSentRef.current) {
-        const played = await playBootSpeechPayload(client, cachedPayload);
-        if (played) return;
-      }
-
-      // If TTS fetch is still in-flight, wait briefly for it before falling back to Live
+      await client.audioPlayer.unlock(80);
       for (let i = 0; i < 16; i++) {
-        await new Promise((r) => window.setTimeout(r, 120));
+        await new Promise((r) => window.setTimeout(r, 100));
         if (bootGreetingSentRef.current) return;
         const readyPayload = bootAudioPayloadRef.current;
         if (readyPayload) {
@@ -2350,9 +2439,10 @@ export default function App() {
         await triggerLiveBootGreeting(client, hudPersonaRef.current);
       }
     })();
-  }, [ensureLiveClient, playBootSpeechPayload, speakerMuted, triggerLiveBootGreeting, urlMuted]);
+  }, [bootRunId, ensureLiveClient, playBootSpeechPayload, speakerMuted, triggerLiveBootGreeting, urlMuted]);
 
   const handleReplayBootSequence = useCallback(() => {
+    (window as unknown as { __jarvisEarlyBoot?: { stop: () => void } }).__jarvisEarlyBoot?.stop();
     liveClientRef.current?.audioPlayer.stopAndFlush();
     setIsBooting(true);
     setBootRunId((n) => n + 1);
@@ -3289,24 +3379,12 @@ export default function App() {
             bootProgress={bootProgress}
             bootStage={bootStage}
             isSpeaking={isJarvisSpeaking}
-            liveConnected={bootVoiceReady || liveState === 'connected'}
             liveTranscript={bootVoiceCaption || liveOutputTranscript}
             audioNeedsGesture={bootAudioNeedsGesture}
             speakerMuted={speakerMuted || urlMuted}
             getOutputLevel={getOutputLevel}
             onUnlockAudio={handleUnlockBootAudio}
-            onToggleMute={() => {
-              if (urlMuted) return;
-              const next = !speakerMuted;
-              setSpeakerMuted(next);
-              liveClientRef.current?.audioPlayer.setMuted(next);
-              if (next) {
-                liveClientRef.current?.interruptForUserAction();
-                setBootAudioNeedsGesture(false);
-              }
-            }}
             onSkip={() => {
-              soundFx.play('hud_click');
               setIsBooting(false);
             }}
           />

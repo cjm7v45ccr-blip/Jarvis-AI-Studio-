@@ -232,8 +232,12 @@ export function StartupOrbCanvas({
         dynamicRef.current;
 
       const rawAudio = readLevel ? readLevel() : 0;
+      const syllableBurst =
+        0.5 + 0.5 * Math.sin(time * 4.3 + Math.sin(time * 1.9) * 1.8);
       const fallbackCadence = speaking
-        ? 0.22 + 0.16 * Math.abs(Math.sin(time * 9.5)) + 0.08 * Math.sin(time * 17.2)
+        ? (0.2 + 0.28 * syllableBurst) +
+          0.22 * Math.abs(Math.sin(time * 10.4 + Math.cos(time * 3.1))) +
+          0.1 * Math.abs(Math.sin(time * 19.7))
         : 0;
       const targetAudio = Math.min(1, Math.max(rawAudio * 1.45, fallbackCadence));
       const audioSmooth = targetAudio > smoothedAudio ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 7);
