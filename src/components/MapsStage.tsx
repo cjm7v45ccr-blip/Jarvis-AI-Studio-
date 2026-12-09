@@ -3,11 +3,17 @@ import {
   LngLatBounds,
   Map as MapLibreMap,
   Marker as MapLibreMarker,
+  setWorkerUrl,
   type GeoJSONSource,
   type LngLatBoundsLike,
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+
+// Explicitly bind MapLibre's self-contained ESM Web Worker to our untouched
+// Express vendor route so Vite dev transforms never inject browser-only client
+// code into the worker thread.
+setWorkerUrl('/vendor/maplibre-gl-worker.mjs');
 import {
   ArrowDown,
   ArrowUp,

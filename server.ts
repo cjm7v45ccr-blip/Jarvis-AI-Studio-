@@ -54,6 +54,19 @@ async function startServer() {
     res.sendFile(vendorPath);
   });
 
+  // Serve MapLibre GL's self-contained ESM Web Worker untouched (avoids Vite dev
+  // client/HMR script injection inside Web Workers and works identically in prod)
+  app.get('/vendor/maplibre-gl-worker.mjs', (_req, res) => {
+    res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    const workerPath = path.resolve(
+      __dirname,
+      'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs',
+    );
+    res.sendFile(workerPath);
+  });
+
   // Prevent browser 404 noise on direct /favicon.ico probes (inline SVG icon is set in index.html)
   app.get('/favicon.ico', (_req, res) => {
     res.status(204).end();
