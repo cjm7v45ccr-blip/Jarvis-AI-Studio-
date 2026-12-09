@@ -1,18 +1,52 @@
 import { useEffect, useRef } from 'react';
+import type { HudPersona } from '../engine/hudTheme';
 
 interface StartupOrbCanvasProps {
   size?: number;
+  persona?: HudPersona;
+  wordmark?: string;
   accentHex?: string;
   secondaryHex?: string;
   progress?: number;
   isSpeaking?: boolean;
+  audioNeedsGesture?: boolean;
   getAudioLevel?: () => number;
 }
 
-const MEMBRANE_LAYERS = [
-  { radiusMult: 1.03, thickness: 0.088, seed: 1.1, speedDir: 1.0, alpha: 0.85, harmonics: [3, 5, 7] },
-  { radiusMult: 1.11, thickness: 0.096, seed: 2.7, speedDir: -0.85, alpha: 0.68, harmonics: [4, 6, 9] },
-  { radiusMult: 1.19, thickness: 0.074, seed: 4.3, speedDir: 0.65, alpha: 0.54, harmonics: [2, 5, 8] },
+interface WordmarkParticle {
+  /** Normalized target position relative to baseRadius */
+  tx: number;
+  ty: number;
+  /** Left-to-right normalized sweep coordinate [0..1] */
+  nx: number;
+  /** Starting swirl angle & radius multiplier along outer plasma halo */
+  startAngle: number;
+  startRadius: number;
+  /** 3D unit vector on the inner synaptic sphere for Act II morph */
+  sx: number;
+  sy: number;
+  sz: number;
+  /** Organic per-particle variation */
+  seed: number;
+  size: number;
+  streakFactor: number;
+  swirlDir: number;
+}
+
+interface SynapsePulse {
+  edgeIdx: number;
+  t: number;
+  speed: number;
+}
+
+const PLASMA_RIBBONS = [
+  { radiusMult: 0.96, thickness: 0.145, seed: 0.7, speed: 0.92, alpha: 0.86, harmonics: [3, 5, 8], crisp: true },
+  { radiusMult: 1.01, thickness: 0.185, seed: 2.1, speed: -0.78, alpha: 0.74, harmonics: [4, 7, 11], crisp: false },
+  { radiusMult: 1.05, thickness: 0.165, seed: 3.9, speed: 0.64, alpha: 0.68, harmonics: [2, 6, 9], crisp: true },
+  { radiusMult: 1.09, thickness: 0.21, seed: 5.4, speed: -0.52, alpha: 0.56, harmonics: [3, 6, 10], crisp: false },
+  { radiusMult: 0.92, thickness: 0.12, seed: 6.8, speed: 1.12, alpha: 0.62, harmonics: [5, 8, 12], crisp: true },
+  { radiusMult: 1.13, thickness: 0.175, seed: 8.2, speed: 0.44, alpha: 0.46, harmonics: [2, 5, 7], crisp: false },
+  { radiusMult: 0.99, thickness: 0.085, seed: 9.7, speed: -1.28, alpha: 0.92, harmonics: [4, 6, 9], crisp: true },
 ];
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -29,102 +63,190 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
-function normalizeVec3(v: [number, number, number]): [number, number, number] {
-  const len = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / len, v[1] / len, v[2] / len];
-}
-
-function createGeodesicSphere(subdivisions: number) {
-  const phi = (1 + Math.sqrt(5)) / 2;
-  const vertices: Array<[number, number, number]> = (
-    [
-      [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
-      [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
-      [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1],
-    ] as Array<[number, number, number]>
-  ).map(normalizeVec3);
-
-  let faces: Array<[number, number, number]> = [
-    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
-    [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
-    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
-    [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
-  ];
-
-  for (let s = 0; s < subdivisions; s++) {
-    const midCache = new Map<string, number>();
-    const nextFaces: Array<[number, number, number]> = [];
-    const getMidpoint = (i1: number, i2: number) => {
-      const key = i1 < i2 ? `${i1}_${i2}` : `${i2}_${i1}`;
-      const hit = midCache.get(key);
-      if (hit !== undefined) return hit;
-      const v1 = vertices[i1];
-      const v2 = vertices[i2];
-      const mid = normalizeVec3([
-        (v1[0] + v2[0]) * 0.5,
-        (v1[1] + v2[1]) * 0.5,
-        (v1[2] + v2[2]) * 0.5,
-      ]);
-      const idx = vertices.length;
-      vertices.push(mid);
-      midCache.set(key, idx);
-      return idx;
-    };
-
-    for (let f = 0; f < faces.length; f++) {
-      const [a, b, c] = faces[f];
-      const ab = getMidpoint(a, b);
-      const bc = getMidpoint(b, c);
-      const ca = getMidpoint(c, a);
-      nextFaces.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
-    }
-    faces = nextFaces;
-  }
-
-  const edgeSet = new Set<string>();
-  const edges: Array<[number, number]> = [];
-  const addEdge = (a: number, b: number) => {
-    const key = a < b ? `${a}_${b}` : `${b}_${a}`;
-    if (!edgeSet.has(key)) {
-      edgeSet.add(key);
-      edges.push([a, b]);
-    }
-  };
-  for (let f = 0; f < faces.length; f++) {
-    const [a, b, c] = faces[f];
-    addEdge(a, b);
-    addEdge(b, c);
-    addEdge(c, a);
-  }
-  return { vertices, edges };
-}
-
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function easeOutCubic(t: number): number {
+  const c = clamp01(t);
+  return 1 - Math.pow(1 - c, 3);
+}
+
+function easeInOutCubic(t: number): number {
+  const c = clamp01(t);
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+}
+
+function createSynapticSphere(nodeCount: number) {
+  const nodes: Array<[number, number, number]> = [];
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < nodeCount; i++) {
+    const y = 1 - (i / Math.max(1, nodeCount - 1)) * 2;
+    const radius = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = goldenAngle * i;
+    nodes.push([Math.cos(theta) * radius, y, Math.sin(theta) * radius]);
+  }
+
+  const edges: Array<[number, number]> = [];
+  const maxDistSq = 0.58 * 0.58;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const dx = nodes[i][0] - nodes[j][0];
+      const dy = nodes[i][1] - nodes[j][1];
+      const dz = nodes[i][2] - nodes[j][2];
+      if (dx * dx + dy * dy + dz * dz <= maxDistSq) {
+        edges.push([i, j]);
+      }
+    }
+  }
+  return { nodes, edges };
+}
+
+/**
+ * Samples the bold italicized assistant wordmark into ~950 holographic particles
+ * so Act I can materialize it left-to-right inside the plasma halo and Act II
+ * can shatter it in a 3D vortex directly into the synaptic neural sphere.
+ */
+function sampleWordmarkParticles(
+  text: string,
+  sphereNodes: Array<[number, number, number]>
+): WordmarkParticle[] {
+  const off = document.createElement('canvas');
+  const ow = 640;
+  const oh = 180;
+  off.width = ow;
+  off.height = oh;
+  const octx = off.getContext('2d');
+  if (!octx) return [];
+
+  const cleanText = (text || 'JARVIS').replace(/\./g, '').trim().toUpperCase();
+  const fontSize = cleanText.length >= 6 ? 94 : 102;
+
+  octx.clearRect(0, 0, ow, oh);
+  octx.fillStyle = '#ffffff';
+  octx.textAlign = 'center';
+  octx.textBaseline = 'middle';
+  octx.font = `italic 800 ${fontSize}px "Plus Jakarta Sans", "Outfit", "Manrope", system-ui, sans-serif`;
+
+  // Render slightly tracked letters for iconic wide cinema silhouette
+  const letterSpacing = 8;
+  const chars = cleanText.split('');
+  const charWidths = chars.map((ch) => octx.measureText(ch).width);
+  const totalWidth =
+    charWidths.reduce((sum, w) => sum + w, 0) + letterSpacing * Math.max(0, chars.length - 1);
+  let cursorX = (ow - totalWidth) * 0.5;
+  for (let i = 0; i < chars.length; i++) {
+    octx.fillText(chars[i], cursorX + charWidths[i] * 0.5, oh * 0.52);
+    cursorX += charWidths[i] + letterSpacing;
+  }
+
+  const img = octx.getImageData(0, 0, ow, oh).data;
+  const rawPts: Array<{ x: number; y: number }> = [];
+  let minX = ow;
+  let maxX = 0;
+  let minY = oh;
+  let maxY = 0;
+
+  const stride = 3;
+  for (let y = 0; y < oh; y += stride) {
+    for (let x = 0; x < ow; x += stride) {
+      const alpha = img[(y * ow + x) * 4 + 3];
+      if (alpha > 105) {
+        rawPts.push({ x, y });
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (rawPts.length === 0) return [];
+
+  // Downsample deterministically to ~1050 particles for silky 60fps
+  const maxParticles = 1050;
+  const keepStep = rawPts.length > maxParticles ? rawPts.length / maxParticles : 1;
+  const spanX = Math.max(1, maxX - minX);
+  const spanY = Math.max(1, maxY - minY);
+  const midX = (minX + maxX) * 0.5;
+  const midY = (minY + maxY) * 0.5;
+
+  // Target width fills ~1.54 * baseRadius across the center of the fluid plasma ring
+  const normScale = 1.54 / spanX;
+
+  const particles: WordmarkParticle[] = [];
+  for (let f = 0; f < rawPts.length; f += keepStep) {
+    const pt = rawPts[Math.floor(f)];
+    const idx = particles.length;
+    const nx = (pt.x - minX) / spanX;
+    const ny = (pt.y - minY) / spanY;
+    const tx = (pt.x - midX) * normScale;
+    const ty = (pt.y - midY) * normScale;
+
+    // Deterministic pseudo-random per particle
+    const hash = Math.sin(idx * 12.9898 + 78.233) * 43758.5453;
+    const rand1 = hash - Math.floor(hash);
+    const hash2 = Math.sin(idx * 93.989 + 17.13) * 24634.6345;
+    const rand2 = hash2 - Math.floor(hash2);
+
+    const node = sphereNodes[idx % sphereNodes.length];
+    // Add slight shell scatter around Fibonacci sphere nodes
+    const shellScale = 0.84 + rand2 * 0.24;
+
+    particles.push({
+      tx,
+      ty,
+      nx,
+      startAngle: nx * Math.PI * 2 + (rand1 - 0.5) * 1.4,
+      startRadius: 0.92 + rand2 * 0.26,
+      sx: node[0] * shellScale,
+      sy: node[1] * shellScale,
+      sz: node[2] * shellScale,
+      seed: rand1 * Math.PI * 2,
+      size: 0.95 + rand2 * 1.35 + (ny > 0.3 && ny < 0.7 ? 0.25 : 0),
+      streakFactor: 0.5 + rand1 * 1.1,
+      swirlDir: idx % 2 === 0 ? 1 : -1,
+    });
+  }
+
+  return particles;
+}
+
 export function StartupOrbCanvas({
   size,
+  persona = 'jarvis',
+  wordmark = 'JARVIS',
   accentHex = '#38d9f5',
   secondaryHex = '#0ea5e9',
   progress = 60,
   isSpeaking = false,
+  audioNeedsGesture = false,
   getAudioLevel,
 }: StartupOrbCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dynamicRef = useRef({
+    persona,
+    wordmark,
     accentRgb: hexToRgb(accentHex),
     secondaryRgb: hexToRgb(secondaryHex),
     progress,
     isSpeaking,
+    audioNeedsGesture,
     getAudioLevel,
   });
 
   dynamicRef.current = {
+    persona,
+    wordmark,
     accentRgb: hexToRgb(accentHex),
     secondaryRgb: hexToRgb(secondaryHex),
     progress,
     isSpeaking,
+    audioNeedsGesture,
     getAudioLevel,
   };
 
@@ -138,10 +260,10 @@ export function StartupOrbCanvas({
     let height = size ?? window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
     let cx = width * 0.5;
-    let cy = size ? height * 0.5 : height * 0.45;
+    let cy = size ? height * 0.5 : height * 0.48;
     let baseRadius = size
       ? size * 0.34
-      : Math.max(96, Math.min(Math.min(width, height) * 0.25, 224));
+      : Math.max(108, Math.min(Math.min(width, height) * 0.265, 232));
 
     const resize = () => {
       width = size ?? window.innerWidth;
@@ -153,10 +275,10 @@ export function StartupOrbCanvas({
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cx = width * 0.5;
-      cy = size ? height * 0.5 : height * (height < 640 ? 0.41 : 0.45);
+      cy = size ? height * 0.5 : height * (height < 640 ? 0.44 : 0.475);
       baseRadius = size
         ? size * 0.34
-        : Math.max(96, Math.min(Math.min(width, height) * 0.25, 224));
+        : Math.max(108, Math.min(Math.min(width, height) * 0.265, 232));
     };
     resize();
     if (!size) window.addEventListener('resize', resize);
@@ -168,45 +290,54 @@ export function StartupOrbCanvas({
     };
     window.addEventListener('mousemove', onMove);
 
-    const geodesic = createGeodesicSphere(2);
-    const projectedVerts: Array<{ x: number; y: number; z: number }> = new Array(geodesic.vertices.length);
+    const sphere = createSynapticSphere(72);
+    const projectedNodes: Array<{ x: number; y: number; z: number }> = new Array(sphere.nodes.length);
 
-    // Subtle orbiting micro-particles around the reactor
-    const particles = Array.from({ length: 48 }, (_, i) => ({
-      angle: (i / 48) * Math.PI * 2 + Math.random() * 0.4,
-      radiusFactor: 0.96 + Math.random() * 0.58,
-      speed: (0.14 + Math.random() * 0.28) * (i % 2 === 0 ? 1 : -1),
-      size: 0.9 + Math.random() * 1.5,
+    let activeWordmarkKey = '';
+    let wordmarkParticles: WordmarkParticle[] = [];
+    const ensureWordmarkParticles = (wm: string) => {
+      const clean = (wm || 'JARVIS').replace(/\./g, '').trim().toUpperCase();
+      if (clean !== activeWordmarkKey) {
+        activeWordmarkKey = clean;
+        wordmarkParticles = sampleWordmarkParticles(clean, sphere.nodes);
+      }
+    };
+    ensureWordmarkParticles(dynamicRef.current.wordmark);
+
+    // Subtle ambient stardust orbiting the plasma halo
+    const ambientDust = Array.from({ length: 56 }, (_, i) => ({
+      angle: (i / 56) * Math.PI * 2 + Math.random() * 0.35,
+      radiusMult: 0.78 + Math.random() * 0.62,
+      speed: (0.09 + Math.random() * 0.22) * (i % 2 === 0 ? 1 : -1),
+      size: 0.7 + Math.random() * 1.4,
       phase: Math.random() * Math.PI * 2,
     }));
 
-    // Expanding shockwave pulses on ignition milestones & strong vocal peaks
-    const pulses: Array<{ radius: number; alpha: number; speed: number }> = [
-      { radius: 0.42, alpha: 0.72, speed: 1.25 },
+    // Live firing neural pulses across the 3D synaptic sphere
+    const synapsePulses: SynapsePulse[] = Array.from({ length: 14 }, (_, i) => ({
+      edgeIdx: Math.floor((i * 17) % Math.max(1, sphere.edges.length)),
+      t: Math.random(),
+      speed: 0.55 + Math.random() * 0.9,
+    }));
+
+    // Expanding shockwaves on ignition, morph beat, and vocal peaks
+    const shockwaves: Array<{ radius: number; alpha: number; speed: number; width: number }> = [
+      { radius: 0.14, alpha: 0.85, speed: 1.55, width: 2.2 },
     ];
-    let lastMilestone = 0;
+    let morphPulseFired = false;
+    let crestPulseFired = false;
     let lastVocalPulseAt = 0;
 
-    let coreAngleX = 0.25;
-    let coreAngleY = 0;
-    let coreAngleZ = 0;
-    let hudAngleOuter = 0;
-    let hudAngleBlocks = 0;
-    let hudAngleInner = 0;
-    let hudAngleGyro = 0;
-    let sweepAngle = 0;
+    const mountTime = performance.now();
+    let lastTime = mountTime;
     let waveTime = 0;
-    let wispTime = 0;
+    let coreAngleY = 0.4;
+    let coreAngleX = 0.28;
+    let coreAngleZ = 0;
     let smoothedAudio = 0;
-    let ignitionScale = 0.62;
-    let lastTime = performance.now();
     let rafId = 0;
 
-    const tintRGBA = (
-      base: [number, number, number],
-      hotMix: number,
-      alpha: number
-    ) => {
+    const tintRGBA = (base: [number, number, number], hotMix: number, alpha: number) => {
       const r = Math.round(lerp(base[0], 255, hotMix));
       const g = Math.round(lerp(base[1], 255, hotMix));
       const b = Math.round(lerp(base[2], 255, hotMix));
@@ -217,374 +348,209 @@ export function StartupOrbCanvas({
       a: [number, number, number],
       b: [number, number, number],
       t: number
-    ): [number, number, number] => [
-      lerp(a[0], b[0], t),
-      lerp(a[1], b[1], t),
-      lerp(a[2], b[2], t),
-    ];
+    ): [number, number, number] => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
     const animate = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
+      const elapsed = (now - mountTime) * 0.001;
       const time = now * 0.001;
 
-      const { accentRgb, secondaryRgb, progress: curProgress, isSpeaking: speaking, getAudioLevel: readLevel } =
-        dynamicRef.current;
+      const {
+        persona: curPersona,
+        wordmark: curWordmark,
+        accentRgb,
+        secondaryRgb,
+        isSpeaking: speaking,
+        audioNeedsGesture: needsTap,
+        getAudioLevel: readLevel,
+      } = dynamicRef.current;
 
+      ensureWordmarkParticles(curWordmark);
+
+      // Audio-reactive envelope (real Web Audio RMS + organic speech cadence fallback)
       const rawAudio = readLevel ? readLevel() : 0;
-      const syllableBurst =
-        0.5 + 0.5 * Math.sin(time * 4.3 + Math.sin(time * 1.9) * 1.8);
-      const fallbackCadence = speaking
-        ? (0.2 + 0.28 * syllableBurst) +
-          0.22 * Math.abs(Math.sin(time * 10.4 + Math.cos(time * 3.1))) +
-          0.1 * Math.abs(Math.sin(time * 19.7))
+      const cadence = speaking
+        ? 0.18 +
+          0.26 * (0.5 + 0.5 * Math.sin(time * 5.2 + Math.sin(time * 2.1) * 1.7)) +
+          0.2 * Math.abs(Math.sin(time * 11.3 + Math.cos(time * 3.4))) +
+          0.08 * Math.abs(Math.sin(time * 21.1))
         : 0;
-      const targetAudio = Math.min(1, Math.max(rawAudio * 1.45, fallbackCadence));
-      const audioSmooth = targetAudio > smoothedAudio ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 7);
-      smoothedAudio = lerp(smoothedAudio, targetAudio, audioSmooth);
+      const targetAudio = clamp01(Math.max(rawAudio * 1.55, cadence));
+      const smoothRate = targetAudio > smoothedAudio ? 18 : 7.5;
+      smoothedAudio = lerp(smoothedAudio, targetAudio, 1 - Math.exp(-dt * smoothRate));
 
-      // Smooth spring-like ignition scale-in on mount
-      ignitionScale = lerp(ignitionScale, 1, 1 - Math.exp(-dt * 4.2));
-
-      // Trigger shockwave pulses on boot milestones (35%, 70%, 100%)
-      const milestone = curProgress >= 98 ? 3 : curProgress >= 68 ? 2 : curProgress >= 34 ? 1 : 0;
-      if (milestone > lastMilestone) {
-        lastMilestone = milestone;
-        pulses.push({ radius: 0.48, alpha: 0.65, speed: 1.45 });
-      }
-      if (smoothedAudio > 0.42 && now - lastVocalPulseAt > 420) {
-        lastVocalPulseAt = now;
-        pulses.push({ radius: 0.56, alpha: 0.36 + smoothedAudio * 0.26, speed: 1.15 });
-      }
-
-      const ptrSmooth = 1 - Math.exp(-dt * 6);
+      // Pointer parallax smoothing
+      const ptrSmooth = 1 - Math.exp(-dt * 5.5);
       pointer.x = lerp(pointer.x, pointer.targetX, ptrSmooth);
       pointer.y = lerp(pointer.y, pointer.targetY, ptrSmooth);
 
-      const spinBoost = 1 + smoothedAudio * 1.35 + (curProgress < 95 ? 0.35 : 0);
-      const energyPulse =
-        (0.5 + 0.5 * Math.sin(time * 2.2)) * 0.28 + smoothedAudio * 0.85;
+      // Persona-specific physical motion twist
+      const isUltron = curPersona === 'ultron';
+      const isFriday = curPersona === 'friday';
+      const isEdith = curPersona === 'edith';
+      const flowSpeedMult = isFriday ? 1.24 : isUltron ? 0.88 : isEdith ? 1.08 : 1.0;
 
-      coreAngleY += dt * 0.72 * spinBoost;
-      coreAngleX += dt * 0.3 * spinBoost;
-      coreAngleZ += dt * 0.18 * spinBoost;
-      hudAngleOuter += dt * 0.42 * (1 + smoothedAudio * 0.6);
-      hudAngleBlocks += dt * -0.34 * (1 + smoothedAudio * 0.8);
-      hudAngleInner += dt * 0.66 * (1 + smoothedAudio * 0.7);
-      hudAngleGyro += dt * -0.22;
-      sweepAngle = (sweepAngle + dt * (2.3 + smoothedAudio * 1.4)) % (Math.PI * 2);
-      waveTime += dt * (1.95 + smoothedAudio * 1.6);
-      wispTime += dt * (1.55 + smoothedAudio * 1.2);
+      // 3-Act Choreography Timings
+      // Act 0 (0.00s - 0.55s): Singularity ignition & plasma ring expansion
+      const ringScale = 0.24 + 0.76 * easeOutCubic(elapsed / 0.68);
+      // Act I (0.20s - 1.38s): Left-to-right holographic laser sweep assembles particle wordmark
+      const assembleSweep = (elapsed - 0.22) / 1.12; // sweeps -0.15 -> 1.15
+      // Act II (2.05s - 2.95s): Second vortex wave shatters wordmark into 3D synaptic core
+      const shatterSweep = (elapsed - 2.02) / 0.92;
+      const sphereReveal = easeInOutCubic((elapsed - 2.12) / 0.78);
+      // Act III (2.78s+ or speaking): Acoustic voice crest `(  )` unfolds around the neural core
+      const crestTarget = speaking || needsTap ? 1 : easeOutCubic((elapsed - 2.75) / 0.58);
+      const crestReveal = clamp01(crestTarget * easeOutCubic((elapsed - 2.45) / 0.55));
 
-      // Deep obsidian backdrop
-      ctx.fillStyle = '#03060B';
+      if (!morphPulseFired && elapsed > 2.04) {
+        morphPulseFired = true;
+        shockwaves.push({ radius: 0.36, alpha: 0.52, speed: 1.35, width: 1.4 });
+      }
+      if (!crestPulseFired && elapsed > 2.82) {
+        crestPulseFired = true;
+        shockwaves.push({ radius: 0.44, alpha: 0.58, speed: 1.25, width: 1.6 });
+      }
+      if (smoothedAudio > 0.38 && now - lastVocalPulseAt > 360) {
+        lastVocalPulseAt = now;
+        shockwaves.push({
+          radius: 0.52,
+          alpha: 0.34 + smoothedAudio * 0.3,
+          speed: 1.18,
+          width: 1.3,
+        });
+      }
+
+      const spinBoost = 1 + smoothedAudio * 1.45;
+      waveTime += dt * (1.42 * flowSpeedMult + smoothedAudio * 1.55);
+      coreAngleY += dt * 0.44 * spinBoost;
+      coreAngleX += dt * 0.18 * spinBoost;
+      coreAngleZ += dt * 0.08;
+
+      // ── 1. CINEMATIC OBSIDIAN ATMOSPHERIC BACKDROP (Matches Short's moody studio glow) ──
+      ctx.fillStyle = '#020509';
       ctx.fillRect(0, 0, width, height);
 
-      const breath = 1 + Math.sin(time * 2.1) * 0.015 + smoothedAudio * 0.055;
-      const dynamicR = baseRadius * ignitionScale * breath;
-      const pxShift = pointer.x * 8;
-      const pyShift = pointer.y * 8;
+      const pxShift = pointer.x * 7;
+      const pyShift = pointer.y * 7;
+      const breath = 1 + Math.sin(time * 1.85) * 0.014 + smoothedAudio * 0.055;
+      const dynamicR = baseRadius * ringScale * breath;
+      const gx = cx + pxShift * 0.4;
+      const gy = cy + pyShift * 0.4;
 
-      const deepRgb = mixRgb(secondaryRgb, [4, 12, 22], 0.45);
+      const deepAccent = mixRgb(secondaryRgb, [3, 14, 20], 0.55);
 
-      // 1. Ambient Reactor Bloom
-      const gx = cx + pxShift * 0.35;
-      const gy = cy + pyShift * 0.35;
-      const glowR = dynamicR * (2.05 + energyPulse * 0.28);
-      const grad = ctx.createRadialGradient(gx, gy, dynamicR * 0.06, gx, gy, glowR);
-      const intensity = 1.05 + energyPulse * 0.45;
-      grad.addColorStop(0.0, tintRGBA(accentRgb, 0.2, 0.3 * intensity));
-      grad.addColorStop(0.32, tintRGBA(secondaryRgb, 0.05, 0.19 * intensity));
-      grad.addColorStop(0.64, tintRGBA(deepRgb, 0, 0.095 * intensity));
-      grad.addColorStop(1.0, 'rgba(3, 6, 11, 0)');
-      ctx.fillStyle = grad;
+      // Asymmetric corner volumetric mist (top-right & bottom-left atmospheric depth)
+      const mist1 = ctx.createRadialGradient(
+        cx + baseRadius * 0.95,
+        cy - baseRadius * 0.95,
+        0,
+        cx + baseRadius * 0.95,
+        cy - baseRadius * 0.95,
+        baseRadius * 2.4
+      );
+      mist1.addColorStop(0, tintRGBA(deepAccent, 0, 0.22 + smoothedAudio * 0.08));
+      mist1.addColorStop(1, 'rgba(2, 5, 9, 0)');
+      ctx.fillStyle = mist1;
+      ctx.fillRect(0, 0, width, height);
+
+      const mist2 = ctx.createRadialGradient(
+        cx - baseRadius * 0.85,
+        cy + baseRadius * 1.05,
+        0,
+        cx - baseRadius * 0.85,
+        cy + baseRadius * 1.05,
+        baseRadius * 2.2
+      );
+      mist2.addColorStop(0, tintRGBA(deepAccent, 0, 0.18 + smoothedAudio * 0.06));
+      mist2.addColorStop(1, 'rgba(2, 5, 9, 0)');
+      ctx.fillStyle = mist2;
+      ctx.fillRect(0, 0, width, height);
+
+      // Central atmospheric plasma halo bloom
+      const haloGrad = ctx.createRadialGradient(gx, gy, dynamicR * 0.48, gx, gy, dynamicR * 1.88);
+      haloGrad.addColorStop(0, 'rgba(2, 5, 9, 0)');
+      haloGrad.addColorStop(0.38, tintRGBA(accentRgb, 0.1, 0.2 + smoothedAudio * 0.16));
+      haloGrad.addColorStop(0.58, tintRGBA(secondaryRgb, 0.02, 0.14 + smoothedAudio * 0.1));
+      haloGrad.addColorStop(1, 'rgba(2, 5, 9, 0)');
+      ctx.fillStyle = haloGrad;
       ctx.beginPath();
-      ctx.arc(gx, gy, glowR, 0, Math.PI * 2);
+      ctx.arc(gx, gy, dynamicR * 1.88, 0, Math.PI * 2);
       ctx.fill();
 
-      // 1b. Expanding Ignition / Vocal Shockwave Pulses
-      for (let i = pulses.length - 1; i >= 0; i--) {
-        const p = pulses[i];
-        p.radius += dt * p.speed;
-        p.alpha -= dt * 0.65;
-        if (p.alpha <= 0.01) {
-          pulses.splice(i, 1);
+      // ── 2. EXPANDING SHOCKWAVE RINGS ──
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.radius += dt * sw.speed;
+        sw.alpha -= dt * 0.72;
+        if (sw.alpha <= 0.01) {
+          shockwaves.splice(i, 1);
           continue;
         }
         ctx.save();
-        ctx.strokeStyle = tintRGBA(accentRgb, 0.45, p.alpha);
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = tintRGBA(accentRgb, 0.5, sw.alpha);
+        ctx.lineWidth = sw.width;
         ctx.beginPath();
-        ctx.arc(gx, gy, dynamicR * p.radius, 0, Math.PI * 2);
+        ctx.arc(gx, gy, dynamicR * sw.radius, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      // 1c. Orbiting Holographic Micro-Particles
+      // ── 3. SUBTLE AMBIENT HOLOGRAPHIC DUST ──
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < particles.length; i++) {
-        const pt = particles[i];
-        pt.angle += dt * pt.speed * (1 + smoothedAudio * 1.1);
-        const r = dynamicR * (pt.radiusFactor + Math.sin(time * 1.4 + pt.phase) * 0.04 + smoothedAudio * 0.07);
-        const px = gx + Math.cos(pt.angle) * r;
-        const py = gy + Math.sin(pt.angle) * r;
-        const pAlpha = 0.18 + 0.34 * (0.5 + 0.5 * Math.sin(time * 2.5 + pt.phase)) + smoothedAudio * 0.25;
-        ctx.fillStyle = tintRGBA(accentRgb, 0.5, Math.min(0.85, pAlpha));
+      for (let i = 0; i < ambientDust.length; i++) {
+        const d = ambientDust[i];
+        d.angle += dt * d.speed * (1 + smoothedAudio * 0.9);
+        const r = dynamicR * (d.radiusMult + Math.sin(time * 1.3 + d.phase) * 0.035);
+        const dx = gx + Math.cos(d.angle) * r;
+        const dy = gy + Math.sin(d.angle) * r;
+        const alpha =
+          (0.12 + 0.22 * (0.5 + 0.5 * Math.sin(time * 2.2 + d.phase)) + smoothedAudio * 0.16) *
+          easeOutCubic(elapsed / 0.8);
+        ctx.fillStyle = tintRGBA(accentRgb, 0.45, alpha);
         ctx.beginPath();
-        ctx.arc(px, py, pt.size, 0, Math.PI * 2);
+        ctx.arc(dx, dy, d.size, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
 
-      // 2. Concentric Stark HUD Calibration Rings
-      const hx = cx + pxShift * 0.65;
-      const hy = cy + pyShift * 0.65;
-      const innerRingR = dynamicR * 0.54;
-      const dashedRingR = dynamicR * 0.63;
-      const blockInnerR = dynamicR * 0.71;
-      const blockOuterR = dynamicR * 0.85;
-      const outerHairlineR = dynamicR * 0.925;
-      const gyroR = dynamicR * 1.29;
-
-      // Outer faint gyroscopic bracket arcs
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.rotate(hudAngleGyro);
-      ctx.strokeStyle = tintRGBA(accentRgb, 0.25, 0.24 + smoothedAudio * 0.22);
-      ctx.lineWidth = 1.1;
-      for (let k = 0; k < 4; k++) {
-        const a = k * (Math.PI * 0.5) + 0.22;
-        ctx.beginPath();
-        ctx.arc(0, 0, gyroR, a, a + 0.42);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // Inner precision ring
-      ctx.strokeStyle = tintRGBA(accentRgb, 0.18, 0.42 + smoothedAudio * 0.24);
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.arc(hx, hy, innerRingR, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Dashed rotating reticle ring + 3 inner heavy arcs
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.rotate(hudAngleInner);
-      ctx.strokeStyle = tintRGBA(accentRgb, 0.28, 0.46);
-      ctx.lineWidth = 1.25;
-      ctx.setLineDash([dynamicR * 0.09, dynamicR * 0.045, dynamicR * 0.025, dynamicR * 0.045]);
-      ctx.beginPath();
-      ctx.arc(0, 0, dashedRingR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = tintRGBA(accentRgb, 0.55, 0.34 + smoothedAudio * 0.28);
-      ctx.lineWidth = 2.1;
-      for (let k = 0; k < 3; k++) {
-        const start = k * ((Math.PI * 2) / 3) + 0.18;
-        ctx.beginPath();
-        ctx.arc(0, 0, dashedRingR - dynamicR * 0.032, start, start + 0.62);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // 60-Segment Audio-Reactive Radial Equalizer Ring
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.rotate(hudAngleBlocks);
-      const totalSlots = 60;
-      const slotsPerSeg = totalSlots / 3;
-      const angleStep = (Math.PI * 2) / totalSlots;
-      const blockArcWidth = angleStep * 0.68;
-      const eqStrength = 0.36 + smoothedAudio * 1.25;
-      for (let i = 0; i < totalSlots; i++) {
-        if (i % slotsPerSeg < 2) continue;
-        const theta = i * angleStep;
-        const harmonic =
-          0.22 +
-          0.14 * Math.sin(theta * 3 + time * 2.8) +
-          smoothedAudio * (0.45 + 0.38 * Math.sin(theta * 7 - time * 11.2));
-        const worldTheta = (theta + hudAngleBlocks) % (Math.PI * 2);
-        let diff = (sweepAngle - worldTheta) % (Math.PI * 2);
-        if (diff < 0) diff += Math.PI * 2;
-        const sweepBoost = diff < 1.45 ? Math.pow(1 - diff / 1.45, 2.0) * 0.92 : 0;
-        const eqExtend = harmonic * eqStrength * dynamicR * 0.105;
-        const rIn = blockInnerR - eqExtend * 0.14;
-        const rOut = blockOuterR + eqExtend + sweepBoost * dynamicR * 0.024;
-        const blockAlpha = 0.24 + harmonic * 0.34 + sweepBoost * 0.44 + smoothedAudio * 0.24;
-
-        ctx.beginPath();
-        ctx.arc(0, 0, rOut, theta - blockArcWidth * 0.5, theta + blockArcWidth * 0.5);
-        ctx.arc(0, 0, rIn, theta + blockArcWidth * 0.5, theta - blockArcWidth * 0.5, true);
-        ctx.closePath();
-        ctx.fillStyle = tintRGBA(accentRgb, sweepBoost * 0.45 + smoothedAudio * 0.2, Math.min(0.92, blockAlpha));
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Radar Sweep Arc
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.globalCompositeOperation = 'lighter';
-      for (let s = 0; s < 16; s++) {
-        const t0 = s / 16;
-        const t1 = (s + 1) / 16;
-        const a0 = sweepAngle - 1.25 * (1 - t0);
-        const a1 = sweepAngle - 1.25 * (1 - t1);
-        ctx.strokeStyle = tintRGBA(accentRgb, 0.55, Math.pow(t1, 2.2) * (0.44 + smoothedAudio * 0.24));
-        ctx.lineWidth = 2.3;
-        ctx.beginPath();
-        ctx.arc(0, 0, outerHairlineR, a0, a1);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // Outer Azimuth Compass Ticks
-      ctx.save();
-      ctx.translate(hx, hy);
-      ctx.rotate(hudAngleOuter);
-      ctx.strokeStyle = tintRGBA(accentRgb, 0.22, 0.3 + energyPulse * 0.14);
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.arc(0, 0, outerHairlineR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = tintRGBA(accentRgb, 0.45, 0.38);
-      for (let t = 0; t < 36; t++) {
-        const a = (t / 36) * Math.PI * 2;
-        const len = t % 9 === 0 ? dynamicR * 0.036 : dynamicR * 0.015;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * outerHairlineR, Math.sin(a) * outerHairlineR);
-        ctx.lineTo(Math.cos(a) * (outerHairlineR + len), Math.sin(a) * (outerHairlineR + len));
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // 3. 3D Geodesic Neural Core
-      const coreR = dynamicR * (0.445 + smoothedAudio * 0.03);
-      const ccx = cx + pxShift;
-      const ccy = cy + pyShift;
-      const rotY = coreAngleY + pointer.x * 0.42;
-      const rotX = coreAngleX - pointer.y * 0.42;
-      const cosY = Math.cos(rotY);
-      const sinY = Math.sin(rotY);
-      const cosX = Math.cos(rotX);
-      const sinX = Math.sin(rotX);
-      const cosZ = Math.cos(coreAngleZ);
-      const sinZ = Math.sin(coreAngleZ);
-      const fov = 3.2;
-
-      for (let i = 0; i < geodesic.vertices.length; i++) {
-        const [vx, vy, vz] = geodesic.vertices[i];
-        const x1 = vx * cosY - vz * sinY;
-        const z1 = vx * sinY + vz * cosY;
-        const y2 = vy * cosX - z1 * sinX;
-        const z2 = vy * sinX + z1 * cosX;
-        const x3 = x1 * cosZ - y2 * sinZ;
-        const y3 = x1 * sinZ + y2 * cosZ;
-        const perspective = fov / (fov - z2);
-        projectedVerts[i] = {
-          x: ccx + x3 * coreR * perspective,
-          y: ccy + y3 * coreR * perspective,
-          z: z2,
-        };
-      }
-
-      const bright = 1.08 * (0.94 + energyPulse * 0.4);
-      const innerGrad = ctx.createRadialGradient(ccx, ccy, 0, ccx, ccy, coreR * 1.16);
-      innerGrad.addColorStop(0.0, tintRGBA(accentRgb, 0.42, 0.3 * bright));
-      innerGrad.addColorStop(0.55, tintRGBA(secondaryRgb, 0.12, 0.19 * bright));
-      innerGrad.addColorStop(0.88, tintRGBA(accentRgb, 0.3, 0.24 * bright));
-      innerGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = innerGrad;
-      ctx.beginPath();
-      ctx.arc(ccx, ccy, coreR * 1.16, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Orbiting Plasma Wisps inside Core
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(ccx, ccy, coreR * 0.99, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.globalCompositeOperation = 'lighter';
-      for (let w = 0; w < 3; w++) {
-        const angle = wispTime * (0.52 + w * 0.2) * (w % 2 === 0 ? 1 : -1) + w * 2.1;
-        const orbitR = coreR * (0.28 + 0.12 * Math.sin(wispTime * 0.65 + w));
-        const wx = ccx + Math.cos(angle) * orbitR;
-        const wy = ccy + Math.sin(angle * 0.85) * orbitR;
-        const wRadius = coreR * (0.58 + 0.12 * Math.cos(wispTime * 0.55 + w));
-        const wGrad = ctx.createRadialGradient(wx, wy, 0, wx, wy, wRadius);
-        const wAlpha = (0.15 + energyPulse * 0.16);
-        wGrad.addColorStop(0.0, tintRGBA(accentRgb, 0.62, wAlpha));
-        wGrad.addColorStop(0.5, tintRGBA(secondaryRgb, 0.18, wAlpha * 0.48));
-        wGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = wGrad;
-        ctx.beginPath();
-        ctx.arc(wx, wy, wRadius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Geodesic Wireframe Edges
-      ctx.lineCap = 'round';
-      for (let i = 0; i < geodesic.edges.length; i++) {
-        const [a, b] = geodesic.edges[i];
-        const pa = projectedVerts[a];
-        const pb = projectedVerts[b];
-        const depth = ((pa.z + pb.z) * 0.5 + 1) * 0.5;
-        const edgeAlpha = (0.12 + depth * 0.52) * Math.min(1.38, bright);
-        ctx.strokeStyle =
-          depth > 0.52
-            ? tintRGBA(accentRgb, 0.35 + smoothedAudio * 0.2, edgeAlpha)
-            : tintRGBA(secondaryRgb, 0.05, edgeAlpha);
-        ctx.lineWidth = 0.6 + depth * 0.78;
-        ctx.beginPath();
-        ctx.moveTo(pa.x, pa.y);
-        ctx.lineTo(pb.x, pb.y);
-        ctx.stroke();
-      }
-
-      ctx.strokeStyle = tintRGBA(accentRgb, 0.48, 0.38 * bright);
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.arc(ccx, ccy, coreR * 1.015, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // 4. Organic Voice-Reactive Undulating Energy Membranes
-      const mx = cx + pxShift * 0.45;
-      const my = cy + pyShift * 0.45;
-      const samples = 144;
+      // ── 4. SILKY FLUID PLASMA SMOKE-RIBBON RING (Iconic JARVIS Short Core Halo + Persona Twist) ──
+      const samples = 160;
       const twoPi = Math.PI * 2;
+      const energy = 0.25 + 0.18 * Math.sin(time * 2.0) + smoothedAudio * 0.95;
+
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      for (let l = 0; l < MEMBRANE_LAYERS.length; l++) {
-        const layer = MEMBRANE_LAYERS[l];
+      for (let l = 0; l < PLASMA_RIBBONS.length; l++) {
+        const layer = PLASMA_RIBBONS[l];
         const outerPts = new Array<{ x: number; y: number }>(samples);
         const innerPts = new Array<{ x: number; y: number }>(samples);
-        const thickPx = dynamicR * layer.thickness * (1 + energyPulse * 0.36);
         const [h1, h2, h3] = layer.harmonics;
-        const t = waveTime * layer.speedDir;
-        const amp = 0.045 * (1 + energyPulse * 1.9);
+        const t = waveTime * layer.speed;
+        const jitterMult = isUltron ? 1.32 : isFriday ? 1.12 : 1.0;
+        const amp = (0.042 + smoothedAudio * 0.052) * jitterMult;
+        const baseThick = dynamicR * layer.thickness * (1 + smoothedAudio * 0.34);
 
         for (let i = 0; i < samples; i++) {
           const angle = (i / samples) * twoPi;
-          const w1 = Math.sin(angle * h1 + t * 1.4 + layer.seed);
-          const w2 = Math.cos(angle * h2 - t * 2.1 + layer.seed * 1.7) * 0.55;
-          const w3 = Math.sin(angle * h3 + t * 3.8 - layer.seed) * 0.34;
+          const w1 = Math.sin(angle * h1 + t * 1.15 + layer.seed);
+          const w2 = Math.cos(angle * h2 - t * 1.75 + layer.seed * 1.6) * 0.56;
+          const w3 = Math.sin(angle * h3 + t * 2.9 - layer.seed * 0.8) * 0.32;
+          const pinch = 0.62 + 0.38 * Math.sin(angle * 3 - t * 0.85 + l * 1.3);
           const rOuter =
             dynamicR *
             layer.radiusMult *
-            0.96 *
-            (1 + energyPulse * 0.095) *
+            (1 + smoothedAudio * 0.045) *
             (1 + (w1 + w2 + w3) * amp);
-          const localThick = thickPx * (0.72 + 0.28 * Math.sin(angle * 3 - waveTime * 1.2 + l));
-          const rInner = rOuter - localThick;
+          const rInner = rOuter - baseThick * pinch;
           const cosA = Math.cos(angle);
           const sinA = Math.sin(angle);
-          outerPts[i] = { x: mx + cosA * rOuter, y: my + sinA * rOuter };
-          innerPts[i] = { x: mx + cosA * rInner, y: my + sinA * rInner };
+          outerPts[i] = { x: gx + cosA * rOuter, y: gy + sinA * rOuter };
+          innerPts[i] = { x: gx + cosA * rInner, y: gy + sinA * rInner };
         }
 
+        // Translucent silky plasma ribbon body
         ctx.beginPath();
         for (let i = 0; i < samples; i++) {
           const p = outerPts[i];
@@ -598,9 +564,14 @@ export function StartupOrbCanvas({
           else ctx.lineTo(p.x, p.y);
         }
         ctx.closePath();
-        ctx.fillStyle = tintRGBA(accentRgb, 0.14, (0.09 + energyPulse * 0.065) * layer.alpha);
+        ctx.fillStyle = tintRGBA(
+          accentRgb,
+          layer.crisp ? 0.22 : 0.06,
+          (0.055 + energy * 0.045) * layer.alpha
+        );
         ctx.fill('evenodd');
 
+        // Soft volumetric plasma glow stroke along outer edge
         ctx.beginPath();
         for (let i = 0; i <= samples; i++) {
           const p = outerPts[i % samples];
@@ -608,15 +579,365 @@ export function StartupOrbCanvas({
           else ctx.lineTo(p.x, p.y);
         }
         ctx.closePath();
-        ctx.strokeStyle = tintRGBA(secondaryRgb, 0.22, (0.24 + energyPulse * 0.18) * layer.alpha);
-        ctx.lineWidth = 4.4 + energyPulse * 2.4;
+        ctx.strokeStyle = tintRGBA(
+          isEdith && l % 2 === 1 ? [110, 245, 215] : secondaryRgb,
+          0.18,
+          (0.18 + energy * 0.14) * layer.alpha
+        );
+        ctx.lineWidth = layer.crisp ? 4.2 + smoothedAudio * 2.8 : 7.5 + smoothedAudio * 3.5;
         ctx.stroke();
 
-        ctx.strokeStyle = tintRGBA(accentRgb, 0.6, (0.62 + energyPulse * 0.28) * layer.alpha);
-        ctx.lineWidth = 1.25;
-        ctx.stroke();
+        // Razor-fine bright specular plasma filament
+        if (layer.crisp) {
+          ctx.strokeStyle = tintRGBA(accentRgb, 0.68, (0.52 + energy * 0.26) * layer.alpha);
+          ctx.lineWidth = 1.15;
+          ctx.stroke();
+
+          // Inner delicate filament rim
+          ctx.beginPath();
+          for (let i = 0; i <= samples; i++) {
+            const p = innerPts[i % samples];
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = tintRGBA(accentRgb, 0.42, (0.22 + energy * 0.16) * layer.alpha);
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+        }
       }
       ctx.restore();
+
+      // ── 5. 3D SYNAPTIC CONSTELLATION SPHERE (Subtle Ghost in Act I -> Full Awakening in Act II/III) ──
+      const sphereVisibility = 0.16 * easeOutCubic(elapsed / 0.85) + 0.84 * sphereReveal;
+      const coreR = dynamicR * (0.35 + smoothedAudio * 0.032) * (0.86 + 0.14 * sphereReveal);
+      const ccx = cx + pxShift * 0.85;
+      const ccy = cy + pyShift * 0.85;
+
+      const rotY = coreAngleY + pointer.x * 0.45;
+      const rotX = coreAngleX - pointer.y * 0.45;
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+      const cosZ = Math.cos(coreAngleZ);
+      const sinZ = Math.sin(coreAngleZ);
+      const fov = 3.1;
+
+      const project3D = (vx: number, vy: number, vz: number) => {
+        const x1 = vx * cosY - vz * sinY;
+        const z1 = vx * sinY + vz * cosY;
+        const y2 = vy * cosX - z1 * sinX;
+        const z2 = vy * sinX + z1 * cosX;
+        const x3 = x1 * cosZ - y2 * sinZ;
+        const y3 = x1 * sinZ + y2 * cosZ;
+        const perspective = fov / (fov - z2);
+        return {
+          x: ccx + x3 * coreR * perspective,
+          y: ccy + y3 * coreR * perspective,
+          z: z2,
+        };
+      };
+
+      for (let i = 0; i < sphere.nodes.length; i++) {
+        const [vx, vy, vz] = sphere.nodes[i];
+        projectedNodes[i] = project3D(vx, vy, vz);
+      }
+
+      if (sphereVisibility > 0.02) {
+        ctx.save();
+        // Translucent spherical glass body & atmospheric rim
+        const coreGrad = ctx.createRadialGradient(ccx, ccy, coreR * 0.08, ccx, ccy, coreR * 1.14);
+        coreGrad.addColorStop(0, tintRGBA(accentRgb, 0.35, 0.16 * sphereVisibility));
+        coreGrad.addColorStop(0.62, tintRGBA(secondaryRgb, 0.06, 0.12 * sphereVisibility));
+        coreGrad.addColorStop(0.9, tintRGBA(accentRgb, 0.45, 0.24 * sphereVisibility));
+        coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(ccx, ccy, coreR * 1.14, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Delicate synaptic constellation edges
+        ctx.lineCap = 'round';
+        for (let i = 0; i < sphere.edges.length; i++) {
+          const [a, b] = sphere.edges[i];
+          const pa = projectedNodes[a];
+          const pb = projectedNodes[b];
+          const depth = ((pa.z + pb.z) * 0.5 + 1) * 0.5;
+          const alpha = (0.06 + depth * 0.26) * sphereVisibility * (1 + smoothedAudio * 0.45);
+          ctx.strokeStyle = tintRGBA(accentRgb, depth * 0.35, alpha);
+          ctx.lineWidth = 0.45 + depth * 0.55;
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        }
+
+        // Glowing synaptic constellation nodes
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < projectedNodes.length; i++) {
+          const p = projectedNodes[i];
+          const depth = (p.z + 1) * 0.5;
+          const twinkle = 0.65 + 0.35 * Math.sin(time * 3.1 + i * 1.7);
+          const nAlpha = (0.14 + depth * 0.62) * sphereVisibility * twinkle;
+          ctx.fillStyle = tintRGBA(accentRgb, 0.62, nAlpha);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 0.8 + depth * 1.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Live firing neural impulse sparks traveling across sphere connections
+        if (sphereReveal > 0.15) {
+          for (let i = 0; i < synapsePulses.length; i++) {
+            const sp = synapsePulses[i];
+            sp.t += dt * sp.speed * (1 + smoothedAudio * 1.4);
+            if (sp.t >= 1) {
+              sp.t = 0;
+              sp.edgeIdx = Math.floor(Math.random() * sphere.edges.length);
+            }
+            const [a, b] = sphere.edges[sp.edgeIdx];
+            const pa = projectedNodes[a];
+            const pb = projectedNodes[b];
+            const sx = lerp(pa.x, pb.x, sp.t);
+            const sy = lerp(pa.y, pb.y, sp.t);
+            const depth = (lerp(pa.z, pb.z, sp.t) + 1) * 0.5;
+            ctx.fillStyle = tintRGBA(accentRgb, 0.88, (0.28 + depth * 0.62) * sphereReveal);
+            ctx.beginPath();
+            ctx.arc(sx, sy, 1.3 + depth * 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Crisp spherical silhouette rim + 2 delicate orbiting meridian hairlines
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = tintRGBA(accentRgb, 0.5, (0.28 + smoothedAudio * 0.25) * sphereVisibility);
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.arc(ccx, ccy, coreR * 1.01, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Twin subtle orbital arcs around sphere (f3.jpg homage)
+        ctx.save();
+        ctx.translate(ccx, ccy);
+        ctx.rotate(time * 0.35);
+        ctx.strokeStyle = tintRGBA(accentRgb, 0.35, 0.22 * sphereVisibility);
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR * 1.24, -0.5, 1.1);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR * 1.38, Math.PI - 0.6, Math.PI + 0.9);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // ── 6. ACT I & ACT II: HOLOGRAPHIC PARTICLE-TO-WORDMARK MATERIALIZATION & VORTEX MORPH (f2.jpg + Twist!) ──
+      if (elapsed > 0.15 && elapsed < 3.45 && wordmarkParticles.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // Ultron signature twist: brief sinister horizontal chromatic flicker during wordmark hold
+        const ultronGlitch =
+          isUltron && elapsed > 1.35 && elapsed < 1.98 && Math.sin(elapsed * 47) > 0.84
+            ? (Math.sin(elapsed * 193) > 0 ? 1 : -1) * 6
+            : 0;
+
+        // Holographic vertical laser scan-beam sweeping left-to-right across the center ring
+        if (assembleSweep > -0.1 && assembleSweep < 1.18) {
+          const beamX = ccx + (assembleSweep - 0.5) * dynamicR * 1.62;
+          const beamAlpha = Math.sin(clamp01(assembleSweep) * Math.PI) * 0.72;
+          const beamGrad = ctx.createLinearGradient(beamX - 24, ccy, beamX + 24, ccy);
+          beamGrad.addColorStop(0, 'rgba(0,0,0,0)');
+          beamGrad.addColorStop(0.5, tintRGBA(accentRgb, 0.8, beamAlpha));
+          beamGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = beamGrad;
+          ctx.fillRect(beamX - 24, ccy - dynamicR * 0.36, 48, dynamicR * 0.72);
+        }
+
+        // Specular shimmer wave sweeping smoothly across the assembled wordmark
+        const shimmerPos = (elapsed - 1.25) / 0.75;
+
+        for (let i = 0; i < wordmarkParticles.length; i++) {
+          const p = wordmarkParticles[i];
+
+          // Per-particle Act I assembly progress (sweeps smoothly left-to-right)
+          const pAssemble = easeOutCubic((assembleSweep - p.nx * 0.78) / 0.32);
+          // Per-particle Act II vortex shatter progress (sweeps left-to-right into 3D neural core!)
+          const pShatter = easeInOutCubic((shatterSweep - p.nx * 0.58) / 0.48);
+
+          if (pAssemble <= 0.005 || pShatter >= 0.995) continue;
+
+          const startX =
+            ccx +
+            Math.cos(p.startAngle + elapsed * 0.8 * p.swirlDir) * dynamicR * p.startRadius;
+          const startY =
+            ccy +
+            Math.sin(p.startAngle + elapsed * 0.8 * p.swirlDir) * dynamicR * p.startRadius;
+
+          const targetX = ccx + p.tx * dynamicR + ultronGlitch * (Math.sin(p.seed * 7) > 0 ? 1 : -0.4);
+          const targetY = ccy + p.ty * dynamicR;
+
+          let drawX: number;
+          let drawY: number;
+          let alpha: number;
+          let hotMix = 0.45;
+          let streakPx = 0;
+
+          if (pShatter <= 0.001) {
+            // ACT I: Swirling holographic dust snapping magnetically into slanted wordmark
+            const arcOffset = (1 - pAssemble) * Math.sin(p.seed + elapsed * 4) * dynamicR * 0.08;
+            drawX = lerp(startX, targetX, pAssemble) + arcOffset;
+            drawY = lerp(startY, targetY, pAssemble);
+
+            // Signature f2.jpg horizontal scan-dissolve streak right at the assembly wavefront
+            const waveIntensity = Math.sin(pAssemble * Math.PI);
+            streakPx = waveIntensity * (12 + p.streakFactor * 20);
+
+            const shimmerHit = Math.exp(-Math.pow((p.nx - shimmerPos) * 7, 2));
+            hotMix = 0.42 + waveIntensity * 0.45 + shimmerHit * 0.5;
+            alpha = pAssemble * (0.72 + shimmerHit * 0.28);
+          } else {
+            // ACT II TWIST: Wordmark shatters into spiraling 3D vortex converging into the synaptic sphere!
+            const spherePt = project3D(p.sx, p.sy, p.sz);
+            const swirlArc = Math.sin(pShatter * Math.PI);
+            const swirlTheta = p.seed + pShatter * Math.PI * 2.2 * p.swirlDir;
+            const vortexRadius = swirlArc * dynamicR * (0.22 + p.streakFactor * 0.14);
+
+            drawX = lerp(targetX, spherePt.x, pShatter) + Math.cos(swirlTheta) * vortexRadius;
+            drawY = lerp(targetY, spherePt.y, pShatter) + Math.sin(swirlTheta) * vortexRadius * 0.72;
+            streakPx = swirlArc * (8 + p.streakFactor * 14);
+            hotMix = 0.55 + swirlArc * 0.4;
+            alpha = (1 - pShatter) * 0.88;
+          }
+
+          // Subtle horizontal scanline texture across the assembled wordmark
+          const scanlineMod =
+            pShatter <= 0.001 && pAssemble > 0.85
+              ? 0.78 + 0.22 * Math.sin(drawY * 0.85 + time * 14)
+              : 1;
+
+          ctx.fillStyle = tintRGBA(accentRgb, hotMix, alpha * scanlineMod);
+
+          if (streakPx > 1.8) {
+            // Glowing horizontal digital scan-streak (signature Iron Man hologram dissolve)
+            ctx.fillRect(drawX - streakPx * 0.5, drawY - p.size * 0.45, streakPx, p.size * 0.92);
+          } else {
+            ctx.beginPath();
+            ctx.arc(drawX, drawY, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Subtle crimson/cyan chromatic ghost for Ultron glitch twist
+          if (ultronGlitch !== 0 && i % 4 === 0) {
+            ctx.fillStyle = `rgba(255, 70, 50, ${(alpha * 0.55).toFixed(3)})`;
+            ctx.fillRect(drawX - ultronGlitch * 1.4, drawY, p.size * 2.4, p.size * 0.8);
+          }
+        }
+        ctx.restore();
+      }
+
+      // ── 7. ACT III: ICONIC RINGED VOICE CREST `(  🎙  )` + LIVE AUDIO-REACTIVE EQUALIZER (f1.jpg + Twist!) ──
+      if (crestReveal > 0.02) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const crestR = dynamicR * (0.54 + smoothedAudio * 0.045) * (0.88 + 0.12 * crestReveal);
+
+        // Clean outer voice reticle ring (matches f1.jpg precision halo)
+        ctx.strokeStyle = tintRGBA(accentRgb, 0.55, (0.55 + smoothedAudio * 0.35) * crestReveal);
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.arc(ccx, ccy, crestR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Faint secondary inner contour ring
+        ctx.strokeStyle = tintRGBA(accentRgb, 0.3, (0.24 + smoothedAudio * 0.22) * crestReveal);
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(ccx, ccy, crestR * 0.91, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Iconic twin curved acoustic resonance brackets `(    )` reacting to live voice!
+        const bracketR = crestR * (0.76 + smoothedAudio * 0.06);
+        const arcSpread = 0.66 + smoothedAudio * 0.22;
+        const bracketGlow = (0.52 + smoothedAudio * 0.48) * crestReveal;
+
+        for (let layerIdx = 0; layerIdx < 2; layerIdx++) {
+          const r = layerIdx === 0 ? bracketR : bracketR * (0.86 - smoothedAudio * 0.03);
+          const lw = layerIdx === 0 ? 2.8 + smoothedAudio * 1.8 : 1.3;
+          const a = layerIdx === 0 ? bracketGlow : bracketGlow * 0.52;
+          ctx.strokeStyle = tintRGBA(accentRgb, layerIdx === 0 ? 0.72 : 0.45, a);
+          ctx.lineWidth = lw;
+          ctx.lineCap = 'round';
+
+          // Right acoustic arc `)`
+          ctx.beginPath();
+          ctx.arc(ccx, ccy, r, -arcSpread, arcSpread);
+          ctx.stroke();
+
+          // Left acoustic arc `(`
+          ctx.beginPath();
+          ctx.arc(ccx, ccy, r, Math.PI - arcSpread, Math.PI + arcSpread);
+          ctx.stroke();
+        }
+
+        // Center Acoustic Emblem: Minimalist Holographic Mic when awaiting tap, or Live Voice Waveform Bars when speaking!
+        if (speaking && smoothedAudio > 0.05) {
+          const barCount = 7;
+          const barSpacing = crestR * 0.13;
+          const barWidth = Math.max(2.2, crestR * 0.045);
+          for (let b = 0; b < barCount; b++) {
+            const centerDist = Math.abs(b - (barCount - 1) * 0.5) / ((barCount - 1) * 0.5);
+            const env = 1 - centerDist * 0.55;
+            const wave =
+              0.32 +
+              0.68 *
+                Math.abs(
+                  Math.sin(time * (7.5 + b * 1.3) + b * 0.9) * (0.35 + smoothedAudio * 0.95)
+                );
+            const barH = Math.max(6, crestR * 0.54 * env * wave);
+            const bx = ccx + (b - (barCount - 1) * 0.5) * barSpacing;
+            ctx.fillStyle = tintRGBA(accentRgb, 0.78, (0.65 + smoothedAudio * 0.35) * crestReveal);
+            ctx.beginPath();
+            ctx.roundRect(bx - barWidth * 0.5, ccy - barH * 0.5, barWidth, barH, barWidth * 0.5);
+            ctx.fill();
+          }
+        } else if (needsTap) {
+          // Sleek minimalist glowing microphone emblem (direct f1.jpg tribute, pulsing gently for tap-to-wake)
+          const micPulse = 0.74 + 0.26 * Math.sin(time * 3.2);
+          const s = crestR * 0.34;
+          ctx.strokeStyle = tintRGBA(accentRgb, 0.72, micPulse * crestReveal);
+          ctx.lineWidth = 2.1;
+          ctx.lineCap = 'round';
+          // Capsule
+          ctx.beginPath();
+          ctx.roundRect(ccx - s * 0.42, ccy - s * 0.95, s * 0.84, s * 1.28, s * 0.42);
+          ctx.stroke();
+          // Acoustic grille lines inside capsule
+          ctx.lineWidth = 1.1;
+          for (let g = -1; g <= 1; g++) {
+            const gxLine = ccx + g * s * 0.18;
+            ctx.beginPath();
+            ctx.moveTo(gxLine, ccy - s * 0.65);
+            ctx.lineTo(gxLine, ccy + s * 0.02);
+            ctx.stroke();
+          }
+          // Cradle arc + stand
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(ccx, ccy - s * 0.04, s * 0.68, 0.15, Math.PI - 0.15);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(ccx, ccy + s * 0.64);
+          ctx.lineTo(ccx, ccy + s * 0.98);
+          ctx.moveTo(ccx - s * 0.44, ccy + s * 0.98);
+          ctx.lineTo(ccx + s * 0.44, ccy + s * 0.98);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
 
       rafId = requestAnimationFrame(animate);
     };
@@ -632,7 +953,7 @@ export function StartupOrbCanvas({
   return (
     <canvas
       ref={canvasRef}
-      aria-label="Holographic AI Core"
+      aria-label="Holographic AI Core Intro"
       className={size ? 'block' : 'fixed inset-0 h-full w-full pointer-events-none'}
     />
   );
