@@ -472,11 +472,11 @@ async function startServer() {
       const osrmProfile = profile === 'cycling' ? 'bike' : profile === 'walking' ? 'foot' : 'driving';
 
       const candidateUrls = [
-        `https://routing.openstreetmap.de/${osmDeService}/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true`,
-        `https://router.project-osrm.org/route/v1/${osrmProfile}/${coordStr}?overview=full&geometries=geojson&steps=true`,
+        `https://routing.openstreetmap.de/${osmDeService}/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=true&alternatives=true`,
+        `https://router.project-osrm.org/route/v1/${osrmProfile}/${coordStr}?overview=full&geometries=geojson&steps=true&alternatives=true`,
       ];
 
-      let routeData: any = null;
+      let rawRoutes: any[] = [];
       let lastStatus = 0;
       for (const candidate of candidateUrls) {
         try {
@@ -487,7 +487,7 @@ async function startServer() {
           if (!resp.ok) continue;
           const json = await resp.json();
           if (json?.code === 'Ok' && Array.isArray(json.routes) && json.routes.length > 0) {
-            routeData = json.routes[0];
+            rawRoutes = json.routes.slice(0, 3);
             break;
           }
         } catch {
@@ -495,16 +495,12 @@ async function startServer() {
         }
       }
 
-      if (!routeData) {
+      if (rawRoutes.length === 0) {
         return res.status(502).json({
           ok: false,
           error: `Could not compute a route between those points (${lastStatus || 'network'}).`,
         });
       }
-
-      const geometry: Array<[number, number]> = Array.isArray(routeData.geometry?.coordinates)
-        ? routeData.geometry.coordinates.map((pt: [number, number]) => [pt[1], pt[0]])
-        : [];
 
       const formatStepInstruction = (step: any): string => {
         const mType = String(step?.maneuver?.type || 'continue');
@@ -525,50 +521,77 @@ async function startServer() {
         return `${mType.charAt(0).toUpperCase() + mType.slice(1)}${mod ? ` ${mod}` : ''}${onto}`.trim();
       };
 
-      const steps: Array<{
-        instruction: string;
-        distanceMeters: number;
-        durationSeconds: number;
-        name: string;
-        maneuverType: string;
-        maneuverModifier: string;
-        location: [number, number];
-      }> = [];
+      const parseOsrmRoute = (routeData: any) => {
+        const geometry: Array<[number, number]> = Array.isArray(routeData.geometry?.coordinates)
+          ? routeData.geometry.coordinates.map((pt: [number, number]) => [pt[1], pt[0]])
+          : [];
 
-      const legs = Array.isArray(routeData.legs)
-        ? routeData.legs.map((leg: any) => {
-            if (Array.isArray(leg.steps)) {
-              for (const s of leg.steps) {
-                const loc = Array.isArray(s?.maneuver?.location)
-                  ? ([s.maneuver.location[1], s.maneuver.location[0]] as [number, number])
-                  : ([waypoints[0].lat, waypoints[0].lon] as [number, number]);
-                steps.push({
-                  instruction: formatStepInstruction(s),
-                  distanceMeters: Math.round(Number(s.distance || 0)),
-                  durationSeconds: Math.round(Number(s.duration || 0)),
-                  name: String(s.name || ''),
-                  maneuverType: String(s?.maneuver?.type || 'continue'),
-                  maneuverModifier: String(s?.maneuver?.modifier || ''),
-                  location: loc,
-                });
+        const steps: Array<{
+          instruction: string;
+          distanceMeters: number;
+          durationSeconds: number;
+          name: string;
+          maneuverType: string;
+          maneuverModifier: string;
+          location: [number, number];
+        }> = [];
+
+        const legs = Array.isArray(routeData.legs)
+          ? routeData.legs.map((leg: any) => {
+              if (Array.isArray(leg.steps)) {
+                for (const s of leg.steps) {
+                  const loc = Array.isArray(s?.maneuver?.location)
+                    ? ([s.maneuver.location[1], s.maneuver.location[0]] as [number, number])
+                    : ([waypoints[0].lat, waypoints[0].lon] as [number, number]);
+                  steps.push({
+                    instruction: formatStepInstruction(s),
+                    distanceMeters: Math.round(Number(s.distance || 0)),
+                    durationSeconds: Math.round(Number(s.duration || 0)),
+                    name: String(s.name || ''),
+                    maneuverType: String(s?.maneuver?.type || 'continue'),
+                    maneuverModifier: String(s?.maneuver?.modifier || ''),
+                    location: loc,
+                  });
+                }
               }
-            }
-            return {
-              distanceMeters: Math.round(Number(leg.distance || 0)),
-              durationSeconds: Math.round(Number(leg.duration || 0)),
-              summary: String(leg.summary || ''),
-            };
-          })
-        : [];
+              return {
+                distanceMeters: Math.round(Number(leg.distance || 0)),
+                durationSeconds: Math.round(Number(leg.duration || 0)),
+                summary: String(leg.summary || ''),
+              };
+            })
+          : [];
+
+        const primarySummary =
+          legs
+            .map((l: { summary: string }) => l.summary)
+            .filter(Boolean)
+            .join(' · ') || 'Direct corridor';
+
+        return {
+          profile,
+          summary: primarySummary,
+          distanceMeters: Math.round(Number(routeData.distance || 0)),
+          durationSeconds: Math.round(Number(routeData.duration || 0)),
+          geometry,
+          legs,
+          steps,
+        };
+      };
+
+      const parsedRoutes = rawRoutes.map(parseOsrmRoute);
+      const primary = parsedRoutes[0];
 
       const payload = {
         ok: true,
         profile,
-        distanceMeters: Math.round(Number(routeData.distance || 0)),
-        durationSeconds: Math.round(Number(routeData.duration || 0)),
-        geometry,
-        legs,
-        steps,
+        summary: primary.summary,
+        distanceMeters: primary.distanceMeters,
+        durationSeconds: primary.durationSeconds,
+        geometry: primary.geometry,
+        legs: primary.legs,
+        steps: primary.steps,
+        alternatives: parsedRoutes,
       };
       setCachedMapResult(cacheKey, payload);
       return res.json(payload);
@@ -658,7 +681,7 @@ async function startServer() {
       const y = Number.parseInt(String(req.params.y).replace(/\.(png|jpg|jpeg)$/i, ''), 10);
 
       if (
-        !['dark', 'street', 'satellite', 'terrain'].includes(style) ||
+        !['dark', 'street', 'satellite', 'terrain', 'labels'].includes(style) ||
         !Number.isInteger(z) ||
         !Number.isInteger(x) ||
         !Number.isInteger(y) ||
@@ -685,6 +708,10 @@ async function startServer() {
           ? [
               `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
             ]
+          : style === 'labels'
+            ? [
+                `https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`,
+              ]
           : style === 'terrain'
             ? [
                 `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`,
@@ -726,6 +753,304 @@ async function startServer() {
       return res.status(502).end();
     } catch {
       return res.status(500).end();
+    }
+  });
+
+  // Fast live typeahead autocomplete (Photon Komoot with Nominatim fallback)
+  app.get('/api/maps/autocomplete', async (req, res) => {
+    try {
+      const q = String(req.query.q ?? '').trim();
+      if (q.length < 2 || q.length > 160) {
+        return res.json({ ok: true, results: [] });
+      }
+      const limit = Math.max(1, Math.min(8, Number(req.query.limit ?? 6) || 6));
+      const lat = req.query.lat !== undefined ? Number(req.query.lat) : NaN;
+      const lon = req.query.lon !== undefined ? Number(req.query.lon) : NaN;
+      const hasBias = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+
+      const cacheKey = `ac:${q.toLowerCase()}:${limit}:${hasBias ? `${lat.toFixed(1)},${lon.toFixed(1)}` : 'global'}`;
+      const cached = getCachedMapResult(cacheKey);
+      if (cached) return res.json(cached);
+
+      const biasStr = hasBias ? `&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}` : '';
+      let results: Array<{
+        id: string;
+        name: string;
+        displayName: string;
+        lat: number;
+        lon: number;
+        category?: string;
+      }> = [];
+
+      try {
+        const photonResp = await fetch(
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=${limit}${biasStr}`,
+          { headers: { 'User-Agent': OSM_USER_AGENT, Accept: 'application/json' } }
+        );
+        if (photonResp.ok) {
+          const json = (await photonResp.json()) as { features?: Array<any> };
+          results = (json.features || [])
+            .map((feat, idx) => {
+              const coords = feat?.geometry?.coordinates;
+              const props = feat?.properties || {};
+              if (!Array.isArray(coords) || coords.length < 2) return null;
+              const pLon = Number(coords[0]);
+              const pLat = Number(coords[1]);
+              if (!Number.isFinite(pLat) || !Number.isFinite(pLon)) return null;
+              const name = String(props.name || props.street || props.city || props.country || 'Location');
+              const parts = [
+                props.housenumber && props.street ? `${props.housenumber} ${props.street}` : props.street,
+                props.city || props.town || props.village,
+                props.state,
+                props.country,
+              ]
+                .filter(Boolean)
+                .filter((p) => String(p).toLowerCase() !== name.toLowerCase());
+              return {
+                id: `ph_${props.osm_id ?? idx}_${pLat.toFixed(4)}_${pLon.toFixed(4)}`,
+                name,
+                displayName: parts.length > 0 ? `${name}, ${parts.join(', ')}` : name,
+                lat: pLat,
+                lon: pLon,
+                category: String(props.osm_value || props.type || ''),
+              };
+            })
+            .filter(Boolean) as typeof results;
+        }
+      } catch {
+        // fallback to Nominatim below
+      }
+
+      if (results.length === 0) {
+        const nomResp = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${limit}&q=${encodeURIComponent(q)}`,
+          { headers: { 'User-Agent': OSM_USER_AGENT, Accept: 'application/json' } }
+        );
+        if (nomResp.ok) {
+          const raw = (await nomResp.json()) as Array<Record<string, unknown>>;
+          results = raw
+            .map((item) => ({
+              id: String(item.place_id ?? `${item.lat},${item.lon}`),
+              name: String(item.name || String(item.display_name || '').split(',')[0] || 'Location'),
+              displayName: String(item.display_name || ''),
+              lat: Number(item.lat),
+              lon: Number(item.lon),
+              category: String(item.type || item.category || ''),
+            }))
+            .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon));
+        }
+      }
+
+      const payload = { ok: true, results };
+      setCachedMapResult(cacheKey, payload);
+      return res.json(payload);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: `Autocomplete failed: ${String(err)}` });
+    }
+  });
+
+  // Live Environmental Intelligence (Open-Meteo Weather + Air Quality + Elevation, 0 API keys)
+  app.get('/api/maps/intel', async (req, res) => {
+    try {
+      const lat = Number(req.query.lat);
+      const lon = Number(req.query.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        return res.status(400).json({ ok: false, error: 'Valid lat and lon required.' });
+      }
+      const cacheKey = `intel:${lat.toFixed(2)},${lon.toFixed(2)}`;
+      const cached = getCachedMapResult(cacheKey);
+      if (cached) return res.json(cached);
+
+      const weatherUrl =
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+        `&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m` +
+        `&timezone=auto`;
+      const aqiUrl =
+        `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+        `&current=us_aqi,pm2_5,uv_index`;
+
+      const [weatherResp, aqiResp] = await Promise.all([
+        fetch(weatherUrl, { headers: { 'User-Agent': OSM_USER_AGENT } }).catch(() => null),
+        fetch(aqiUrl, { headers: { 'User-Agent': OSM_USER_AGENT } }).catch(() => null),
+      ]);
+
+      const weatherJson = weatherResp && weatherResp.ok ? ((await weatherResp.json()) as any) : null;
+      const aqiJson = aqiResp && aqiResp.ok ? ((await aqiResp.json()) as any) : null;
+
+      if (!weatherJson?.current) {
+        return res.status(502).json({ ok: false, error: 'Weather telemetry unavailable.' });
+      }
+
+      const cur = weatherJson.current;
+      const aqiCur = aqiJson?.current || {};
+      const payload = {
+        ok: true,
+        intel: {
+          tempC: Number(cur.temperature_2m),
+          feelsLikeC: Number(cur.apparent_temperature),
+          humidity: Number(cur.relative_humidity_2m),
+          weatherCode: Number(cur.weather_code ?? 0),
+          isDay: Boolean(cur.is_day),
+          cloudCover: Number(cur.cloud_cover ?? 0),
+          windKmh: Number(cur.wind_speed_10m ?? 0),
+          windDirDeg: Number(cur.wind_direction_10m ?? 0),
+          elevationMeters: Number.isFinite(Number(weatherJson.elevation)) ? Math.round(Number(weatherJson.elevation)) : null,
+          timezone: String(weatherJson.timezone || 'UTC'),
+          usAqi: Number.isFinite(Number(aqiCur.us_aqi)) ? Math.round(Number(aqiCur.us_aqi)) : null,
+          pm25: Number.isFinite(Number(aqiCur.pm2_5)) ? Number(aqiCur.pm2_5) : null,
+          uvIndex: Number.isFinite(Number(aqiCur.uv_index)) ? Number(aqiCur.uv_index) : null,
+        },
+      };
+      setCachedMapResult(cacheKey, payload);
+      return res.json(payload);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: `Intel fetch failed: ${String(err)}` });
+    }
+  });
+
+  // Landmark Dossier & Nearby Wikipedia Discovery (real photos + encyclopedic summaries)
+  app.get('/api/maps/wiki', async (req, res) => {
+    try {
+      const lat = Number(req.query.lat);
+      const lon = Number(req.query.lon);
+      const titleHint = String(req.query.title ?? '').trim().slice(0, 120);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        return res.status(400).json({ ok: false, error: 'Valid coordinates required.' });
+      }
+
+      const cacheKey = `wiki:${lat.toFixed(3)},${lon.toFixed(3)}:${titleHint.toLowerCase()}`;
+      const cached = getCachedMapResult(cacheKey);
+      if (cached) return res.json(cached);
+
+      const geoUrl =
+        `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat.toFixed(5)}%7C${lon.toFixed(5)}` +
+        `&gsradius=4000&gslimit=6&format=json`;
+      const geoResp = await fetch(geoUrl, { headers: { 'User-Agent': OSM_USER_AGENT } }).catch(() => null);
+      const geoJson = geoResp && geoResp.ok ? ((await geoResp.json()) as any) : null;
+      const nearbyArticles: Array<{ title: string; lat: number; lon: number; distMeters: number }> = (
+        geoJson?.query?.geosearch || []
+      ).map((g: any) => ({
+        title: String(g.title || ''),
+        lat: Number(g.lat),
+        lon: Number(g.lon),
+        distMeters: Math.round(Number(g.dist || 0)),
+      }));
+
+      // Pick best article title: exact titleHint first, otherwise closest landmark
+      const candidateTitles = [titleHint, nearbyArticles[0]?.title].filter(Boolean);
+      let dossier: {
+        title: string;
+        description: string;
+        extract: string;
+        thumbnailUrl: string | null;
+        articleUrl: string | null;
+      } | null = null;
+
+      for (const candidate of candidateTitles) {
+        try {
+          const sumResp = await fetch(
+            `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(candidate)}`,
+            { headers: { 'User-Agent': OSM_USER_AGENT, Accept: 'application/json' } }
+          );
+          if (!sumResp.ok) continue;
+          const sumJson = (await sumResp.json()) as any;
+          if (sumJson?.type === 'disambiguation' || !sumJson?.extract) continue;
+          dossier = {
+            title: String(sumJson.title || candidate),
+            description: String(sumJson.description || ''),
+            extract: String(sumJson.extract || '').slice(0, 380),
+            thumbnailUrl: sumJson?.thumbnail?.source ? String(sumJson.thumbnail.source) : null,
+            articleUrl: sumJson?.content_urls?.desktop?.page ? String(sumJson.content_urls.desktop.page) : null,
+          };
+          break;
+        } catch {
+          // try next candidate
+        }
+      }
+
+      const payload = { ok: true, dossier, nearbyLandmarks: nearbyArticles };
+      setCachedMapResult(cacheKey, payload);
+      return res.json(payload);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: `Wiki lookup failed: ${String(err)}` });
+    }
+  });
+
+  // Real Route & Path Elevation Profile (Open-Meteo Elevation API, 0 API keys)
+  app.post('/api/maps/elevation', async (req, res) => {
+    try {
+      const rawPoints = Array.isArray(req.body?.points) ? req.body.points : [];
+      const valid: Array<[number, number]> = rawPoints
+        .filter(
+          (p: any) =>
+            Array.isArray(p) &&
+            p.length >= 2 &&
+            Number.isFinite(Number(p[0])) &&
+            Number.isFinite(Number(p[1]))
+        )
+        .map((p: any) => [Number(p[0]), Number(p[1])] as [number, number]);
+
+      if (valid.length < 2) {
+        return res.status(400).json({ ok: false, error: 'At least 2 points required.' });
+      }
+
+      // Downsample cleanly to <= 44 sample points
+      const maxSamples = 44;
+      const sampled: Array<[number, number]> = [];
+      if (valid.length <= maxSamples) {
+        sampled.push(...valid);
+      } else {
+        for (let i = 0; i < maxSamples; i++) {
+          const idx = Math.round((i / (maxSamples - 1)) * (valid.length - 1));
+          sampled.push(valid[idx]);
+        }
+      }
+
+      const lats = sampled.map((p) => p[0].toFixed(4)).join(',');
+      const lons = sampled.map((p) => p[1].toFixed(4)).join(',');
+      const elevResp = await fetch(
+        `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lons}`,
+        { headers: { 'User-Agent': OSM_USER_AGENT } }
+      );
+      if (!elevResp.ok) {
+        return res.status(502).json({ ok: false, error: `Elevation API returned ${elevResp.status}` });
+      }
+      const elevJson = (await elevResp.json()) as { elevation?: number[] };
+      const elevations = Array.isArray(elevJson.elevation)
+        ? elevJson.elevation.map((v) => Math.round(Number(v) || 0))
+        : [];
+      if (elevations.length < 2) {
+        return res.status(502).json({ ok: false, error: 'No elevation values returned.' });
+      }
+
+      let gainMeters = 0;
+      let lossMeters = 0;
+      let minMeters = elevations[0];
+      let maxMeters = elevations[0];
+      for (let i = 0; i < elevations.length; i++) {
+        const cur = elevations[i];
+        if (cur < minMeters) minMeters = cur;
+        if (cur > maxMeters) maxMeters = cur;
+        if (i > 0) {
+          const diff = cur - elevations[i - 1];
+          if (diff > 0) gainMeters += diff;
+          else lossMeters += Math.abs(diff);
+        }
+      }
+
+      return res.json({
+        ok: true,
+        profile: {
+          elevations,
+          sampledPoints: sampled,
+          minMeters,
+          maxMeters,
+          gainMeters: Math.round(gainMeters),
+          lossMeters: Math.round(lossMeters),
+        },
+      });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: `Elevation profile failed: ${String(err)}` });
     }
   });
 

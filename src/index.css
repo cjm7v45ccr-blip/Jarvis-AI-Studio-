@@ -684,6 +684,49 @@
   color: #ffffff !important;
 }
 
+/* Obsidian Theme Integration for MapLibre GL 3D Engine */
+.jarvis-maplibre-container {
+  background: radial-gradient(circle at 50% 45%, #071122 0%, #03060c 100%);
+  font-family: var(--font-sans);
+}
+
+.jarvis-maplibre-container.cursor-crosshair .maplibregl-canvas-container,
+.jarvis-maplibre-container.cursor-crosshair .maplibregl-canvas {
+  cursor: crosshair !important;
+}
+
+.jarvis-maplibre-container .maplibregl-ctrl-attrib {
+  background: rgba(5, 10, 19, 0.76) !important;
+  color: #7d92a8 !important;
+  border-top-left-radius: 10px;
+  backdrop-filter: blur(10px);
+  font-size: 10px !important;
+  padding: 2px 8px !important;
+}
+
+.jarvis-maplibre-container .maplibregl-ctrl-attrib a {
+  color: #a9bed6 !important;
+}
+
+.jarvis-maplibre-container .maplibregl-ctrl-attrib-button {
+  filter: invert(1) opacity(0.75);
+}
+
+.jarvis-maplibre-container .maplibregl-popup-content {
+  background: rgba(7, 13, 24, 0.95) !important;
+  color: #eef4fc !important;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px !important;
+  padding: 8px 11px !important;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.78) !important;
+  backdrop-filter: blur(14px);
+}
+
+.jarvis-maplibre-container .maplibregl-popup-tip {
+  border-top-color: rgba(7, 13, 24, 0.95) !important;
+  border-bottom-color: rgba(7, 13, 24, 0.95) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -694,3 +737,4 @@
     scroll-behavior: auto !important;
   }
 }
+
