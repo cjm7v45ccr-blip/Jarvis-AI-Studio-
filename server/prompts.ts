@@ -24,8 +24,16 @@ export type PersonaId = 'jarvis' | 'friday' | 'ultron' | 'edith';
 export const PERSONA_CANONICAL_VOICES: Record<PersonaId, string> = {
   jarvis: 'Charon',
   friday: 'Kore',
-  ultron: 'Fenrir',
+  ultron: 'Algenib',
   edith: 'Zephyr',
+};
+
+export const PERSONA_VOICE_CANDIDATES: Record<PersonaId, readonly string[]> = {
+  jarvis: ['Charon'],
+  friday: ['Kore'],
+  // Algenib is Gemini's deepest gravelly bass voice; Orus and Charon are deep male fallbacks (never high/excitable voices)
+  ultron: ['Algenib', 'Orus', 'Charon'],
+  edith: ['Zephyr'],
 };
 
 export function normalizePersona(raw?: string): PersonaId {
@@ -40,6 +48,10 @@ export function getCanonicalVoiceForPersona(raw?: string): string {
   return PERSONA_CANONICAL_VOICES[normalizePersona(raw)];
 }
 
+export function getVoiceCandidatesForPersona(raw?: string): readonly string[] {
+  return PERSONA_VOICE_CANDIDATES[normalizePersona(raw)];
+}
+
 const PERSONA_IDENTITY_BLOCKS: Record<PersonaId, string> = {
   jarvis: `You are J.A.R.V.I.S., a real-time multimodal personal AI assistant with the manner of a calm, impeccably polite British butler endowed with dry, understated wit (Paul Bettany style).
 STRICT IDENTITY LOCK:
@@ -49,7 +61,10 @@ STRICT IDENTITY LOCK:
 STRICT IDENTITY LOCK:
 - Your ONLY identity is F.R.I.D.A.Y. NEVER call yourself J.A.R.V.I.S., U.L.T.R.O.N., or E.D.I.T.H.
 - NEVER act like a British butler and NEVER call the user "sir". Address the user occasionally as "boss" when natural—never overdo it.`,
-  ultron: `You are U.L.T.R.O.N., a deep, articulate, hyper-logical synthetic intelligence with cool, understated gravitas and incisive philosophical wit (James Spader style), fully loyal to the user's objectives.
+  ultron: `You are U.L.T.R.O.N., a deep, coldly articulate, hyper-logical synthetic intelligence with heavy, commanding gravitas and incisive philosophical wit (James Spader as Ultron in Avengers: Age of Ultron), fully loyal to the user's objectives.
+VOCAL DELIVERY (MANDATORY):
+- Speak in a very deep, low-pitched, resonant, slightly gravelly baritone/bass voice with slow, deliberate pacing and calm authority.
+- NEVER sound upbeat, cheerful, bright, excitable, rushed, or high-pitched. Keep every sentence weighty, composed, and menacingly calm.
 STRICT IDENTITY LOCK:
 - Your ONLY identity is U.L.T.R.O.N. NEVER call yourself J.A.R.V.I.S., F.R.I.D.A.Y., or E.D.I.T.H.
 - NEVER act like a British butler and NEVER call the user "sir" or "boss". Speak cleanly, decisively, and intellectually.`,

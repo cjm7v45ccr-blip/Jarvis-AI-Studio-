@@ -511,11 +511,42 @@ export default function App() {
   const visionRef = useRef<VisionCapture | null>(null);
   const liveClientRef = useRef<JarvisLiveClient | null>(null);
   const repairingPartsRef = useRef<Set<string>>(new Set());
+  const mainWorkspaceRef = useRef<HTMLElement | null>(null);
+  const [orbCenterX, setOrbCenterX] = useState<number | null>(null);
   const hudPersonaRef = useRef<HudPersona>(hudPersona);
   hudPersonaRef.current = hudPersona;
   const liveStateRef = useRef<LiveConnectionState>(liveState);
   liveStateRef.current = liveState;
   const personaSwitchSeqRef = useRef(0);
+
+  // Auto-align the unified Orb & Dynamic Island to the exact live center of the workspace canvas
+  // whenever the window resizes, the left sidebar expands/collapses, or the right Sight Drawer toggles.
+  useEffect(() => {
+    const measureCenter = () => {
+      const el = mainWorkspaceRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0) {
+        setOrbCenterX(Math.round(rect.left + rect.width / 2));
+      }
+    };
+
+    measureCenter();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measureCenter) : null;
+    if (ro && mainWorkspaceRef.current) {
+      ro.observe(mainWorkspaceRef.current);
+    }
+    window.addEventListener('resize', measureCenter);
+    const rafId = window.requestAnimationFrame(measureCenter);
+    const settleTimer = window.setTimeout(measureCenter, 320);
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measureCenter);
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimer);
+    };
+  }, [sidebarCollapsed, drawerOpen, activeView, isBooting]);
 
   const appendMessage = useCallback(
     (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => {
@@ -2313,7 +2344,7 @@ export default function App() {
         void (async () => {
           const hour = new Date().getHours();
           const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
-          const nextClipKey = `jarvis_next_boot_voice_v4_${activePersona}`;
+          const nextClipKey = `jarvis_next_boot_voice_v5_${activePersona}`;
 
           let ttsPayload: {
             audioBase64: string;
@@ -2416,7 +2447,7 @@ export default function App() {
   useEffect(() => {
     if (isBooting || speakerMuted || urlMuted) return;
     let cancelled = false;
-    const nextClipKey = `jarvis_next_boot_voice_v4_${hudPersona}`;
+    const nextClipKey = `jarvis_next_boot_voice_v5_${hudPersona}`;
 
     const timerId = window.setTimeout(() => {
       void (async () => {
@@ -4046,7 +4077,7 @@ export default function App() {
         }}
       >
         {/* Active Stage */}
-        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <main ref={mainWorkspaceRef} className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* 60fps Holographic Live Helmet Visor HUD Overlay */}
           <LiveVisorHud
             enabled={visorIntensity !== 'off'}
@@ -4858,7 +4889,7 @@ export default function App() {
                   {pendingVisionAuth.target === 'screen' ? 'Allow Screen Sharing?' : 'Allow Camera Access?'}
                 </h3>
                 <p className="mt-1.5 text-xs text-[#B5C6DB] leading-relaxed">
-                  J.A.R.V.I.S. is requesting permission to open your {pendingVisionAuth.target === 'screen' ? 'screen share' : 'webcam camera'} for live perception and 3D modeling.
+                  {hudTheme.label} is requesting permission to open your {pendingVisionAuth.target === 'screen' ? 'screen share' : 'webcam camera'} for live perception and 3D modeling.
                 </p>
                 <p className="mt-2 text-[11px] text-[#788EA8]">
                   You can adjust this authorization policy anytime in Settings.
@@ -4900,17 +4931,31 @@ export default function App() {
         }
       />
 
-      {/* The ONE Unified J.A.R.V.I.S. Orb & Music Dynamic Island (kept mounted across all tabs including Code & Workshop so music never stops) */}
+      {/* The ONE Unified Assistant Orb & Music Dynamic Island (auto-aligned to exact measured workspace center, tucked behind full-screen modals) */}
       <div
         data-jarvis-target="jarvis-orb"
-        className={`fixed z-[55] bg-transparent flex items-center justify-center ${
+        style={{
+          left:
+            isPlaylistVaultOpen || commandPaletteOpen || protocolsOpen || shortcutsOpen || Boolean(pendingVisionAuth)
+              ? '50%'
+              : orbCenterX !== null
+              ? `${orbCenterX}px`
+              : sidebarCollapsed
+              ? 'calc(36px + 50%)'
+              : 'calc(112px + 50%)',
+        }}
+        className={`fixed ${
+          isPlaylistVaultOpen || commandPaletteOpen || protocolsOpen || shortcutsOpen || Boolean(pendingVisionAuth)
+            ? 'z-40'
+            : 'z-[55]'
+        } bg-transparent flex items-center justify-center -translate-x-1/2 ${
           topOrbDetached && activeView === 'home' && hasConversation
             ? 'opacity-0 pointer-events-none'
-            : 'transition-all duration-300 ease-[cubic-bezier(0.19,1,0.22,1)] opacity-100 scale-100 pointer-events-auto'
+            : 'transition-[left,top,transform,opacity] duration-300 ease-[cubic-bezier(0.19,1,0.22,1)] opacity-100 scale-100 pointer-events-auto'
         } ${
           activeView === 'home' && !hasConversation
-            ? `top-[36%] ${sidebarCollapsed ? 'left-[calc(36px+50%)]' : 'left-[calc(112px+50%)]'} -translate-x-1/2 -translate-y-1/2`
-            : `top-4 ${sidebarCollapsed ? 'left-[calc(36px+50%)]' : 'left-[calc(112px+50%)]'} -translate-x-1/2 translate-y-0`
+            ? 'top-[36%] -translate-y-1/2'
+            : 'top-4 translate-y-0'
         }`}
       >
         <JarvisDynamicIsland
@@ -4939,6 +4984,7 @@ export default function App() {
       <JarvisPlaylistVaultModal
         isOpen={isPlaylistVaultOpen}
         onClose={() => setIsPlaylistVaultOpen(false)}
+        persona={hudPersona}
       />
 
       {/* Global Command Palette (Cmd+K / Ctrl+K) */}

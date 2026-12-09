@@ -4,8 +4,8 @@ import { ai } from './gemini.ts';
 import {
   LIVE_TOOL_DECLARATIONS,
   buildPersonaSystemPrompt,
-  getCanonicalVoiceForPersona,
   getCurrentDateContext,
+  getVoiceCandidatesForPersona,
   normalizePersona,
 } from './prompts.ts';
 
@@ -15,12 +15,43 @@ export const LIVE_MODEL_CASCADE = [
   'models/gemini-3.8-live',
 ] as const;
 
-// Core guaranteed prebuilt voices supported universally by Gemini Live
-const SUPPORTED_LIVE_VOICES = new Set(['Charon', 'Kore', 'Fenrir', 'Zephyr', 'Puck']);
+/**
+ * Wraps raw 24kHz 16-bit mono PCM chunks into a standard WAV buffer.
+ * For U.L.T.R.O.N., applies cinematic low-baritone pitch scaling (0.89x -> 21,360 Hz header rate),
+ * warm sub-bass chest boost, and subtle 11.5ms cybernetic metallic comb resonance so the startup
+ * voice matches Ultron's live movie voice identically even in plain HTML5 <audio>.
+ */
+function wrapPcm24kAsWavBase64(pcmChunks: Buffer[], persona = 'jarvis'): string {
+  const rawPcm = Buffer.concat(pcmChunks);
+  let pcmData = rawPcm;
+  let sampleRate = 24000;
 
-function wrapPcm24kAsWavBase64(pcmChunks: Buffer[]): string {
-  const pcmData = Buffer.concat(pcmChunks);
-  const sampleRate = 24000;
+  if (normalizePersona(persona) === 'ultron' && rawPcm.length >= 4) {
+    const sampleCount = Math.floor(rawPcm.length / 2);
+    const out = Buffer.allocUnsafe(sampleCount * 2);
+    const delaySamples = 276; // ~11.5ms at 24kHz for subtle metallic comb undertone
+    const dryBuf = new Float32Array(sampleCount);
+    for (let i = 0; i < sampleCount; i++) {
+      dryBuf[i] = rawPcm.readInt16LE(i * 2) / 32768;
+    }
+
+    // 1-pole low-pass (~190Hz) for warm sub-bass chest boost + subtle metallic delay tap
+    const alpha = 0.048;
+    let lp = 0;
+    for (let i = 0; i < sampleCount; i++) {
+      const x = dryBuf[i];
+      lp += alpha * (x - lp);
+      const delayed = i >= delaySamples ? dryBuf[i - delaySamples] : 0;
+      // Add warm bass weight (+55% low-end) + subtle metallic comb (+13%) + gentle soft-clip
+      const mixed = x * 0.96 + lp * 0.55 + delayed * 0.13;
+      const limited = Math.tanh(mixed * 1.15) * 0.94;
+      const s16 = Math.max(-32768, Math.min(32767, Math.round(limited * 32767)));
+      out.writeInt16LE(s16, i * 2);
+    }
+    pcmData = out;
+    sampleRate = Math.round(24000 * 0.89); // ~21,360 Hz (~2 semitones deeper baritone)
+  }
+
   const numChannels = 1;
   const bitsPerSample = 16;
   const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
@@ -73,13 +104,18 @@ export async function synthesizeLiveBootAudio(
   input: LiveBootSynthesisInput
 ): Promise<LiveBootSynthesisResult> {
   const persona = normalizePersona(input.persona);
-  const voiceName = getCanonicalVoiceForPersona(persona);
+  const voiceCandidates = getVoiceCandidatesForPersona(persona);
   const avoidBlock =
     input.recentLines.length > 0
       ? `\nDo NOT repeat or closely paraphrase any of these previous openings:\n${input.recentLines.map((l) => `- ${l}`).join('\n')}`
       : '';
 
-  const systemInstruction = `${input.personaBrief}
+  const ultronVocalRule =
+    persona === 'ultron'
+      ? '\nVOCAL REGISTER: Speak in a very deep, low-pitched, gravelly bass/baritone voice with slow, heavy, deliberate pacing (James Spader as Ultron). NEVER sound upbeat, cheerful, bright, eager, or high-pitched.'
+      : '';
+
+  const systemInstruction = `${input.personaBrief}${ultronVocalRule}
 STRICT IDENTITY LOCK: Speak ONLY as your assigned persona (${persona.toUpperCase()}). Never adopt any other assistant's name, accent, or honorific.
 Startup Voice Rules:
 - Deliver a natural, grounded, film-grade startup greeting in 1 to 2 crisp spoken sentences (14 to 26 words total).
@@ -95,144 +131,151 @@ Startup Voice Rules:
 
   for (const modelName of LIVE_MODEL_CASCADE) {
     const is38Fallback = modelName === 'models/gemini-3.8-live';
-    const pcmChunks: Buffer[] = [];
-    let transcript = '';
-    let liveSession: LiveSession | null = null;
 
-    try {
-      const result = await new Promise<{ audioBase64: string; text: string }>((resolve, reject) => {
-        let settled = false;
-        let idleFinalizeTimer: ReturnType<typeof setTimeout> | null = null;
+    for (const voiceName of voiceCandidates) {
+      const pcmChunks: Buffer[] = [];
+      let transcript = '';
+      let liveSession: LiveSession | null = null;
 
-        const finish = (err?: Error) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(hardTimeout);
-          if (idleFinalizeTimer) clearTimeout(idleFinalizeTimer);
-          if (liveSession) {
-            try {
-              liveSession.close();
-            } catch {
-              // ignore
-            }
-            liveSession = null;
-          }
-          if (err) {
-            reject(err);
-            return;
-          }
-          if (pcmChunks.length === 0) {
-            reject(new Error(`No audio chunks received from ${modelName}`));
-            return;
-          }
-          resolve({
-            audioBase64: wrapPcm24kAsWavBase64(pcmChunks),
-            text: transcript.replace(/\s+/g, ' ').trim(),
-          });
-        };
+      try {
+        const result = await new Promise<{ audioBase64: string; text: string }>((resolve, reject) => {
+          let settled = false;
+          let idleFinalizeTimer: ReturnType<typeof setTimeout> | null = null;
 
-        const hardTimeout = setTimeout(() => {
-          if (pcmChunks.length > 0) {
-            finish();
-          } else {
-            finish(new Error(`Live boot voice timed out on ${modelName}`));
-          }
-        }, 12000);
-
-        const config: Record<string, unknown> = {
-          responseModalities: [Modality.AUDIO],
-          temperature: 0.85,
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName,
-              },
-            },
-          },
-          outputAudioTranscription: {},
-          systemInstruction,
-        };
-
-        if (!is38Fallback) {
-          config.thinkingConfig = {
-            thinkingLevel: ThinkingLevel.MINIMAL,
-          };
-        }
-
-        void ai.live
-          .connect({
-            model: modelName,
-            config,
-            callbacks: {
-              onmessage: (message: LiveServerMessage) => {
-                if (settled) return;
-                const sc = message.serverContent;
-                if (sc?.modelTurn?.parts) {
-                  for (const part of sc.modelTurn.parts) {
-                    if (part.inlineData?.data) {
-                      pcmChunks.push(Buffer.from(part.inlineData.data, 'base64'));
-                      // Safety net: if model stops emitting chunks for 1.6s after sending audio, finalize cleanly
-                      if (idleFinalizeTimer) clearTimeout(idleFinalizeTimer);
-                      idleFinalizeTimer = setTimeout(() => {
-                        if (!settled && pcmChunks.length > 0) finish();
-                      }, 1600);
-                    }
-                  }
-                }
-                if (sc?.outputTranscription?.text) {
-                  transcript += sc.outputTranscription.text;
-                }
-                if (sc?.turnComplete) {
-                  finish();
-                }
-              },
-              onerror: (err: unknown) => {
-                const msg = String((err as { message?: string })?.message ?? err ?? 'Live error');
-                finish(new Error(msg));
-              },
-              onclose: (ev: unknown) => {
-                if (!settled) {
-                  if (pcmChunks.length > 0) {
-                    finish();
-                  } else {
-                    const code = (ev as { code?: number })?.code ?? 0;
-                    const reason = (ev as { reason?: string })?.reason ?? '';
-                    finish(new Error(`Live closed before audio (${code} ${reason})`));
-                  }
-                }
-              },
-            },
-          })
-          .then((session) => {
-            if (settled) {
+          const finish = (err?: Error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(hardTimeout);
+            if (idleFinalizeTimer) clearTimeout(idleFinalizeTimer);
+            if (liveSession) {
               try {
-                session.close();
+                liveSession.close();
               } catch {
                 // ignore
               }
+              liveSession = null;
+            }
+            if (err) {
+              reject(err);
               return;
             }
-            liveSession = session;
-            session.sendClientContent({
-              turns: [{ role: 'user', parts: [{ text: turnPrompt }] }],
-              turnComplete: true,
+            if (pcmChunks.length === 0) {
+              reject(new Error(`No audio chunks received from ${modelName} (${voiceName})`));
+              return;
+            }
+            resolve({
+              audioBase64: wrapPcm24kAsWavBase64(pcmChunks, persona),
+              text: transcript.replace(/\s+/g, ' ').trim(),
             });
-          })
-          .catch((err) => {
-            finish(err instanceof Error ? err : new Error(String(err)));
-          });
-      });
+          };
 
-      return {
-        audioBase64: result.audioBase64,
-        mimeType: 'audio/wav',
-        text: result.text || input.customText?.trim() || '',
-        voiceName,
-        modelUsed: modelName,
-      };
-    } catch (err) {
-      lastErr = err;
-      console.warn(`[Boot Live Voice] ${modelName} (${persona}/${voiceName}) failed:`, String(err));
+          const hardTimeout = setTimeout(() => {
+            if (pcmChunks.length > 0) {
+              finish();
+            } else {
+              finish(new Error(`Live boot voice timed out on ${modelName} (${voiceName})`));
+            }
+          }, 12000);
+
+          const config: Record<string, unknown> = {
+            responseModalities: [Modality.AUDIO],
+            temperature: 0.85,
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName,
+                },
+              },
+            },
+            outputAudioTranscription: {},
+            systemInstruction,
+          };
+
+          if (!is38Fallback) {
+            config.thinkingConfig = {
+              thinkingLevel: ThinkingLevel.MINIMAL,
+            };
+          }
+
+          void ai.live
+            .connect({
+              model: modelName,
+              config,
+              callbacks: {
+                onmessage: (message: LiveServerMessage) => {
+                  if (settled) return;
+                  const sc = message.serverContent;
+                  if (sc?.modelTurn?.parts) {
+                    for (const part of sc.modelTurn.parts) {
+                      if (part.inlineData?.data) {
+                        pcmChunks.push(Buffer.from(part.inlineData.data, 'base64'));
+                        if (idleFinalizeTimer) clearTimeout(idleFinalizeTimer);
+                        idleFinalizeTimer = setTimeout(() => {
+                          if (!settled && pcmChunks.length > 0) finish();
+                        }, 1600);
+                      }
+                    }
+                  }
+                  if (sc?.outputTranscription?.text) {
+                    transcript += sc.outputTranscription.text;
+                  }
+                  if (sc?.turnComplete) {
+                    finish();
+                  }
+                },
+                onerror: (err: unknown) => {
+                  const msg = String((err as { message?: string })?.message ?? err ?? 'Live error');
+                  finish(new Error(msg));
+                },
+                onclose: (ev: unknown) => {
+                  if (!settled) {
+                    if (pcmChunks.length > 0) {
+                      finish();
+                    } else {
+                      const code = (ev as { code?: number })?.code ?? 0;
+                      const reason = (ev as { reason?: string })?.reason ?? '';
+                      finish(new Error(`Live closed before audio (${code} ${reason})`));
+                    }
+                  }
+                },
+              },
+            })
+            .then((session) => {
+              if (settled) {
+                try {
+                  session.close();
+                } catch {
+                  // ignore
+                }
+                return;
+              }
+              liveSession = session;
+              session.sendClientContent({
+                turns: [{ role: 'user', parts: [{ text: turnPrompt }] }],
+                turnComplete: true,
+              });
+            })
+            .catch((err) => {
+              finish(err instanceof Error ? err : new Error(String(err)));
+            });
+        });
+
+        return {
+          audioBase64: result.audioBase64,
+          mimeType: 'audio/wav',
+          text: result.text || input.customText?.trim() || '',
+          voiceName,
+          modelUsed: modelName,
+        };
+      } catch (err) {
+        lastErr = err;
+        const errStr = String(err);
+        console.warn(`[Boot Live Voice] ${modelName} (${persona}/${voiceName}) failed:`, errStr);
+        // Only try alternate voice on the same model if the error looks like a voice/invalid-arg issue
+        if (!/1007|1008|voice|invalid|unsupported/i.test(errStr)) {
+          break;
+        }
+      }
     }
   }
 
@@ -271,22 +314,19 @@ export function attachLiveWebSocketHandler(clientWs: WebSocket) {
 
   async function connectLive(
     cascadeIndex: number,
+    voiceIndex: number,
     vaultSummary: string,
     chatHistory: string,
     userContext = '',
-    requestedVoiceName = '',
     rawPersona = 'jarvis'
   ) {
     const modelName = LIVE_MODEL_CASCADE[cascadeIndex] ?? LIVE_MODEL_CASCADE[LIVE_MODEL_CASCADE.length - 1];
-    const hasNextFallback = cascadeIndex + 1 < LIVE_MODEL_CASCADE.length;
-    const attemptId = ++activeAttemptId;
     const persona = normalizePersona(rawPersona);
-    const canonicalVoice = getCanonicalVoiceForPersona(persona);
-    // Always enforce the persona's canonical supported voice so no assistant ever fails or mixes voices
-    const resolvedVoice =
-      requestedVoiceName && SUPPORTED_LIVE_VOICES.has(requestedVoiceName) && requestedVoiceName === canonicalVoice
-        ? requestedVoiceName
-        : canonicalVoice;
+    const voiceCandidates = getVoiceCandidatesForPersona(persona);
+    const resolvedVoice = voiceCandidates[voiceIndex] ?? voiceCandidates[0];
+    const hasNextVoice = voiceIndex + 1 < voiceCandidates.length;
+    const hasNextModel = cascadeIndex + 1 < LIVE_MODEL_CASCADE.length;
+    const attemptId = ++activeAttemptId;
 
     const is38Fallback = modelName === 'models/gemini-3.8-live';
     const systemInstruction = `${buildPersonaSystemPrompt(persona)}
@@ -333,12 +373,11 @@ ${vaultSummary || '(Loading vault...)'}`;
     let fellBack = false;
 
     const triggerFallback = async (reasonMsg: string) => {
-      if (fellBack || !hasNextFallback || closedByClient || attemptId !== activeAttemptId) return false;
+      if (fellBack || closedByClient || attemptId !== activeAttemptId) return false;
+      const isVoiceIssue = /voice|1007|invalid/i.test(reasonMsg) && hasNextVoice;
+      if (!isVoiceIssue && !hasNextModel) return false;
+
       fellBack = true;
-      const nextModel = LIVE_MODEL_CASCADE[cascadeIndex + 1];
-      console.warn(
-        `[Live:${persona}/${resolvedVoice}] ${modelName} issue (${reasonMsg}), falling back to ${nextModel}`
-      );
       if (session) {
         try {
           session.close();
@@ -347,14 +386,21 @@ ${vaultSummary || '(Loading vault...)'}`;
         }
         session = null;
       }
-      await connectLive(
-        cascadeIndex + 1,
-        vaultSummary,
-        chatHistory,
-        userContext,
-        resolvedVoice,
-        persona
+
+      if (isVoiceIssue) {
+        const nextVoice = voiceCandidates[voiceIndex + 1];
+        console.warn(
+          `[Live:${persona}] Voice ${resolvedVoice} rejected on ${modelName} (${reasonMsg}), stepping to ${nextVoice}`
+        );
+        await connectLive(cascadeIndex, voiceIndex + 1, vaultSummary, chatHistory, userContext, persona);
+        return true;
+      }
+
+      const nextModel = LIVE_MODEL_CASCADE[cascadeIndex + 1];
+      console.warn(
+        `[Live:${persona}/${resolvedVoice}] ${modelName} issue (${reasonMsg}), falling back to ${nextModel}`
       );
+      await connectLive(cascadeIndex + 1, 0, vaultSummary, chatHistory, userContext, persona);
       return true;
     };
 
@@ -474,10 +520,10 @@ ${vaultSummary || '(Loading vault...)'}`;
       }
       await connectLive(
         0,
+        0,
         msg.vaultSummary || '',
         msg.chatHistory || '',
         msg.userContext || '',
-        msg.voiceName || '',
         msg.persona || 'jarvis'
       );
       return;

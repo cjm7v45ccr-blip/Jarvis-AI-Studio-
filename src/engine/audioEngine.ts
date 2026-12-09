@@ -69,6 +69,13 @@ export function isUrlMuted(): boolean {
 
 export class PcmAudioPlayer {
   private ctx: AudioContext | null = null;
+  private inputNode: GainNode | null = null;
+  private bassShelf: BiquadFilterNode | null = null;
+  private trebleShelf: BiquadFilterNode | null = null;
+  private metallicDelay: DelayNode | null = null;
+  private metallicBandpass: BiquadFilterNode | null = null;
+  private metallicWetGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   private gainNode: GainNode | null = null;
   public analyserNode: AnalyserNode | null = null;
   private activeSources = new Set<AudioBufferSourceNode>();
@@ -76,6 +83,7 @@ export class PcmAudioPlayer {
   private activeHtmlAudioUrl: string | null = null;
   private nextStartTime = 0;
   private muted: boolean;
+  private voiceProfile = 'jarvis';
   private lastPlaybackEndAt = 0;
   private timeDomainBuf = new Uint8Array(256);
 
@@ -86,9 +94,69 @@ export class PcmAudioPlayer {
     this.muted = isUrlMuted();
   }
 
+  public setVoiceProfile(persona: string) {
+    const next = (persona || 'jarvis').toLowerCase();
+    this.voiceProfile = next;
+    this.applyVoiceProfileNodes();
+  }
+
+  private isUltronProfile(): boolean {
+    return this.voiceProfile === 'ultron';
+  }
+
+  private applyVoiceProfileNodes() {
+    if (!this.ctx || !this.bassShelf || !this.trebleShelf || !this.metallicWetGain) return;
+    const now = this.ctx.currentTime;
+    if (this.isUltronProfile()) {
+      // Movie-accurate Ultron vocal weight: warm sub-bass chest boost, slightly darker top-end,
+      // and subtle cybernetic 11.5ms metallic comb resonance.
+      this.bassShelf.gain.setTargetAtTime(6.5, now, 0.015);
+      this.trebleShelf.gain.setTargetAtTime(-2.5, now, 0.015);
+      this.metallicWetGain.gain.setTargetAtTime(0.16, now, 0.015);
+    } else {
+      // 100% pure, unprocessed natural voice for J.A.R.V.I.S., F.R.I.D.A.Y., and E.D.I.T.H.
+      this.bassShelf.gain.setTargetAtTime(0, now, 0.015);
+      this.trebleShelf.gain.setTargetAtTime(0, now, 0.015);
+      this.metallicWetGain.gain.setTargetAtTime(0, now, 0.015);
+    }
+  }
+
   private ensureContext(): AudioContext {
     if (!this.ctx || this.ctx.state === 'closed') {
       this.ctx = new AudioContext({ sampleRate: 24000 });
+
+      this.inputNode = this.ctx.createGain();
+      this.inputNode.gain.value = 1;
+
+      this.bassShelf = this.ctx.createBiquadFilter();
+      this.bassShelf.type = 'lowshelf';
+      this.bassShelf.frequency.value = 155;
+      this.bassShelf.gain.value = 0;
+
+      this.trebleShelf = this.ctx.createBiquadFilter();
+      this.trebleShelf.type = 'highshelf';
+      this.trebleShelf.frequency.value = 3600;
+      this.trebleShelf.gain.value = 0;
+
+      // Parallel subtle cybernetic comb resonance (active ONLY when voiceProfile === 'ultron')
+      this.metallicDelay = this.ctx.createDelay(0.05);
+      this.metallicDelay.delayTime.value = 0.0115;
+
+      this.metallicBandpass = this.ctx.createBiquadFilter();
+      this.metallicBandpass.type = 'bandpass';
+      this.metallicBandpass.frequency.value = 920;
+      this.metallicBandpass.Q.value = 1.5;
+
+      this.metallicWetGain = this.ctx.createGain();
+      this.metallicWetGain.gain.value = 0;
+
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -14;
+      this.compressor.knee.value = 12;
+      this.compressor.ratio.value = 3.5;
+      this.compressor.attack.value = 0.005;
+      this.compressor.release.value = 0.14;
+
       this.analyserNode = this.ctx.createAnalyser();
       this.analyserNode.fftSize = 256;
       this.analyserNode.smoothingTimeConstant = 0.78;
@@ -96,9 +164,22 @@ export class PcmAudioPlayer {
       this.gainNode = this.ctx.createGain();
       this.gainNode.gain.value = this.muted ? 0 : 1;
 
+      // Dry path: input -> bassShelf -> trebleShelf -> compressor -> analyser -> gain -> destination
+      this.inputNode.connect(this.bassShelf);
+      this.bassShelf.connect(this.trebleShelf);
+      this.trebleShelf.connect(this.compressor);
+
+      // Parallel metallic resonance path: input -> delay -> bandpass -> wetGain -> compressor
+      this.inputNode.connect(this.metallicDelay);
+      this.metallicDelay.connect(this.metallicBandpass);
+      this.metallicBandpass.connect(this.metallicWetGain);
+      this.metallicWetGain.connect(this.compressor);
+
+      this.compressor.connect(this.analyserNode);
       this.analyserNode.connect(this.gainNode);
       this.gainNode.connect(this.ctx.destination);
       this.nextStartTime = this.ctx.currentTime;
+      this.applyVoiceProfileNodes();
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -181,9 +262,8 @@ export class PcmAudioPlayer {
 
   /**
    * Play a base64-encoded WAV (or raw 24kHz PCM) clip immediately.
-   * Uses Web Audio Analyser graph when running, and falls back instantly to standalone
-   * HTMLAudioElement (which Chrome MEI often permits even when AudioContext starts suspended).
-   * Returns true if audible playback began; false only if browser strictly requires a user gesture.
+   * Note: Boot WAV clips already have persona mastering baked in server-side, so WAV buffers
+   * route directly to analyserNode without double-processing.
    */
   public async playEncodedAudioBase64(
     base64: string,
@@ -218,6 +298,7 @@ export class PcmAudioPlayer {
       if (ctx.state === 'running') {
         const source = ctx.createBufferSource();
         source.buffer = audioBuffer;
+        // Boot WAV clips are already server-mastered per persona; connect straight to analyser
         source.connect(this.analyserNode);
 
         const wasEmpty = !this.isPlaying();
@@ -302,12 +383,15 @@ export class PcmAudioPlayer {
 
     const source = ctx.createBufferSource();
     source.buffer = audioBuffer;
-    source.connect(this.analyserNode!);
+    const rate = this.isUltronProfile() ? 0.89 : 1.0;
+    source.playbackRate.value = rate;
+    source.connect(this.inputNode ?? this.analyserNode!);
 
     const wasEmpty = !this.isPlaying();
     const now = ctx.currentTime;
     const startAt = Math.max(now + 0.012, this.nextStartTime);
-    this.nextStartTime = startAt + audioBuffer.duration;
+    const effectiveDuration = audioBuffer.duration / rate;
+    this.nextStartTime = startAt + effectiveDuration;
 
     this.activeSources.add(source);
     if (wasEmpty) {

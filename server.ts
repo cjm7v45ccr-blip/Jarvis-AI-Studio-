@@ -134,11 +134,11 @@ async function startServer() {
     },
     ultron: {
       label: 'U.L.T.R.O.N.',
-      voiceName: 'Fenrir',
-      fallbackVoice: 'Fenrir',
-      style: 'Deep, measured, cool, resonant synthetic voice with quiet gravitas and precision',
+      voiceName: 'Algenib',
+      fallbackVoice: 'Orus',
+      style: 'Very deep, low-pitched, gravelly bass synthetic baritone with heavy cinematic gravitas and slow deliberate menace',
       personaBrief:
-        'You are U.L.T.R.O.N. (James Spader)—cool, measured, articulate, quiet gravitas. Understated and intelligent, never melodramatic or cartoonish.',
+        'You are U.L.T.R.O.N. (James Spader in Avengers: Age of Ultron)—very deep, low-pitched, gravelly baritone voice, slow deliberate cadence, cool heavy gravitas, and razor-sharp intelligence. Never sound upbeat, cheerful, bright, or fast.',
       fallbackLines: [
         'Systems are aligned. Your workspace and archives are active. Tell me where we begin.',
         'Online. Every module is calibrated and waiting on your direction.',

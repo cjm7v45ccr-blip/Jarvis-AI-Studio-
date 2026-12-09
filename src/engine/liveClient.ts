@@ -99,6 +99,7 @@ export class JarvisLiveClient {
 
     const myConnSeq = ++this.connSeq;
     this.activePersona = requestedPersona;
+    this.audioPlayer.setVoiceProfile(requestedPersona);
     this.setState('connecting');
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -151,6 +152,7 @@ export class JarvisLiveClient {
           this.activeModel = String(msg.model ?? '');
           if (typeof msg.persona === 'string' && msg.persona) {
             this.activePersona = msg.persona;
+            this.audioPlayer.setVoiceProfile(msg.persona);
           }
           this.setThinking(false);
           this.setState('connected', this.activeModel);
