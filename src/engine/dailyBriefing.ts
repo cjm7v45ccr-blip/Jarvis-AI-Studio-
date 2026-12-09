@@ -189,6 +189,23 @@ class DailyBriefingEngine {
     return this.location || this.coords?.label || '';
   }
 
+  public getCoords(): { lat: number; lon: number; label: string } | null {
+    return this.coords ? { ...this.coords } : null;
+  }
+
+  private notifyLocationChanged(): void {
+    try {
+      window.dispatchEvent(
+        new CustomEvent('jarvis-settings-location-changed', {
+          detail: {
+            location: this.getLocation(),
+            coords: this.coords ? { ...this.coords } : null,
+          },
+        })
+      );
+    } catch {}
+  }
+
   public setLocation(loc: string): void {
     const clean = loc.trim();
     this.location = clean;
@@ -201,15 +218,19 @@ class DailyBriefingEngine {
       }
       localStorage.removeItem(WEATHER_COORDS_KEY);
     } catch {}
+    this.notifyLocationChanged();
   }
 
-  public setCoords(lat: number, lon: number, label: string): void {
+  public setCoords(lat: number, lon: number, label: string, silent = false): void {
     this.coords = { lat, lon, label };
     this.location = label;
     try {
       localStorage.setItem(WEATHER_COORDS_KEY, JSON.stringify(this.coords));
       localStorage.setItem(WEATHER_LOC_KEY, label);
     } catch {}
+    if (!silent) {
+      this.notifyLocationChanged();
+    }
   }
 
   private getTodayDateKey(): string {

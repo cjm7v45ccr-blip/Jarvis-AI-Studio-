@@ -36,6 +36,7 @@ import {
   Fuel,
   Globe,
   HeartPulse,
+  Home,
   Hotel,
   Layers,
   Loader2,
@@ -63,6 +64,7 @@ import {
   X,
 } from 'lucide-react';
 import { HUD_THEMES, type HudPersona } from '../engine/hudTheme';
+import { dailyBriefingEngine } from '../engine/dailyBriefing';
 import {
   calculatePolylineDistanceMeters,
   subscribeMapsCommands,
@@ -442,19 +444,26 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
   const [globeMode, setGlobeMode] = useState(false);
   const [layerMenuOpen, setLayerMenuOpen] = useState(false);
 
+  const initialSavedCoords = useMemo(() => dailyBriefingEngine.getCoords(), []);
+  const [settingsHome, setSettingsHome] = useState<{
+    label: string;
+    lat: number;
+    lon: number;
+  } | null>(() => initialSavedCoords);
+
   const [mapCenter, setMapCenter] = useState<{
     lat: number;
     lon: number;
     zoom: number;
     pitch: number;
     bearing: number;
-  }>({
-    lat: 37.7918,
-    lon: -122.3982,
-    zoom: 14.6,
-    pitch: 52,
-    bearing: -20,
-  });
+  }>(() => ({
+    lat: initialSavedCoords?.lat ?? 37.7918,
+    lon: initialSavedCoords?.lon ?? -122.3982,
+    zoom: initialSavedCoords ? 13.4 : 14.6,
+    pitch: 50,
+    bearing: -16,
+  }));
 
   // Search & Instant Autocomplete
   const [searchQuery, setSearchQuery] = useState('');
@@ -985,13 +994,14 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
 
     let map: MapLibreMap;
     try {
+      const startCoords = dailyBriefingEngine.getCoords();
       map = new MapLibreMap({
         container: el,
         style: buildMapStyle('dark', true),
-        center: [-122.3982, 37.7918],
-        zoom: 14.6,
-        pitch: 52,
-        bearing: -20,
+        center: [startCoords?.lon ?? -122.3982, startCoords?.lat ?? 37.7918],
+        zoom: startCoords ? 13.4 : 14.6,
+        pitch: 50,
+        bearing: -16,
         minZoom: 1.5,
         maxZoom: 19,
         maxPitch: 72,
@@ -1010,7 +1020,7 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     };
 
     const syncCameraState = () => {
-      const c = map.getCenter();
+      const c = map.getCenter().wrap();
       setMapCenter({
         lat: c.lat,
         lon: c.lng,
@@ -1023,6 +1033,9 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     map.on('style.load', onStyleLoad);
     map.on('load', onStyleLoad);
     map.on('moveend', syncCameraState);
+    map.on('error', () => {
+      // Absorb transient tile/network errors so Maps never breaks the host app
+    });
     map.on('rotate', () => {
       setMapCenter((prev) => ({ ...prev, bearing: map.getBearing() }));
     });
@@ -2300,10 +2313,92 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
     return `${Math.round(liveIntel.tempC)}°C`;
   }, [liveIntel, useFahrenheit]);
 
+  // Sync map camera with the General Location configured in Settings (on open & live updates)
+  const syncToSettingsLocation = useCallback(
+    async (flyOnResolve = true) => {
+      const savedCoords = dailyBriefingEngine.getCoords();
+      const savedLabel = dailyBriefingEngine.getLocation().trim();
+      if (savedCoords) {
+        setSettingsHome(savedCoords);
+        if (flyOnResolve && mapRef.current) {
+          flyToPlace(savedCoords.lat, savedCoords.lon, 13.4, { pitch: 50, duration: 1100 });
+        }
+        return;
+      }
+      if (!savedLabel || savedLabel.toLowerCase() === 'unset') {
+        setSettingsHome(null);
+        return;
+      }
+      // If user typed raw "lat, lon"
+      const coordMatch = savedLabel.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+      if (coordMatch) {
+        const lat = Number(coordMatch[1]);
+        const lon = Number(coordMatch[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+          const home = { lat, lon, label: savedLabel };
+          setSettingsHome(home);
+          if (flyOnResolve && mapRef.current) {
+            flyToPlace(lat, lon, 13.4, { pitch: 50, duration: 1100 });
+          }
+          return;
+        }
+      }
+      try {
+        const resp = await fetch(
+          `/api/maps/autocomplete?q=${encodeURIComponent(savedLabel)}&limit=1`
+        );
+        let top: MapPlace | null = null;
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data?.ok && Array.isArray(data.results) && data.results.length > 0) {
+            top = data.results[0] as MapPlace;
+          }
+        }
+        if (!top) {
+          const fallbackResp = await fetch(
+            `/api/maps/search?q=${encodeURIComponent(savedLabel)}&limit=1`
+          );
+          if (fallbackResp.ok) {
+            const fbData = await fallbackResp.json();
+            if (fbData?.ok && Array.isArray(fbData.results) && fbData.results.length > 0) {
+              top = fbData.results[0] as MapPlace;
+            }
+          }
+        }
+        if (top && Number.isFinite(top.lat) && Number.isFinite(top.lon)) {
+          const home = { lat: top.lat, lon: top.lon, label: savedLabel };
+          setSettingsHome(home);
+          // Cache coordinates silently so subsequent opens are instant without re-geocoding
+          dailyBriefingEngine.setCoords(top.lat, top.lon, savedLabel, true);
+          if (flyOnResolve && mapRef.current) {
+            flyToPlace(top.lat, top.lon, 13.4, { pitch: 50, duration: 1200 });
+          }
+        }
+      } catch {
+        // ignore geocode failure gracefully
+      }
+    },
+    [flyToPlace]
+  );
+
+  useEffect(() => {
+    if (!mapReady) return;
+    // If Settings has a text city/ZIP without cached coords yet, resolve & fly there immediately
+    if (!dailyBriefingEngine.getCoords() && dailyBriefingEngine.getLocation().trim()) {
+      void syncToSettingsLocation(true);
+    }
+    const onSettingsLocationChanged = () => {
+      void syncToSettingsLocation(true);
+    };
+    window.addEventListener('jarvis-settings-location-changed', onSettingsLocationChanged);
+    return () =>
+      window.removeEventListener('jarvis-settings-location-changed', onSettingsLocationChanged);
+  }, [mapReady, syncToSettingsLocation]);
+
   const isTilted3D = mapCenter.pitch > 20;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#03060c] select-none">
+    <div className="relative z-0 isolate h-full w-full overflow-hidden bg-[#03060c] select-none">
       {/* Full-Bleed 60fps WebGL 3D MapLibre Canvas */}
       <div
         ref={mapContainerRef}
@@ -3814,14 +3909,29 @@ export function MapsStage({ persona, onSaveTripToVault, onAskAboutPlace }: MapsS
           </button>
         </div>
 
+        {/* Settings General Location Home Button */}
+        {settingsHome && (
+          <button
+            type="button"
+            onClick={() =>
+              flyToPlace(settingsHome.lat, settingsHome.lon, 13.4, { pitch: 50, duration: 1100 })
+            }
+            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/[0.11] bg-[#050A13]/92 text-[#DCE8F6] backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.7)] transition-all hover:border-[var(--hud-accent)]/45 hover:bg-[var(--hud-accent)]/14 hover:text-[var(--hud-accent)] active:scale-95 cursor-pointer"
+            title={`Jump to Settings location: ${settingsHome.label}`}
+            aria-label={`Jump to Settings location ${settingsHome.label}`}
+          >
+            <Home className="h-4 w-4" />
+          </button>
+        )}
+
         {/* Locate Me GPS Button */}
         <button
           type="button"
           onClick={() => handleLocateMe(false)}
           disabled={locating}
           className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/[0.11] bg-[#050A13]/92 text-[var(--hud-accent)] backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.7)] transition-all hover:border-[var(--hud-accent)]/45 hover:bg-[var(--hud-accent)]/14 active:scale-95 disabled:opacity-50 cursor-pointer"
-          title="Center on my location"
-          aria-label="Center on my location"
+          title="Center on my GPS location"
+          aria-label="Center on my GPS location"
         >
           {locating ? (
             <Loader2 className="h-4 w-4 animate-spin" />

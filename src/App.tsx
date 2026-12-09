@@ -4077,7 +4077,7 @@ export default function App() {
         }}
       >
         {/* Active Stage */}
-        <main ref={mainWorkspaceRef} className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <main ref={mainWorkspaceRef} className="relative z-0 isolate flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* 60fps Holographic Live Helmet Visor HUD Overlay */}
           <LiveVisorHud
             enabled={visorIntensity !== 'off'}
