@@ -139,6 +139,7 @@ export interface ChatThread {
 export interface ChatMessage {
   id: string;
   role: 'user' | 'jarvis' | 'system';
+  persona?: string;
   text: string;
   source: 'voice' | 'text' | 'agent' | 'workshop';
   sourceIds?: string[];

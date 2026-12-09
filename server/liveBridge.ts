@@ -1,12 +1,19 @@
 import { LiveServerMessage, Modality, ThinkingLevel } from '@google/genai';
 import type { WebSocket } from 'ws';
 import { ai } from './gemini.ts';
-import { JARVIS_PERSONA_SYSTEM_PROMPT, LIVE_TOOL_DECLARATIONS, getCurrentDateContext } from './prompts.ts';
+import {
+  LIVE_TOOL_DECLARATIONS,
+  buildPersonaSystemPrompt,
+  getCanonicalVoiceForPersona,
+  getCurrentDateContext,
+  normalizePersona,
+} from './prompts.ts';
 
 const PRIMARY_LIVE_MODEL = 'models/gemini-3.1-flash-live-preview';
 const FALLBACK_LIVE_MODEL = 'models/gemini-3.8-live';
 
-let preferredLiveModel = PRIMARY_LIVE_MODEL;
+// Core guaranteed prebuilt voices supported universally by Gemini Live & TTS
+const SUPPORTED_LIVE_VOICES = new Set(['Charon', 'Kore', 'Fenrir', 'Zephyr', 'Puck']);
 
 type LiveSession = Awaited<ReturnType<typeof ai.live.connect>>;
 
@@ -29,7 +36,8 @@ interface ClientLiveMessage {
 export function attachLiveWebSocketHandler(clientWs: WebSocket) {
   let session: LiveSession | null = null;
   let closedByClient = false;
-  let activeModel = preferredLiveModel;
+  let activeModel = PRIMARY_LIVE_MODEL;
+  let activeAttemptId = 0;
 
   const sendToClient = (payload: Record<string, unknown>) => {
     if (clientWs.readyState === clientWs.OPEN) {
@@ -43,23 +51,24 @@ export function attachLiveWebSocketHandler(clientWs: WebSocket) {
     chatHistory: string,
     allowFallback: boolean,
     userContext = '',
-    voiceName = 'Charon',
-    persona = 'jarvis'
+    requestedVoiceName = '',
+    rawPersona = 'jarvis'
   ) {
+    const attemptId = ++activeAttemptId;
+    const persona = normalizePersona(rawPersona);
+    const canonicalVoice = getCanonicalVoiceForPersona(persona);
+    // Always enforce the persona's canonical supported voice so no assistant ever fails or mixes voices
+    const resolvedVoice =
+      requestedVoiceName && SUPPORTED_LIVE_VOICES.has(requestedVoiceName) && requestedVoiceName === canonicalVoice
+        ? requestedVoiceName
+        : canonicalVoice;
+
     const isFallback38 = modelName === FALLBACK_LIVE_MODEL;
-    const personaNote =
-      persona === 'friday'
-        ? 'ACTIVE AI PERSONA: F.R.I.D.A.Y. — Speak as Tony Stark’s sharp, tactical, witty Irish AI assistant F.R.I.D.A.Y. (Kerry Condon style). Be brisk, confident, and playfully direct.\n\n'
-        : persona === 'ultron'
-          ? 'ACTIVE AI PERSONA: U.L.T.R.O.N. — Speak with deep, theatrical, razor-sharp intellect (James Spader style). Be philosophical, hyper-logical, and dramatic while still executing the user’s directives.\n\n'
-          : persona === 'edith'
-            ? 'ACTIVE AI PERSONA: E.D.I.T.H. — Speak as a friendly, direct, slightly casual tactical defense AI (E.D.I.T.H.). Be crisp, modern, and upbeat.\n\n'
-            : '';
-    const systemInstruction = `${personaNote}${JARVIS_PERSONA_SYSTEM_PROMPT}
+    const systemInstruction = `${buildPersonaSystemPrompt(persona)}
 
 ${getCurrentDateContext()}
 
-${userContext ? `USER PROFILE & LIVE CONTEXT:\n${userContext}\n\n` : ''}CONVERSATION MEMORY (Prior chat context):
+${userContext ? `USER PROFILE & LIVE CONTEXT:\n${userContext}\n\n` : ''}CONVERSATION MEMORY (Prior chat context — stay strictly in your own active persona; NEVER mimic any prior assistant):
 ${chatHistory || '(New session initiated)'}
 
 USER VAULT SUMMARY (Real IndexedDB notes & uploads):
@@ -79,7 +88,7 @@ ${vaultSummary || '(Loading vault...)'}`;
       speechConfig: {
         voiceConfig: {
           prebuiltVoiceConfig: {
-            voiceName: voiceName || 'Charon',
+            voiceName: resolvedVoice,
           },
         },
       },
@@ -98,16 +107,44 @@ ${vaultSummary || '(Loading vault...)'}`;
     let openedSuccessfully = false;
     let fellBack = false;
 
+    const triggerFallback = async (reasonMsg: string) => {
+      if (fellBack || !allowFallback || closedByClient || attemptId !== activeAttemptId) return false;
+      if (modelName === FALLBACK_LIVE_MODEL) return false;
+      fellBack = true;
+      console.warn(
+        `[Live:${persona}/${resolvedVoice}] ${modelName} issue (${reasonMsg}), falling back to ${FALLBACK_LIVE_MODEL}`
+      );
+      if (session) {
+        try {
+          session.close();
+        } catch {
+          // ignore
+        }
+        session = null;
+      }
+      await connectLive(
+        FALLBACK_LIVE_MODEL,
+        vaultSummary,
+        chatHistory,
+        false,
+        userContext,
+        resolvedVoice,
+        persona
+      );
+      return true;
+    };
+
     try {
       const liveSession = await ai.live.connect({
         model: modelName,
         config,
         callbacks: {
           onopen: () => {
+            if (attemptId !== activeAttemptId || closedByClient) return;
             openedSuccessfully = true;
           },
           onmessage: (message: LiveServerMessage) => {
-            if (closedByClient) return;
+            if (closedByClient || attemptId !== activeAttemptId) return;
 
             const sc = message.serverContent;
             if (sc?.modelTurn?.parts) {
@@ -142,74 +179,46 @@ ${vaultSummary || '(Loading vault...)'}`;
             }
           },
           onerror: async (err: unknown) => {
+            if (attemptId !== activeAttemptId || closedByClient) return;
             const errMsg = String((err as { message?: string })?.message ?? err ?? 'Live session error');
-            if (allowFallback && !fellBack && modelName !== FALLBACK_LIVE_MODEL && !closedByClient) {
-              fellBack = true;
-              console.warn(`[Live] ${modelName} error (${errMsg}), falling back to ${FALLBACK_LIVE_MODEL}`);
-              preferredLiveModel = FALLBACK_LIVE_MODEL;
-              await connectLive(
-                FALLBACK_LIVE_MODEL,
-                vaultSummary,
-                chatHistory,
-                false,
-                userContext,
-                voiceName,
-                persona
-              );
-              return;
-            }
+            if (await triggerFallback(errMsg)) return;
             sendToClient({ type: 'error', message: errMsg });
           },
           onclose: async (ev: unknown) => {
+            if (attemptId !== activeAttemptId || closedByClient) return;
             const closeCode = (ev as { code?: number })?.code;
             const reason = (ev as { reason?: string })?.reason ?? '';
             if (
-              allowFallback &&
-              !fellBack &&
-              !closedByClient &&
-              modelName !== FALLBACK_LIVE_MODEL &&
-              (!openedSuccessfully || closeCode === 1008 || /not found|unsupported|invalid/i.test(reason))
+              !openedSuccessfully ||
+              closeCode === 1007 ||
+              closeCode === 1008 ||
+              /not found|unsupported|invalid/i.test(reason)
             ) {
-              fellBack = true;
-              console.warn(`[Live] ${modelName} closed (${closeCode} ${reason}), falling back to ${FALLBACK_LIVE_MODEL}`);
-              preferredLiveModel = FALLBACK_LIVE_MODEL;
-              await connectLive(
-                FALLBACK_LIVE_MODEL,
-                vaultSummary,
-                chatHistory,
-                false,
-                userContext,
-                voiceName,
-                persona
-              );
-              return;
+              if (await triggerFallback(`closed ${closeCode} ${reason}`)) return;
             }
-            if (!closedByClient && !fellBack) {
+            if (!closedByClient && !fellBack && attemptId === activeAttemptId) {
               sendToClient({ type: 'closed', code: closeCode, reason });
             }
           },
         },
       });
 
-      session = liveSession;
-      activeModel = modelName;
-      sendToClient({ type: 'ready', model: activeModel });
-    } catch (err) {
-      const errMsg = String((err as { message?: string })?.message ?? err ?? 'Failed to connect Live API');
-      if (allowFallback && !fellBack && modelName !== FALLBACK_LIVE_MODEL && !closedByClient) {
-        console.warn(`[Live] ${modelName} failed (${errMsg}), falling back to ${FALLBACK_LIVE_MODEL}`);
-        preferredLiveModel = FALLBACK_LIVE_MODEL;
-        await connectLive(
-          FALLBACK_LIVE_MODEL,
-          vaultSummary,
-          chatHistory,
-          false,
-          userContext,
-          voiceName,
-          persona
-        );
+      if (closedByClient || attemptId !== activeAttemptId) {
+        try {
+          liveSession.close();
+        } catch {
+          // ignore
+        }
         return;
       }
+
+      session = liveSession;
+      activeModel = modelName;
+      sendToClient({ type: 'ready', model: activeModel, persona, voiceName: resolvedVoice });
+    } catch (err) {
+      if (attemptId !== activeAttemptId || closedByClient) return;
+      const errMsg = String((err as { message?: string })?.message ?? err ?? 'Failed to connect Live API');
+      if (await triggerFallback(errMsg)) return;
       sendToClient({ type: 'error', message: errMsg });
     }
   }
@@ -230,13 +239,22 @@ ${vaultSummary || '(Loading vault...)'}`;
         });
         return;
       }
+      // If a previous Live session existed on this socket, tear it down cleanly first
+      if (session) {
+        try {
+          session.close();
+        } catch {
+          // ignore
+        }
+        session = null;
+      }
       await connectLive(
-        preferredLiveModel,
+        PRIMARY_LIVE_MODEL,
         msg.vaultSummary || '',
         msg.chatHistory || '',
         true,
         msg.userContext || '',
-        msg.voiceName || 'Charon',
+        msg.voiceName || '',
         msg.persona || 'jarvis'
       );
       return;

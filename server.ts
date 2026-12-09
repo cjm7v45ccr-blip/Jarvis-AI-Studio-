@@ -134,7 +134,7 @@ async function startServer() {
     },
     ultron: {
       label: 'U.L.T.R.O.N.',
-      voiceName: 'Algenib',
+      voiceName: 'Fenrir',
       fallbackVoice: 'Fenrir',
       style: 'Deep, measured, cool, resonant synthetic voice with quiet gravitas and precision',
       personaBrief:
@@ -147,7 +147,7 @@ async function startServer() {
     },
     edith: {
       label: 'E.D.I.T.H.',
-      voiceName: 'Aoede',
+      voiceName: 'Zephyr',
       fallbackVoice: 'Zephyr',
       style: 'Clean, calm, modern, direct tactical AI assistant—clear and natural',
       personaBrief:
@@ -1514,7 +1514,7 @@ Visual requirements:
   // Fast text chat fallback (when Live mic is off) with tool calls
   app.post('/api/chat', async (req, res) => {
     try {
-      const { messages, vaultSummary, userContext, imageBase64, imageMimeType, toolResults, previousModelContent, toolHistory } =
+      const { messages, vaultSummary, userContext, persona, imageBase64, imageMimeType, toolResults, previousModelContent, toolHistory } =
         req.body ?? {};
       if (!Array.isArray(messages)) {
         res.status(400).json({ error: 'messages array is required' });
@@ -1524,6 +1524,7 @@ Visual requirements:
         messages,
         vaultSummary: String(vaultSummary ?? ''),
         userContext: userContext ? String(userContext) : undefined,
+        persona: persona ? String(persona) : undefined,
         imageBase64,
         imageMimeType,
         toolResults,
@@ -1541,12 +1542,17 @@ Visual requirements:
   // Strict JSON image pre-check (kind, title, spoken_line, bbox)
   app.post('/api/vision/precheck', async (req, res) => {
     try {
-      const { imageBase64, mimeType, hint } = req.body ?? {};
+      const { imageBase64, mimeType, hint, persona } = req.body ?? {};
       if (!imageBase64 || typeof imageBase64 !== 'string') {
         res.status(400).json({ error: 'imageBase64 is required' });
         return;
       }
-      const result = await runVisionPrecheck(imageBase64, mimeType || 'image/jpeg', hint || '');
+      const result = await runVisionPrecheck(
+        imageBase64,
+        mimeType || 'image/jpeg',
+        hint || '',
+        persona ? String(persona) : undefined
+      );
       res.json(result);
     } catch (err) {
       const message = String((err as { message?: string })?.message ?? err);
@@ -1580,7 +1586,7 @@ Visual requirements:
   // Multi-step autonomous agent planner step
   app.post('/api/agent/step', async (req, res) => {
     try {
-      const { goal, history, vaultSummary, stepIndex, maxSteps } = req.body ?? {};
+      const { goal, history, vaultSummary, stepIndex, maxSteps, persona } = req.body ?? {};
       if (!goal || !Array.isArray(history)) {
         res.status(400).json({ error: 'goal and history are required' });
         return;
@@ -1591,6 +1597,7 @@ Visual requirements:
         vaultSummary: String(vaultSummary ?? ''),
         stepIndex: Number(stepIndex ?? 0),
         maxSteps: Math.min(6, Math.max(1, Number(maxSteps ?? 6))),
+        persona: persona ? String(persona) : undefined,
       });
       res.json(result);
     } catch (err) {

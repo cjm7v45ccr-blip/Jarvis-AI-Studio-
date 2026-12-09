@@ -36,6 +36,8 @@ export class JarvisLiveClient {
   private callbacks: LiveClientCallbacks;
   private state: LiveConnectionState = 'disconnected';
   private activeModel = '';
+  private activePersona = 'jarvis';
+  private connSeq = 0;
   private liveTurnInFlight = false;
   private pendingSpokenQueue: string[] = [];
   private drainScheduled = false;
@@ -65,8 +67,16 @@ export class JarvisLiveClient {
     return this.activeModel;
   }
 
+  public getActivePersona(): string {
+    return this.activePersona;
+  }
+
   public getQueueLength(): number {
     return this.pendingSpokenQueue.length;
+  }
+
+  public isActiveOrConnecting(): boolean {
+    return this.state === 'connected' || this.state === 'connecting' || this.ws !== null;
   }
 
   public async connect(
@@ -75,9 +85,20 @@ export class JarvisLiveClient {
     chatHistory?: string,
     userContext?: string,
     voiceName?: string,
-    persona?: string
+    persona?: string,
+    forceReconnect = false
   ): Promise<void> {
-    if (this.state === 'connected' || this.state === 'connecting') return;
+    const requestedPersona = persona || 'jarvis';
+    if (this.state === 'connected' || this.state === 'connecting') {
+      if (!forceReconnect && requestedPersona === this.activePersona) {
+        return;
+      }
+      // Different persona or forced reconnect: cleanly tear down old socket first
+      this.disconnect(true);
+    }
+
+    const myConnSeq = ++this.connSeq;
+    this.activePersona = requestedPersona;
     this.setState('connecting');
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -88,11 +109,36 @@ export class JarvisLiveClient {
       this.ws = ws;
       let settled = false;
 
+      const isStale = () => myConnSeq !== this.connSeq || this.ws !== ws;
+
       ws.onopen = () => {
-        ws.send(JSON.stringify({ type: 'init', vaultSummary, chatHistory, userContext, voiceName, persona }));
+        if (isStale()) {
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+          return;
+        }
+        ws.send(
+          JSON.stringify({
+            type: 'init',
+            vaultSummary,
+            chatHistory,
+            userContext,
+            voiceName,
+            persona: requestedPersona,
+          })
+        );
       };
 
       ws.onmessage = async (event) => {
+        if (isStale()) return;
+
         let msg: Record<string, unknown>;
         try {
           msg = JSON.parse(String(event.data));
@@ -101,7 +147,11 @@ export class JarvisLiveClient {
         }
 
         if (msg.type === 'ready') {
+          if (isStale()) return;
           this.activeModel = String(msg.model ?? '');
+          if (typeof msg.persona === 'string' && msg.persona) {
+            this.activePersona = msg.persona;
+          }
           this.setThinking(false);
           this.setState('connected', this.activeModel);
 
@@ -113,6 +163,14 @@ export class JarvisLiveClient {
             }
           }
 
+          if (isStale()) {
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
+            return;
+          }
+
           if (!settled) {
             settled = true;
             resolve();
@@ -122,30 +180,35 @@ export class JarvisLiveClient {
         }
 
         if (msg.type === 'audio' && typeof msg.data === 'string') {
+          if (isStale()) return;
           this.setThinking(false);
           this.audioPlayer.enqueuePcm24kBase64(msg.data);
           return;
         }
 
         if (msg.type === 'inputTranscript' && typeof msg.text === 'string') {
+          if (isStale()) return;
           this.setThinking(true);
           this.callbacks.onInputTranscript(msg.text);
           return;
         }
 
         if (msg.type === 'outputTranscript' && typeof msg.text === 'string') {
+          if (isStale()) return;
           this.setThinking(false);
           this.callbacks.onOutputTranscript(msg.text);
           return;
         }
 
         if (msg.type === 'interrupted') {
+          if (isStale()) return;
           // Live detected user speech barge-in: immediately flush playback & clear pendingSpokenQueue
           this.interruptForUserAction();
           return;
         }
 
         if (msg.type === 'turnComplete') {
+          if (isStale()) return;
           this.setThinking(false);
           this.callbacks.onTurnComplete();
           this.tryDrainSpokenQueue();
@@ -153,15 +216,16 @@ export class JarvisLiveClient {
         }
 
         if (msg.type === 'toolCall' && Array.isArray(msg.functionCalls)) {
+          if (isStale()) return;
           const calls = msg.functionCalls as LiveToolCall[];
           this.setThinking(true);
           try {
             const functionResponses = await this.callbacks.onToolCall(calls);
-            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            if (!isStale() && this.ws && this.ws.readyState === WebSocket.OPEN) {
               this.ws.send(JSON.stringify({ type: 'toolResponse', functionResponses }));
             }
           } catch (err) {
-            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            if (!isStale() && this.ws && this.ws.readyState === WebSocket.OPEN) {
               this.ws.send(
                 JSON.stringify({
                   type: 'toolResponse',
@@ -178,6 +242,7 @@ export class JarvisLiveClient {
         }
 
         if (msg.type === 'error') {
+          if (isStale()) return;
           const errMsg = String(msg.message ?? 'Live session error');
           this.setState('error', this.activeModel, errMsg);
           if (!settled) {
@@ -188,11 +253,19 @@ export class JarvisLiveClient {
         }
 
         if (msg.type === 'closed') {
+          if (isStale()) return;
           this.disconnect(false);
         }
       };
 
       ws.onerror = () => {
+        if (isStale()) {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+          return;
+        }
         if (!settled) {
           settled = true;
           this.setState('error', this.activeModel, 'WebSocket connection error');
@@ -201,8 +274,19 @@ export class JarvisLiveClient {
       };
 
       ws.onclose = () => {
+        if (isStale()) {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+          return;
+        }
         if (this.state !== 'disconnected') {
           this.disconnect(false);
+        }
+        if (!settled) {
+          settled = true;
+          resolve();
         }
       };
     });
@@ -324,24 +408,31 @@ export class JarvisLiveClient {
   }
 
   public disconnect(sendCloseFrame = true) {
+    // Immediately invalidate any in-flight callbacks/audio from the previous WebSocket
+    this.connSeq++;
     this.mic.stop();
     this.audioPlayer.stopAndFlush();
     this.pendingSpokenQueue.length = 0;
     this.setThinking(false);
     if (this.ws) {
-      if (sendCloseFrame && this.ws.readyState === WebSocket.OPEN) {
+      const oldWs = this.ws;
+      this.ws = null;
+      oldWs.onopen = null;
+      oldWs.onmessage = null;
+      oldWs.onerror = null;
+      oldWs.onclose = null;
+      if (sendCloseFrame && oldWs.readyState === WebSocket.OPEN) {
         try {
-          this.ws.send(JSON.stringify({ type: 'close' }));
+          oldWs.send(JSON.stringify({ type: 'close' }));
         } catch {
           // ignore
         }
       }
       try {
-        this.ws.close();
+        oldWs.close();
       } catch {
         // ignore
       }
-      this.ws = null;
     }
     this.setState('disconnected');
   }

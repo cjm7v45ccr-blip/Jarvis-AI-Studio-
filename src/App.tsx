@@ -511,6 +511,11 @@ export default function App() {
   const visionRef = useRef<VisionCapture | null>(null);
   const liveClientRef = useRef<JarvisLiveClient | null>(null);
   const repairingPartsRef = useRef<Set<string>>(new Set());
+  const hudPersonaRef = useRef<HudPersona>(hudPersona);
+  hudPersonaRef.current = hudPersona;
+  const liveStateRef = useRef<LiveConnectionState>(liveState);
+  liveStateRef.current = liveState;
+  const personaSwitchSeqRef = useRef(0);
 
   const appendMessage = useCallback(
     (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => {
@@ -524,6 +529,7 @@ export default function App() {
         ...prev,
         {
           ...msg,
+          persona: msg.persona ?? (msg.role === 'jarvis' ? hudPersonaRef.current : undefined),
           id: `msg:${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           timestamp: Date.now(),
         },
@@ -929,7 +935,12 @@ export default function App() {
             const pcResp = await fetch('/api/vision/precheck', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ imageBase64: frame, mimeType: 'image/jpeg', hint: prompt }),
+              body: JSON.stringify({
+                imageBase64: frame,
+                mimeType: 'image/jpeg',
+                hint: prompt,
+                persona: hudPersonaRef.current,
+              }),
             });
             if (pcResp.ok) {
               const pc = (await pcResp.json()) as VisionPrecheckResult;
@@ -1734,17 +1745,24 @@ export default function App() {
   const launchAgentRun = useCallback(
     async (goal: string): Promise<AgentRunState> => {
       const innerCtx = makeToolContext(false);
-      const result = await runAutonomousAgentLoop(goal, innerCtx, (updated) => {
-        setAgentRuns((prev) => {
-          const idx = prev.findIndex((r) => r.id === updated.id);
-          if (idx >= 0) return prev.map((r, i) => (i === idx ? updated : r));
-          return [updated, ...prev];
-        });
-      });
+      const activePersona = hudPersonaRef.current;
+      const result = await runAutonomousAgentLoop(
+        goal,
+        innerCtx,
+        (updated) => {
+          setAgentRuns((prev) => {
+            const idx = prev.findIndex((r) => r.id === updated.id);
+            if (idx >= 0) return prev.map((r, i) => (i === idx ? updated : r));
+            return [updated, ...prev];
+          });
+        },
+        activePersona
+      );
 
       appendMessage({
         role: 'jarvis',
-        text: result.finalAnswer ?? 'Agent run complete, sir.',
+        persona: activePersona,
+        text: result.finalAnswer ?? 'Agent run complete.',
         source: 'agent',
         sourceIds: result.sourceIds,
       });
@@ -1794,7 +1812,7 @@ export default function App() {
             setActiveView('home');
           } else {
             const targetPersona = matchPersonaSwitchCommand(spoken);
-            if (targetPersona) {
+            if (targetPersona && targetPersona !== hudPersonaRef.current) {
               void switchAiPersonaRef.current(targetPersona);
             }
           }
@@ -1821,7 +1839,7 @@ export default function App() {
             setActiveView('home');
           } else {
             const targetPersona = matchPersonaSwitchCommand(spoken);
-            if (targetPersona) {
+            if (targetPersona && targetPersona !== hudPersonaRef.current) {
               void switchAiPersonaRef.current(targetPersona);
             }
           }
@@ -1917,8 +1935,16 @@ export default function App() {
     return client;
   }, [appendMessage]);
 
-  const hudPersonaRef = useRef<HudPersona>(hudPersona);
-  hudPersonaRef.current = hudPersona;
+  const buildLiveRecentHistory = useCallback((activePersona: HudPersona) => {
+    const activeTheme = getHudTheme(activePersona);
+    // Strict persona history isolation: only include user turns and turns from the ACTIVE assistant
+    // so a newly selected assistant never mimics a previous assistant's name, accent, or tone.
+    return messagesRef.current
+      .filter((m) => m.role === 'user' || (m.role === 'jarvis' && m.persona === activePersona))
+      .slice(-12)
+      .map((m) => `${m.role === 'user' ? 'User' : activeTheme.label}: ${m.text}`)
+      .join('\n');
+  }, []);
 
   const buildLiveUserContext = useCallback(() => {
     const ms = mediaControl.getState();
@@ -1938,8 +1964,22 @@ export default function App() {
 
   const switchAiPersona = useCallback(
     async (target: HudPersona) => {
+      const switchSeq = ++personaSwitchSeqRef.current;
       const nextTheme = getHudTheme(target);
       soundFx.play('repulsor');
+
+      // Stop any early boot audio immediately so the previous assistant never speaks over the new one
+      try {
+        (window as unknown as { __jarvisEarlyBoot?: { stop?: () => void } }).__jarvisEarlyBoot?.stop?.();
+      } catch {}
+
+      // Clear any half-accumulated transcripts from the outgoing assistant
+      liveInputAccRef.current = '';
+      liveOutputAccRef.current = '';
+      setLiveInputTranscript('');
+      setLiveOutputTranscript('');
+      isBootGreetingTurnRef.current = false;
+
       setHudPersona(target);
       hudPersonaRef.current = target;
       try {
@@ -1947,29 +1987,40 @@ export default function App() {
       } catch {}
 
       const client = liveClientRef.current;
-      if (client && client.isConnected()) {
+      if (!client) return;
+
+      const shouldReconnect = client.isActiveOrConnecting() || liveStateRef.current === 'error';
+      const shouldStartMic = client.mic.isActive() && !micMuted;
+
+      // Always flush any playing audio immediately
+      client.audioPlayer.stopAndFlush();
+
+      if (shouldReconnect) {
         client.disconnect(true);
-        await new Promise((r) => window.setTimeout(r, 140));
+        await new Promise((r) => window.setTimeout(r, 90));
+        if (personaSwitchSeqRef.current !== switchSeq) return;
+
         const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
-        const recentHistory = messagesRef.current
-          .slice(-12)
-          .map((m) => `${m.role === 'user' ? 'User' : nextTheme.label}: ${m.text}`)
-          .join('\n');
+        const recentHistory = buildLiveRecentHistory(target);
         try {
           await client.connect(
             vaultSummary,
-            true,
+            shouldStartMic,
             recentHistory,
             buildLiveUserContext(),
             nextTheme.voiceName,
-            target
+            target,
+            true
           );
+          if (personaSwitchSeqRef.current !== switchSeq) return;
           client.mic.setMuted(micMuted);
           client.audioPlayer.setMuted(speakerMuted);
-        } catch {}
+        } catch {
+          // surfaced via onStateChange
+        }
       }
     },
-    [buildLiveUserContext, micMuted, speakerMuted]
+    [buildLiveRecentHistory, buildLiveUserContext, micMuted, speakerMuted]
   );
 
   const switchAiPersonaRef = useRef(switchAiPersona);
@@ -1978,23 +2029,26 @@ export default function App() {
   const handleToggleLiveSession = async () => {
     const client = ensureLiveClient();
     if (liveState === 'connected' || liveState === 'connecting') {
+      personaSwitchSeqRef.current++;
       client.disconnect(true);
       return;
     }
+    const activePersona = hudPersonaRef.current;
+    const activeTheme = getHudTheme(activePersona);
+    const connectSeq = ++personaSwitchSeqRef.current;
     const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
-    const recentHistory = messagesRef.current
-      .slice(-12)
-      .map((m) => `${m.role === 'user' ? 'User' : hudTheme.label}: ${m.text}`)
-      .join('\n');
+    const recentHistory = buildLiveRecentHistory(activePersona);
     try {
       await client.connect(
         vaultSummary,
         true,
         recentHistory,
         buildLiveUserContext(),
-        hudTheme.voiceName,
-        hudPersona
+        activeTheme.voiceName,
+        activePersona,
+        true
       );
+      if (personaSwitchSeqRef.current !== connectSeq) return;
       client.mic.setMuted(micMuted);
       client.audioPlayer.setMuted(speakerMuted);
     } catch {
@@ -2014,21 +2068,23 @@ export default function App() {
     if (speakerMuted || urlMuted) return;
 
     const client = ensureLiveClient();
-    if (!client.isConnected()) {
+    const activePersona = hudPersonaRef.current;
+    const activeTheme = getHudTheme(activePersona);
+    if (!client.isConnected() || client.getActivePersona() !== activePersona) {
+      const connectSeq = ++personaSwitchSeqRef.current;
       const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
-      const recentHistory = messagesRef.current
-        .slice(-12)
-        .map((m) => `${m.role === 'user' ? 'User' : hudTheme.label}: ${m.text}`)
-        .join('\n');
+      const recentHistory = buildLiveRecentHistory(activePersona);
       try {
         await client.connect(
           vaultSummary,
           true,
           recentHistory,
           buildLiveUserContext(),
-          hudTheme.voiceName,
-          hudPersona
+          activeTheme.voiceName,
+          activePersona,
+          true
         );
+        if (personaSwitchSeqRef.current !== connectSeq) return;
         client.mic.setMuted(micMuted);
         client.audioPlayer.setMuted(speakerMuted);
       } catch {
@@ -2040,11 +2096,17 @@ export default function App() {
 
   // Mic button in CommandBar: connects Live if disconnected, activates mic if standby, or toggles mic mute
   const handleToggleVoiceOrMic = async () => {
-    if (liveState !== 'connected' && liveState !== 'connecting') {
+    const client = liveClientRef.current;
+    if (
+      (liveState !== 'connected' && liveState !== 'connecting') ||
+      (client && client.getActivePersona() !== hudPersonaRef.current)
+    ) {
+      if (client && client.isActiveOrConnecting()) {
+        client.disconnect(true);
+      }
       await handleToggleLiveSession();
       return;
     }
-    const client = liveClientRef.current;
     if (client && !client.mic.isActive()) {
       setMicMuted(false);
       client.setMicMuted(false);
@@ -2057,9 +2119,9 @@ export default function App() {
 
   const triggerLiveBootGreeting = useCallback(
     async (client: JarvisLiveClient, targetPersona: HudPersona) => {
-      if (bootGreetingSentRef.current) return;
+      if (bootGreetingSentRef.current || hudPersonaRef.current !== targetPersona) return;
       const theme = getHudTheme(targetPersona);
-      if (!client.isConnected()) {
+      if (!client.isConnected() || client.getActivePersona() !== targetPersona) {
         const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
         try {
           await client.connect(
@@ -2070,13 +2132,14 @@ export default function App() {
             theme.voiceName,
             targetPersona
           );
+          if (hudPersonaRef.current !== targetPersona) return;
           setMicMuted(true);
           client.audioPlayer.setMuted(speakerMuted);
         } catch {
           return;
         }
       }
-      if (bootGreetingSentRef.current) return;
+      if (bootGreetingSentRef.current || hudPersonaRef.current !== targetPersona) return;
       bootGreetingSentRef.current = true;
       isBootGreetingTurnRef.current = true;
       setBootGreetingSent(true);
@@ -2161,9 +2224,15 @@ export default function App() {
     // Warm-connect Live WebSocket silently in background while assistant entertains the user
     if (!speakerMuted && !urlMuted) {
       const client = ensureLiveClient();
+      const bootSwitchSeq = personaSwitchSeqRef.current;
 
       void (async () => {
-        if (!client.isConnected()) {
+        if (
+          !client.isActiveOrConnecting() &&
+          !cancelled &&
+          hudPersonaRef.current === activePersona &&
+          personaSwitchSeqRef.current === bootSwitchSeq
+        ) {
           const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
           try {
             await client.connect(
@@ -2174,7 +2243,11 @@ export default function App() {
               theme.voiceName,
               activePersona
             );
-            if (!cancelled) {
+            if (
+              !cancelled &&
+              hudPersonaRef.current === activePersona &&
+              personaSwitchSeqRef.current === bootSwitchSeq
+            ) {
               setMicMuted(true);
               client.audioPlayer.setMuted(false);
             }
@@ -2240,7 +2313,7 @@ export default function App() {
         void (async () => {
           const hour = new Date().getHours();
           const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
-          const nextClipKey = `jarvis_next_boot_voice_v2_${activePersona}`;
+          const nextClipKey = `jarvis_next_boot_voice_v3_${activePersona}`;
 
           let ttsPayload: {
             audioBase64: string;
@@ -2343,7 +2416,7 @@ export default function App() {
   useEffect(() => {
     if (isBooting || speakerMuted || urlMuted) return;
     let cancelled = false;
-    const nextClipKey = `jarvis_next_boot_voice_v2_${hudPersona}`;
+    const nextClipKey = `jarvis_next_boot_voice_v3_${hudPersona}`;
 
     const timerId = window.setTimeout(() => {
       void (async () => {
@@ -2531,7 +2604,11 @@ export default function App() {
       const resp = await fetch('/api/vision/precheck', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageBase64: frame, mimeType: 'image/jpeg' }),
+        body: JSON.stringify({
+          imageBase64: frame,
+          mimeType: 'image/jpeg',
+          persona: hudPersonaRef.current,
+        }),
       });
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
@@ -2681,8 +2758,15 @@ export default function App() {
     });
 
     const instantPersona = matchPersonaSwitchCommand(text);
-    if (instantPersona) {
+    if (instantPersona && instantPersona !== hudPersonaRef.current) {
+      const nextTheme = getHudTheme(instantPersona);
       void switchAiPersona(instantPersona);
+      appendMessage({
+        role: 'jarvis',
+        persona: instantPersona,
+        text: nextTheme.handoffGreeting,
+        source: 'text',
+      });
       return;
     }
 
@@ -3002,8 +3086,11 @@ export default function App() {
     setIsChatBusy(true);
     setActivityStatus('Analyzing request…');
     try {
+      const activePersona = hudPersonaRef.current;
+      // Strict persona isolation: only include user messages and assistant turns from the ACTIVE persona
+      // so switching assistants NEVER feeds another assistant's speech patterns as model turns.
       const historyForChat = messagesRef.current
-        .filter((m) => m.role === 'user' || m.role === 'jarvis')
+        .filter((m) => m.role === 'user' || (m.role === 'jarvis' && m.persona === activePersona))
         .slice(-10)
         .map((m) => {
           let textContent = m.text || '';
@@ -3060,6 +3147,7 @@ export default function App() {
           messages: historyForChat,
           vaultSummary,
           userContext,
+          persona: activePersona,
           imageBase64,
           imageMimeType: imageBase64 ? 'image/jpeg' : undefined,
         }),
@@ -3068,6 +3156,15 @@ export default function App() {
       if (!resp1.ok || turn1.error) {
         throw new Error(turn1.error || `HTTP ${resp1.status}`);
       }
+
+      const ackPrefix =
+        activePersona === 'friday'
+          ? 'On it, boss.'
+          : activePersona === 'ultron'
+            ? 'Done.'
+            : activePersona === 'edith'
+              ? 'Got it.'
+              : 'Right away, sir.';
 
       if (Array.isArray(turn1.functionCalls) && turn1.functionCalls.length > 0) {
         const fallbackDraw = parseUiDrawFromText(text);
@@ -3085,9 +3182,10 @@ export default function App() {
             .join(', ');
           appendMessage({
             role: 'jarvis',
+            persona: activePersona,
             text: labels
-              ? `Right away, sir. Circling ${labels} along your navigation sidebar now.`
-              : 'Right away, sir. Highlighting those interface controls now.',
+              ? `${ackPrefix} Circling ${labels} along your navigation sidebar now.`
+              : `${ackPrefix} Highlighting those interface controls now.`,
             source: 'text',
           });
           return;
@@ -3100,6 +3198,7 @@ export default function App() {
           {
             id: liveMsgId,
             role: 'jarvis',
+            persona: activePersona,
             text: '',
             source: 'text',
             agentSteps: [],
@@ -3181,6 +3280,7 @@ export default function App() {
               messages: historyForChat,
               vaultSummary,
               userContext,
+              persona: activePersona,
               toolHistory,
             }),
           });
@@ -3199,7 +3299,7 @@ export default function App() {
         );
         const replyText =
           finalTurnText ||
-          (onlyUiVisualCalls ? 'Right away, sir.' : receipts.map((r) => r.summary).join(' '));
+          (onlyUiVisualCalls ? ackPrefix : receipts.map((r) => r.summary).join(' '));
 
         const hadDrawCall = receipts.some((r) =>
           ['draw_on_ui', 'annotate_ui', 'highlight_ui', 'point_to_ui'].includes(r.tool)

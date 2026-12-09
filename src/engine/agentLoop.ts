@@ -24,7 +24,8 @@ interface PlannerResponse {
 export async function runAutonomousAgentLoop(
   goal: string,
   toolCtx: ToolExecutionContext,
-  onUpdate: (run: AgentRunState) => void
+  onUpdate: (run: AgentRunState) => void,
+  persona = 'jarvis'
 ): Promise<AgentRunState> {
   const run: AgentRunState = {
     id: `agent:${Date.now()}`,
@@ -58,6 +59,7 @@ export async function runAutonomousAgentLoop(
           vaultSummary,
           stepIndex: stepIdx,
           maxSteps: MAX_AGENT_STEPS,
+          persona,
         }),
       });
 
@@ -131,7 +133,7 @@ export async function runAutonomousAgentLoop(
 
       run.steps = [...run.steps, finalStep];
       run.status = 'completed';
-      run.finalAnswer = data.answer ?? 'Task complete, sir.';
+      run.finalAnswer = data.answer ?? 'Task complete.';
       run.spokenSummary = data.spokenSummary ?? run.finalAnswer.slice(0, 220);
       run.sourceIds = Array.from(collectedSourceIds);
       run.finishedAt = Date.now();
@@ -145,8 +147,8 @@ export async function runAutonomousAgentLoop(
     }
 
     run.status = 'completed';
-    run.finalAnswer = 'Completed all planned agent steps, sir.';
-    run.spokenSummary = 'I have completed the investigation across your vault, sir.';
+    run.finalAnswer = 'Completed all planned agent steps.';
+    run.spokenSummary = 'Investigation across your vault is complete.';
     run.sourceIds = Array.from(collectedSourceIds);
     run.finishedAt = Date.now();
     onUpdate({ ...run });
@@ -155,7 +157,7 @@ export async function runAutonomousAgentLoop(
     const errMsg = String((err as { message?: string })?.message ?? err);
     run.status = 'error';
     run.finalAnswer = `Agent halted: ${errMsg}`;
-    run.spokenSummary = `Apologies, sir — the autonomous task encountered an error: ${errMsg.slice(0, 120)}`;
+    run.spokenSummary = `The autonomous task encountered an error: ${errMsg.slice(0, 120)}`;
     run.finishedAt = Date.now();
     onUpdate({ ...run });
     return run;

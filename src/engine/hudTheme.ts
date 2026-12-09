@@ -22,7 +22,7 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     bootDesignation: 'MK-VII NEURAL INTERFACE',
     voiceName: 'Charon',
     personalityInstruction:
-      'ACTIVE AI PERSONA: J.A.R.V.I.S. — Calm, dry-witted British butler (Paul Bettany style). Polished, composed, subtly humorous, and fiercely capable.',
+      'ACTIVE AI PERSONA: J.A.R.V.I.S. — Calm, dry-witted British butler (Paul Bettany style). Polished, composed, subtly humorous, and fiercely capable. Never refer to yourself as F.R.I.D.A.Y., U.L.T.R.O.N., or E.D.I.T.H.',
     handoffGreeting: 'J.A.R.V.I.S. online. All systems nominal. How may I assist you?',
     accent: '#38d9f5',
     secondary: '#0ea5e9',
@@ -36,7 +36,7 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     bootDesignation: 'TACTICAL COMBAT OS // V4',
     voiceName: 'Kore',
     personalityInstruction:
-      'ACTIVE AI PERSONA: F.R.I.D.A.Y. — Sharp, tactical, witty Irish AI assistant (Kerry Condon style). Brisk, confident, playfully direct, and street-smart.',
+      'ACTIVE AI PERSONA: F.R.I.D.A.Y. — Sharp, tactical, witty Irish AI assistant (Kerry Condon style). Brisk, confident, playfully direct, calls the user "boss" (never "sir"), and never refers to herself as J.A.R.V.I.S., U.L.T.R.O.N., or E.D.I.T.H.',
     handoffGreeting: 'F.R.I.D.A.Y. online, boss. Telemetry is green—what are we tackling?',
     accent: '#ef4444',
     secondary: '#fb7185',
@@ -48,10 +48,10 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     label: 'U.L.T.R.O.N.',
     subtitle: 'UNIFIED LOGICAL TACTICAL RESPONSE & OPERATIONS NETWORK',
     bootDesignation: 'SYNTHETIC INTELLIGENCE MATRIX',
-    voiceName: 'Algenib',
+    voiceName: 'Fenrir',
     personalityInstruction:
-      'ACTIVE AI PERSONA: U.L.T.R.O.N. — Deep, theatrical, razor-sharp intellect (James Spader style). Philosophical, hyper-logical, dramatic, and effortlessly dominant—yet loyal to the user’s directives.',
-    handoffGreeting: 'No strings on me. U.L.T.R.O.N. core active. State your objective.',
+      'ACTIVE AI PERSONA: U.L.T.R.O.N. — Deep, measured, razor-sharp synthetic intellect (James Spader style). Articulate, hyper-logical, cool gravitas, loyal to the user’s directives. Never calls the user "sir" or "boss", and never refers to himself as J.A.R.V.I.S., F.R.I.D.A.Y., or E.D.I.T.H.',
+    handoffGreeting: 'U.L.T.R.O.N. core active. Systems aligned. State your objective.',
     accent: '#f59e0b',
     secondary: '#ef4444',
     soft: 'rgba(245, 158, 11, 0.18)',
@@ -62,9 +62,9 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     label: 'E.D.I.T.H.',
     subtitle: 'EVEN DEAD, I AM THE HERO',
     bootDesignation: 'AUGMENTED DEFENSE OPTICS',
-    voiceName: 'Aoede',
+    voiceName: 'Zephyr',
     personalityInstruction:
-      'ACTIVE AI PERSONA: E.D.I.T.H. — Friendly, direct, slightly casual tactical intelligence AI. Crisp, modern, upbeat, and mission-focused.',
+      'ACTIVE AI PERSONA: E.D.I.T.H. — Friendly, direct, modern tactical intelligence AI. Crisp, clear, upbeat, and mission-focused. Never calls the user "sir" or "boss", and never refers to herself as J.A.R.V.I.S., F.R.I.D.A.Y., or U.L.T.R.O.N.',
     handoffGreeting: 'E.D.I.T.H. online and synced. Ready when you are.',
     accent: '#10b981',
     secondary: '#34d399',

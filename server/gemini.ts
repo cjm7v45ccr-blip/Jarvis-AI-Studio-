@@ -1,11 +1,12 @@
 import { GoogleGenAI, ThinkingLevel, Type, Content, Part } from '@google/genai';
 import {
   AGENT_TOOL_DECLARATIONS,
-  JARVIS_PERSONA_SYSTEM_PROMPT,
   LIVE_TOOL_DECLARATIONS,
   VISUAL_PROMPT_INJECTION_RULE,
   WORKSHOP_SYSTEM_PROMPT,
+  buildPersonaSystemPrompt,
   getCurrentDateContext,
+  normalizePersona,
 } from './prompts.ts';
 
 export const ai = new GoogleGenAI({
@@ -108,6 +109,7 @@ export interface ChatTurnInput {
   messages: Array<{ role: 'user' | 'model'; text: string }>;
   vaultSummary: string;
   userContext?: string;
+  persona?: string;
   imageBase64?: string;
   imageMimeType?: string;
   toolResults?: Array<{ id?: string; name: string; response: Record<string, unknown> }>;
@@ -187,7 +189,7 @@ export async function runFastChatTurn(input: ChatTurnInput) {
     contents.push({ role: 'user', parts });
   }
 
-  const systemInstruction = `${JARVIS_PERSONA_SYSTEM_PROMPT}\n\n${getCurrentDateContext()}${input.userContext ? `\n\nUSER PROFILE & LIVE CONTEXT:\n${input.userContext}` : ''}\n\nCURRENT VAULT INDEX:\n${input.vaultSummary}`;
+  const systemInstruction = `${buildPersonaSystemPrompt(input.persona)}\n\n${getCurrentDateContext()}${input.userContext ? `\n\nUSER PROFILE & LIVE CONTEXT:\n${input.userContext}` : ''}\n\nCURRENT VAULT INDEX:\n${input.vaultSummary}`;
 
   const response = await generateWithFastModel({
     contents,
@@ -213,14 +215,28 @@ export async function runFastChatTurn(input: ChatTurnInput) {
   };
 }
 
-export async function runVisionPrecheck(imageBase64: string, mimeType = 'image/jpeg', hint = '') {
+export async function runVisionPrecheck(
+  imageBase64: string,
+  mimeType = 'image/jpeg',
+  hint = '',
+  rawPersona?: string
+) {
+  const persona = normalizePersona(rawPersona);
+  const spokenTone =
+    persona === 'friday'
+      ? 'one crisp, confident F.R.I.D.A.Y. tactical sentence (may use "boss", never "sir")'
+      : persona === 'ultron'
+        ? 'one measured, articulate U.L.T.R.O.N. sentence with cool gravitas (never "sir" or "boss")'
+        : persona === 'edith'
+          ? 'one clear, modern E.D.I.T.H. tactical sentence (never "sir" or "boss")'
+          : 'one concise J.A.R.V.I.S. British butler sentence';
   const prompt = `${VISUAL_PROMPT_INJECTION_RULE}
 Inspect this image carefully and classify what is shown for a 3D Workshop & Personal Assistant.
 ${hint ? `User context: ${hint}` : ''}
 Return strict JSON matching the schema:
 - kind: "plan" (floorplan, schematic, blueprint, PCB layout, diagram), "object" (a distinct physical object, gadget, hardware, furniture), "scene" (a room, desk, environment, landscape), "page" (document, webpage, code, text notes), or "nothing" (blank/unusable).
 - title: concise 2-6 word label for what is shown.
-- spoken_line: one concise British butler sentence describing what you observe.
+- spoken_line: ${spokenTone} describing what you observe.
 - bbox: normalized bounding box (0 to 1000) of the main subject { x, y, w, h }.`;
 
   const response = await generateWithFastModel({
@@ -323,10 +339,12 @@ export interface AgentStepInput {
   vaultSummary: string;
   stepIndex: number;
   maxSteps: number;
+  persona?: string;
 }
 
 export async function runAgentPlannerStep(input: AgentStepInput) {
-  const systemInstruction = `${JARVIS_PERSONA_SYSTEM_PROMPT}
+  const persona = normalizePersona(input.persona);
+  const systemInstruction = `${buildPersonaSystemPrompt(persona)}
 
 ${getCurrentDateContext()}
 
@@ -336,7 +354,7 @@ AUTONOMOUS AGENT LOOP PROTOCOL (Step ${input.stepIndex + 1} of ${input.maxSteps}
 - NEVER claim you saved a note, analyzed a CSV, updated a task, or created a file unless you actually called the tool and observed { ok: true } in its receipt.
 - If the user's vault does not contain the requested information, say so candidly.
 - When you have verified all needed receipts and are ready to deliver the final answer (or if this is the final step), respond directly with a concise, clear final answer (no further tool calls).
-- Start your final answer with a short spoken summary in your dry British butler tone (1-2 sentences), followed by any structured details if helpful.
+- Start your final answer with a short spoken summary strictly in your active AI persona's voice (1-2 sentences), followed by any structured details if helpful.
 
 CURRENT VAULT INDEX:
 ${input.vaultSummary}`;
@@ -368,7 +386,15 @@ ${input.vaultSummary}`;
     };
   }
 
-  const finalText = (response.text ?? '').trim() || 'Task completed, sir.';
+  const defaultDoneLine =
+    persona === 'friday'
+      ? 'All done, boss.'
+      : persona === 'ultron'
+        ? 'Objective complete.'
+        : persona === 'edith'
+          ? 'Task complete.'
+          : 'Task completed, sir.';
+  const finalText = (response.text ?? '').trim() || defaultDoneLine;
   // Extract first 1-2 sentences for spokenSummary
   const sentences = finalText.replace(/\n+/g, ' ').match(/[^.!?]+[.!?]+/g);
   const spokenSummary = sentences ? sentences.slice(0, 2).join(' ').trim() : finalText.slice(0, 220);
