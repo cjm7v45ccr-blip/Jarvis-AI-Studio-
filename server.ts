@@ -32,7 +32,7 @@ import {
   streamCodeGeneration,
   streamWorkshopBuild,
 } from './server/gemini.ts';
-import { attachLiveWebSocketHandler } from './server/liveBridge.ts';
+import { attachLiveWebSocketHandler, synthesizeLiveBootAudio } from './server/liveBridge.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
@@ -165,10 +165,14 @@ async function startServer() {
     return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
   };
 
-  const generateFreshBootLine = async (
+  const synthesizeSingleBootClip = async (
     persona: string,
-    timeOfDay: 'morning' | 'afternoon' | 'evening'
-  ): Promise<string> => {
+    timeOfDay: 'morning' | 'afternoon' | 'evening',
+    customText?: string
+  ): Promise<{ entry: BootVoiceEntry | null; error?: string }> => {
+    if (!process.env.GEMINI_API_KEY) {
+      return { entry: null, error: 'GEMINI_API_KEY is not configured.' };
+    }
     const profile = BOOT_VOICE_PROFILES[persona] ?? BOOT_VOICE_PROFILES.jarvis;
     const recent = recentBootLines.get(persona) ?? [];
     const angle =
@@ -180,151 +184,43 @@ async function startServer() {
     });
 
     try {
-      const avoidBlock =
-        recent.length > 0
-          ? `\nDo NOT repeat or closely paraphrase any of these recent greetings:\n${recent.map((l) => `- ${l}`).join('\n')}`
-          : '';
-
-      const prompt = `${profile.personaBrief}
-Write ONE fresh, cinematic startup greeting as the workspace comes online.
-Context: ${dayName} ${timeOfDay} (${clockStr}).
-Tone focus: ${angle}.
-Strict rules:
-- 2 crisp, natural spoken sentences (16 to 28 words total).
-- Understated, smooth, intelligent, and grounded—like a real high-end film AI.
-- NO exclamation-heavy hype, NO cheesy jokes, NO forced slang, NO clichés (never say "awesome", "wild", "polishing holograms", "midnight oil", "strings", or "do try not to break anything").
-- Output ONLY the spoken words—no quotes, no stage directions, no brackets, no markdown.${avoidBlock}`;
-
-      const resp = await generateWithFastModel({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        config: {
-          temperature: 0.85,
-          maxOutputTokens: 90,
-        },
-      });
-
-      const rawText = (resp.text ?? '')
-        .replace(/^["'“”]+|["'“”]+$/g, '')
-        .replace(/\*[^*]*\*/g, '')
-        .replace(/\[[^\]]*\]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      if (rawText.length >= 20 && rawText.length <= 240) {
-        const nextRecent = [...recent.slice(-7), rawText];
-        recentBootLines.set(persona, nextRecent);
-        return rawText;
-      }
-    } catch (err) {
-      console.warn(`[Boot Script Gen] Falling back to pool for ${persona}:`, String(err));
-    }
-
-    const fallback =
-      profile.fallbackLines[Math.floor(Math.random() * profile.fallbackLines.length)];
-    return fallback;
-  };
-
-  const synthesizeSingleBootClip = async (
-    persona: string,
-    timeOfDay: 'morning' | 'afternoon' | 'evening',
-    customText?: string
-  ): Promise<{ entry: BootVoiceEntry | null; error?: string }> => {
-    if (!process.env.GEMINI_API_KEY) {
-      return { entry: null, error: 'GEMINI_API_KEY is not configured.' };
-    }
-    const profile = BOOT_VOICE_PROFILES[persona] ?? BOOT_VOICE_PROFILES.jarvis;
-    const text =
-      typeof customText === 'string' && customText.trim().length > 0
-        ? customText.trim().slice(0, 280)
-        : await generateFreshBootLine(persona, timeOfDay);
-
-    const candidateVoices = Array.from(new Set([profile.voiceName, profile.fallbackVoice, 'Charon']));
-    let audioBase64 = '';
-    let mimeType = 'audio/wav';
-    let usedVoice = profile.voiceName;
-    let lastErr: unknown = null;
-
-    for (const candidateVoice of candidateVoices) {
-      try {
-        const response = await ai.models.generateContent({
-          model: 'gemini-3.8-flash-lite-tts',
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text,
-                  speechMetadata: {
-                    style: profile.style,
-                  },
-                } as any,
-              ],
-            },
-          ],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: candidateVoice },
-              },
-            },
-          },
-        });
-
-        const inline = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (inline?.data) {
-          audioBase64 = inline.data;
-          mimeType = inline.mimeType || 'audio/wav';
-          usedVoice = candidateVoice;
-          break;
-        }
-      } catch (err) {
-        lastErr = err;
-        try {
-          const plainResp = await ai.models.generateContent({
-            model: 'gemini-3.8-flash-lite-tts',
-            contents: [{ role: 'user', parts: [{ text }] }],
-            config: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: candidateVoice },
-                },
-              },
-            },
-          });
-          const plainInline = plainResp.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-          if (plainInline?.data) {
-            audioBase64 = plainInline.data;
-            mimeType = plainInline.mimeType || 'audio/wav';
-            usedVoice = candidateVoice;
-            break;
-          }
-        } catch (retryErr) {
-          lastErr = retryErr;
-          console.warn(`[Boot TTS] Voice ${candidateVoice} failed:`, String(retryErr));
-        }
-      }
-    }
-
-    if (!audioBase64) {
-      return {
-        entry: null,
-        error: `Boot speech synthesis failed: ${String(lastErr ?? 'Empty audio response')}`,
-      };
-    }
-
-    return {
-      entry: {
-        ts: Date.now(),
-        audioBase64,
-        mimeType,
-        text,
-        voiceName: usedVoice,
+      const liveClip = await synthesizeLiveBootAudio({
         persona,
         timeOfDay,
-      },
-    };
+        dayName,
+        clockStr,
+        angle,
+        recentLines: recent,
+        personaBrief: profile.personaBrief,
+        customText,
+      });
+
+      const spokenText =
+        liveClip.text ||
+        (typeof customText === 'string' && customText.trim()) ||
+        profile.fallbackLines[Math.floor(Math.random() * profile.fallbackLines.length)];
+
+      if (spokenText.length >= 12) {
+        recentBootLines.set(persona, [...recent.slice(-7), spokenText]);
+      }
+
+      return {
+        entry: {
+          ts: Date.now(),
+          audioBase64: liveClip.audioBase64,
+          mimeType: liveClip.mimeType,
+          text: spokenText,
+          voiceName: liveClip.voiceName,
+          persona,
+          timeOfDay,
+        },
+      };
+    } catch (err) {
+      return {
+        entry: null,
+        error: `Live boot speech synthesis failed: ${String(err)}`,
+      };
+    }
   };
 
   const replenishBootQueue = (

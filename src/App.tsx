@@ -2313,7 +2313,7 @@ export default function App() {
         void (async () => {
           const hour = new Date().getHours();
           const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
-          const nextClipKey = `jarvis_next_boot_voice_v3_${activePersona}`;
+          const nextClipKey = `jarvis_next_boot_voice_v4_${activePersona}`;
 
           let ttsPayload: {
             audioBase64: string;
@@ -2416,7 +2416,7 @@ export default function App() {
   useEffect(() => {
     if (isBooting || speakerMuted || urlMuted) return;
     let cancelled = false;
-    const nextClipKey = `jarvis_next_boot_voice_v3_${hudPersona}`;
+    const nextClipKey = `jarvis_next_boot_voice_v4_${hudPersona}`;
 
     const timerId = window.setTimeout(() => {
       void (async () => {
