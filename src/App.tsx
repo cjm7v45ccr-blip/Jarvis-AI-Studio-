@@ -2232,25 +2232,30 @@ export default function App() {
     };
 
     schedule(() => {
-      setBootProgress(38);
+      setBootProgress(26);
+      setBootStage('Optical Horizon');
+    }, 950);
+
+    schedule(() => {
+      setBootProgress(52);
       setBootStage('Materializing Core');
-    }, 680);
+    }, 2250);
 
     schedule(() => {
-      setBootProgress(68);
-      setBootStage('Syncing Neural Matrix');
-    }, 1680);
+      setBootProgress(78);
+      setBootStage('Synchronizing Neural Space');
+    }, 3850);
 
     schedule(() => {
-      setBootProgress(90);
+      setBootProgress(94);
       setBootStage('Calibrating Voice Link');
-    }, 2580);
+    }, 4950);
 
     schedule(() => {
       setBootProgress(100);
       setBootStage('Online');
       setBootTasksReady(true);
-    }, 3300);
+    }, 5800);
 
     // Warm-connect Live WebSocket silently in background while assistant entertains the user
     if (!speakerMuted && !urlMuted) {

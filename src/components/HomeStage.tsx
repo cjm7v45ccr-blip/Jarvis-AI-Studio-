@@ -175,22 +175,6 @@ export function HomeStage({
     return () => cancelAnimationFrame(raf);
   }, [getInputLevel, getOutputLevel]);
 
-  const rulerTicks = useMemo(() => {
-    return Array.from({ length: 60 }).map((_, i) => {
-      const rad = (i * 6 * Math.PI) / 180;
-      const isMajor = i % 5 === 0;
-      const r1 = isMajor ? 166 : 170;
-      const r2 = 176;
-      return {
-        x1: 200 + Math.cos(rad) * r1,
-        y1: 200 + Math.sin(rad) * r1,
-        x2: 200 + Math.cos(rad) * r2,
-        y2: 200 + Math.sin(rad) * r2,
-        isMajor,
-      };
-    });
-  }, []);
-
   const orbitActions = useMemo(
     () => [
       { id: 'galaxy', label: 'MEMORY', icon: Network, onClick: () => onNavigate('galaxy') },
@@ -649,203 +633,91 @@ export function HomeStage({
             background: `radial-gradient(circle at 65% 65%, ${hudAccentSoft} 0%, transparent 72%)`,
           }}
         />
-        {/* Holographic Stark Fiber-Optic Conduit Lines linking Core to Left & Right Wings */}
-        {!hasConversation && !coreOrbitOpen && isVisorActive && (
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 1200 700"
-            preserveAspectRatio="none"
-            className="hidden lg:block pointer-events-none absolute inset-0 h-full w-full z-[6]"
-          >
-            {/* Left Wing Upper & Lower Conduits */}
-            <path
-              d="M 468 232 L 368 232 L 328 202 L 260 202"
-              fill="none"
-              stroke={hudAccent}
-              strokeOpacity={isOverdrive ? 0.36 : 0.2}
-              strokeWidth={isOverdrive ? 1.4 : 1}
-            />
-            <path
-              d="M 468 232 L 368 232 L 328 202 L 260 202"
-              fill="none"
-              stroke={hudAccent}
-              strokeOpacity={isOverdrive ? 0.85 : 0.55}
-              strokeWidth={isOverdrive ? 1.6 : 1.2}
-              className={
-                isJarvisSpeaking || isThinking || isOverdrive
-                  ? 'jarvis-conduit-dash-fast'
-                  : 'jarvis-conduit-dash'
-              }
-            />
-            <path
-              d="M 476 266 L 382 266 L 336 336 L 260 336"
-              fill="none"
-              stroke={hudAccent}
-              strokeOpacity={isOverdrive ? 0.28 : 0.14}
-              strokeWidth="1"
-            />
-            <circle cx="328" cy="202" r="2.8" fill={hudAccent} fillOpacity={isOverdrive ? 0.9 : 0.6} />
-            <circle cx="336" cy="336" r="2.2" fill={hudAccent} fillOpacity={isOverdrive ? 0.75 : 0.45} />
-
-            {/* Right Wing Upper & Lower Conduits */}
-            <path
-              d="M 732 232 L 832 232 L 872 202 L 940 202"
-              fill="none"
-              stroke={hudAccent}
-              strokeOpacity={isOverdrive ? 0.36 : 0.2}
-              strokeWidth={isOverdrive ? 1.4 : 1}
-            />
-            <path
-              d="M 732 232 L 832 232 L 872 202 L 940 202"
-              fill="none"
-              stroke={hudAccent}
-              strokeOpacity={isOverdrive ? 0.85 : 0.55}
-              strokeWidth={isOverdrive ? 1.6 : 1.2}
-              className={
-                isJarvisSpeaking || isThinking || isOverdrive
-                  ? 'jarvis-conduit-dash-fast'
-                  : 'jarvis-conduit-dash'
-              }
-            />
-            <path
-              d="M 724 266 L 818 266 L 864 336 L 940 336"
-              fill="none"
-              stroke={hudAccent}
-              strokeOpacity={isOverdrive ? 0.28 : 0.14}
-              strokeWidth="1"
-            />
-            <circle cx="872" cy="202" r="2.8" fill={hudAccent} fillOpacity={isOverdrive ? 0.9 : 0.6} />
-            <circle cx="864" cy="336" r="2.2" fill={hudAccent} fillOpacity={isOverdrive ? 0.75 : 0.45} />
-          </svg>
-        )}
-
-        {/* Animated Concentric Tactical HUD Core + 20-Node Orbit centered on JarvisRing orb */}
+        {/* Modern Spatial Orbital Optics centered on JarvisRing orb */}
         {!hasConversation && (
           <>
             <div className="absolute left-1/2 top-[calc(36%-24px)] -translate-x-1/2 -translate-y-1/2 flex items-center justify-center z-[45] pointer-events-none">
               <div className="relative flex h-[340px] w-[340px] items-center justify-center">
-                {/* Audio-Reactive / Processing / Overdrive Expanding Shockwave Halo */}
+                {/* Soft Breathing Volumetric Aura */}
                 <motion.div
                   aria-hidden="true"
                   animate={
                     isJarvisSpeaking || isThinking || isOverdrive
-                      ? { scale: [0.86, 1.2, 1.28], opacity: [0.62, 0.18, 0] }
-                      : { scale: [0.96, 1.04, 0.96], opacity: [0.18, 0.34, 0.18] }
+                      ? { scale: [0.9, 1.18, 1.24], opacity: [0.45, 0.14, 0] }
+                      : { scale: [0.97, 1.03, 0.97], opacity: [0.12, 0.24, 0.12] }
                   }
                   transition={{
-                    duration: isJarvisSpeaking || isThinking ? 1.4 : isOverdrive ? 2.1 : 4.0,
+                    duration: isJarvisSpeaking || isThinking ? 1.6 : isOverdrive ? 2.4 : 4.6,
                     repeat: Infinity,
                     ease: 'easeOut',
                   }}
-                  className="pointer-events-none absolute inset-6 rounded-full border"
+                  className="pointer-events-none absolute inset-8 rounded-full border"
                   style={{
                     borderColor: hudAccent,
-                    boxShadow: `0 0 34px ${hudAccentGlow}, inset 0 0 26px ${hudAccentSoft}`,
+                    boxShadow: `0 0 42px ${hudAccentSoft}, inset 0 0 28px ${hudAccentSoft}`,
                   }}
                 />
-                {/* Secondary Offset Shockwave Ring when Speaking / Thinking / Overdrive */}
+                {/* Secondary Soft Vocal Ripple when Speaking / Thinking */}
                 {(isJarvisSpeaking || isThinking || isOverdrive) && (
                   <motion.div
                     aria-hidden="true"
-                    animate={{ scale: [0.84, 1.26], opacity: [0.46, 0] }}
+                    animate={{ scale: [0.88, 1.24], opacity: [0.32, 0] }}
                     transition={{
-                      duration: isJarvisSpeaking || isThinking ? 1.4 : 2.1,
-                      delay: 0.65,
+                      duration: isJarvisSpeaking || isThinking ? 1.6 : 2.4,
+                      delay: 0.72,
                       repeat: Infinity,
                       ease: 'easeOut',
                     }}
-                    className="pointer-events-none absolute inset-8 rounded-full border"
+                    className="pointer-events-none absolute inset-10 rounded-full border"
                     style={{ borderColor: hudAccent }}
                   />
                 )}
-                {/* Rotating Conic Radar Sweep */}
-                <div
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute inset-4 rounded-full transition-opacity duration-300 ${
-                    isOverdrive ? 'opacity-45' : 'opacity-30'
-                  }`}
-                  style={{
-                    background: `conic-gradient(from 0deg, transparent 0deg, ${hudAccent} 36deg, transparent 84deg)`,
-                    animation: `jarvis-spin-slow ${isThinking || isJarvisSpeaking ? '3.2s' : isOverdrive ? '5.2s' : '8.5s'} linear infinite`,
-                    maskImage: 'radial-gradient(circle, transparent 42%, black 66%, transparent 72%)',
-                    WebkitMaskImage: 'radial-gradient(circle, transparent 42%, black 66%, transparent 72%)',
-                  }}
-                />
+                {/* Whisper-Thin Modern Spatial Orbital Hairlines */}
                 <svg viewBox="0 0 400 400" className="pointer-events-none absolute inset-0 h-full w-full">
-                  {/* Cardinal Precision Azimuth Brackets + Overdrive Degree Markers */}
-                  <g opacity={isOverdrive ? '0.88' : '0.62'}>
-                    <line x1="200" y1="8" x2="200" y2="20" stroke={hudAccent} strokeWidth="1.7" />
-                    <line x1="200" y1="380" x2="200" y2="392" stroke={hudAccent} strokeWidth="1.7" />
-                    <line x1="8" y1="200" x2="20" y2="200" stroke={hudAccent} strokeWidth="1.7" />
-                    <line x1="380" y1="200" x2="392" y2="200" stroke={hudAccent} strokeWidth="1.7" />
-                    <path d="M 192 13 L 200 8 L 208 13" fill="none" stroke={hudAccent} strokeWidth="1.2" />
-                    <path d="M 192 387 L 200 392 L 208 387" fill="none" stroke={hudAccent} strokeWidth="1.2" />
-                    {isOverdrive && (
-                      <>
-                        <text x="200" y="34" textAnchor="middle" fill={hudAccent} fontSize="8" fontFamily="JetBrains Mono, monospace" opacity="0.8">000</text>
-                        <text x="366" y="203" textAnchor="middle" fill={hudAccent} fontSize="8" fontFamily="JetBrains Mono, monospace" opacity="0.8">090</text>
-                        <text x="200" y="372" textAnchor="middle" fill={hudAccent} fontSize="8" fontFamily="JetBrains Mono, monospace" opacity="0.8">180</text>
-                        <text x="34" y="203" textAnchor="middle" fill={hudAccent} fontSize="8" fontFamily="JetBrains Mono, monospace" opacity="0.8">270</text>
-                      </>
-                    )}
-                  </g>
-                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isOverdrive ? '36s' : '60s'} linear infinite` }}>
-                    {rulerTicks.map((t, idx) => (
-                      <line
-                        key={idx}
-                        x1={t.x1}
-                        y1={t.y1}
-                        x2={t.x2}
-                        y2={t.y2}
-                        stroke={hudAccent}
-                        strokeOpacity={t.isMajor ? (isOverdrive ? 0.78 : 0.6) : 0.24}
-                        strokeWidth={t.isMajor ? 1.5 : 1}
-                      />
-                    ))}
-                  </g>
-                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isOverdrive ? '18s' : '32s'} linear infinite` }}>
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isOverdrive ? '26s' : '44s'} linear infinite` }}>
                     <circle
                       cx="200"
                       cy="200"
-                      r="156"
+                      r="164"
                       fill="none"
-                      stroke={hudAccent}
-                      strokeOpacity={isOverdrive ? '0.68' : '0.52'}
-                      strokeWidth="2"
-                      strokeDasharray="68 22 18 22"
+                      stroke="rgba(255,255,255,0.12)"
+                      strokeWidth="0.75"
                     />
-                  </g>
-                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-reverse ${isOverdrive ? '12s' : '20s'} linear infinite` }}>
                     <circle
                       cx="200"
                       cy="200"
-                      r="132"
+                      r="164"
                       fill="none"
                       stroke={hudAccent}
-                      strokeOpacity={isOverdrive ? '0.52' : '0.36'}
-                      strokeWidth="1.4"
-                      strokeDasharray="40 18 10 18"
+                      strokeOpacity={isOverdrive ? '0.42' : '0.26'}
+                      strokeWidth="1"
+                      strokeDasharray="56 260"
+                      strokeLinecap="round"
                     />
+                    <circle cx="200" cy="36" r="2.2" fill="#FFFFFF" fillOpacity="0.82" />
                   </g>
-                  {/* 3rd High-Precision Inner Gyro Ring */}
-                  <g
-                    style={{
-                      transformOrigin: '200px 200px',
-                      animation: `jarvis-spin-slow ${isThinking || isJarvisSpeaking ? '8s' : '15s'} linear infinite`,
-                    }}
-                  >
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-reverse ${isOverdrive ? '18s' : '32s'} linear infinite` }}>
+                    <circle
+                      cx="200"
+                      cy="200"
+                      r="136"
+                      fill="none"
+                      stroke={hudAccent}
+                      strokeOpacity={isOverdrive ? '0.28' : '0.16'}
+                      strokeWidth="0.85"
+                    />
+                    <circle cx="336" cy="200" r="1.8" fill={hudAccent} fillOpacity="0.85" />
+                  </g>
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isThinking || isJarvisSpeaking ? '12s' : '22s'} linear infinite` }}>
                     <circle
                       cx="200"
                       cy="200"
                       r="112"
                       fill="none"
-                      stroke={hudAccent}
-                      strokeOpacity="0.26"
-                      strokeWidth="1"
-                      strokeDasharray="24 16 4 16"
+                      stroke="rgba(255,255,255,0.09)"
+                      strokeWidth="0.75"
+                      strokeDasharray="18 28"
                     />
-                    <circle cx="200" cy="88" r="2.2" fill={hudAccent} fillOpacity="0.85" />
-                    <circle cx="200" cy="312" r="2.2" fill={hudAccent} fillOpacity="0.55" />
                   </g>
                 </svg>
 

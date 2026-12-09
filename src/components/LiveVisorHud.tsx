@@ -37,15 +37,15 @@ interface HoloDust {
 }
 
 const VIEW_LABELS: Record<ActiveWorkspaceView, string> = {
-  home: 'MARK VII // CORE COMMAND',
-  galaxy: 'SYNAPTIC // KNOWLEDGE GALAXY',
-  workshop: 'FABRICATION // 3D WORKSHOP',
-  code: 'COMPILER // CODE STUDIO',
-  maps: 'GEO-NAV // OPENSTREETMAP',
-  hardware: 'TELEMETRY // HARDWARE & ROVER',
-  vault: 'ARCHIVE // VAULT CORE',
-  agent: 'DIRECTIVES // MISSION TASKS',
-  settings: 'KERNEL // SYSTEM CONFIG',
+  home: 'Workspace',
+  galaxy: 'Knowledge Galaxy',
+  workshop: '3D Workshop',
+  code: 'Code Studio',
+  maps: 'Maps',
+  hardware: 'Hardware',
+  vault: 'Vault',
+  agent: 'Tasks',
+  settings: 'Settings',
 };
 
 const COMPASS_LABELS: Record<number, string> = {
@@ -349,10 +349,10 @@ export function LiveVisorHud({
         ctx.restore();
       }
 
-      // 2. Top Precision 360° Azimuth Compass Tape (panning dynamically with cursor X)
+      // 2. Top Precision 360° Azimuth Compass Tape (Overdrive tactical mode only for a clean modern Standard view)
       const topY = 16;
       const rulerSpan = Math.min(540, width * 0.48);
-      if (rulerSpan > 200) {
+      if (st.isOverdrive && rulerSpan > 200) {
         const leftX = centerX - rulerSpan * 0.5;
         const rightX = centerX + rulerSpan * 0.5;
         const headingDeg = ((180 + pointerSmoothRef.current.x * 65 + (st.isOverdrive ? t * 4 : 0)) % 360 + 360) % 360;
@@ -431,20 +431,19 @@ export function LiveVisorHud({
         }
       }
 
-      // 3. Curved Helmet Visor Side Arcs + Animated Traveling Energy Pulses + Pitch Ladders
-      if (width >= 900 && height >= 460) {
+      // 3. Curved Helmet Visor Side Arcs + Pitch Ladders (Overdrive mode only — keeps Standard mode 2026 spatial & clean)
+      if (st.isOverdrive && width >= 900 && height >= 460) {
         const arcH = Math.min(460, height * 0.68);
         const arcTop = centerY - arcH * 0.5;
         const arcBottom = centerY + arcH * 0.5;
         const pitchShift = reducedMotion ? 0 : pointerSmoothRef.current.y * 22;
-        const visorAlpha = (isQuietView ? 0.24 : 0.48) * boost;
+        const visorAlpha = (isQuietView ? 0.22 : 0.42) * boost;
 
         for (const side of [-1, 1] as const) {
           const baseX = side === -1 ? 26 : width - 26;
           const curveBulge = side === -1 ? 8 : width - 8;
           const inward = side === -1 ? 1 : -1;
 
-          // Outer curved visor rail
           const arcGrad = ctx.createLinearGradient(0, arcTop, 0, arcBottom);
           arcGrad.addColorStop(0, rgba(0));
           arcGrad.addColorStop(0.2, rgba(visorAlpha * 0.65));
@@ -453,16 +452,15 @@ export function LiveVisorHud({
           arcGrad.addColorStop(1, rgba(0));
 
           ctx.strokeStyle = arcGrad;
-          ctx.lineWidth = st.isOverdrive ? 1.6 : 1.15;
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.moveTo(baseX, arcTop);
           ctx.quadraticCurveTo(curveBulge, centerY, baseX, arcBottom);
           ctx.stroke();
 
-          // Secondary inner dashed optical arc
           ctx.save();
           ctx.setLineDash([4, 10]);
-          ctx.strokeStyle = rgba(visorAlpha * 0.5);
+          ctx.strokeStyle = rgba(visorAlpha * 0.45);
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(baseX + inward * 8, arcTop + 36);
@@ -470,16 +468,15 @@ export function LiveVisorHud({
           ctx.stroke();
           ctx.restore();
 
-          // Traveling photon pulse gliding along the curved visor rail
           if (!reducedMotion) {
-            const pPhase = ((t * (st.isThinking ? 0.72 : 0.34) + (side === 1 ? 0.5 : 0)) % 1);
+            const pPhase = (t * (st.isThinking ? 0.72 : 0.34) + (side === 1 ? 0.5 : 0)) % 1;
             const u = pPhase;
             const px = (1 - u) * (1 - u) * baseX + 2 * (1 - u) * u * curveBulge + u * u * baseX;
             const py = (1 - u) * (1 - u) * arcTop + 2 * (1 - u) * u * centerY + u * u * arcBottom;
-            const pAlpha = Math.sin(u * Math.PI) * (st.isOverdrive ? 0.95 : 0.7);
+            const pAlpha = Math.sin(u * Math.PI) * 0.85;
             const pGlow = ctx.createRadialGradient(px, py, 0, px, py, 16);
             pGlow.addColorStop(0, whiteRgba(pAlpha));
-            pGlow.addColorStop(0.4, rgba(pAlpha * 0.75));
+            pGlow.addColorStop(0.4, rgba(pAlpha * 0.7));
             pGlow.addColorStop(1, rgba(0));
             ctx.fillStyle = pGlow;
             ctx.beginPath();
@@ -487,7 +484,6 @@ export function LiveVisorHud({
             ctx.fill();
           }
 
-          // Vertical pitch ladder ticks along side arc
           const ladderSteps = 14;
           const ladderH = Math.min(280, height * 0.38);
           const ladderTop = centerY - ladderH * 0.5;
@@ -500,8 +496,8 @@ export function LiveVisorHud({
             const isMajor = i % 2 === 0;
             const len = isCenter ? 14 : isMajor ? 9 : 4.5;
             const tickX = baseX - inward * 6;
-            ctx.strokeStyle = rgba((isCenter ? 0.8 : isMajor ? 0.46 : 0.22) * (0.3 + centerProx * 0.7) * boost);
-            ctx.lineWidth = isCenter ? 1.5 : 1;
+            ctx.strokeStyle = rgba((isCenter ? 0.72 : isMajor ? 0.42 : 0.2) * (0.3 + centerProx * 0.7) * boost);
+            ctx.lineWidth = isCenter ? 1.4 : 1;
             ctx.beginPath();
             ctx.moveTo(tickX, y);
             ctx.lineTo(tickX + inward * len, y);
@@ -510,46 +506,56 @@ export function LiveVisorHud({
         }
       }
 
-      // 4. Dual-Layer Audio-Reactive Plasma Horizon Equalizer (Bottom Visor Edge)
-      if (!reducedMotion && !isQuietView) {
-        const barCount = 48;
-        const span = Math.min(460, width * 0.42);
+      // 4. Modern 2026 Spatial Optical Horizon Wavefield (Bottom Edge — smooth Gaussian silk ribbons, zero retro equalizer bars)
+      if (!reducedMotion && !isQuietView && (st.isSpeaking || st.isThinking || st.isOverdrive || smoothLevel > 0.08)) {
+        const span = Math.min(440, width * 0.4);
         const startX = centerX - span * 0.5;
-        const baseY = height - 4;
-        const step = span / barCount;
+        const baseY = height - 6;
+        const samples = 72;
+        const energy = Math.min(
+          1,
+          (st.isSpeaking ? 0.45 : st.isThinking ? 0.28 : 0.08) + smoothLevel * 0.85
+        );
 
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.beginPath();
-        for (let i = 0; i < barCount; i++) {
-          const mirror = Math.abs(i - (barCount - 1) / 2) / ((barCount - 1) / 2);
-          const env = Math.pow(1 - mirror, 1.35);
-          const histIdx = Math.min(history.length - 1, Math.floor((1 - mirror) * (history.length - 1)));
-          const harmonic = 0.52 + 0.48 * Math.sin(t * 9.2 + i * 0.52) * Math.cos(t * 4.1 - i * 0.25);
-          const amplitude = (st.isOverdrive ? 32 : 22) * (st.isSpeaking ? 1.35 : st.isThinking ? 1.15 : 0.9);
-          const h = Math.max(2, history[histIdx] * amplitude * env * harmonic);
-          const x = startX + i * step;
 
-          const barAlpha = Math.min(0.92, (0.2 + smoothLevel * 0.72 * env) * boost);
-          ctx.fillStyle = rgba(barAlpha);
-          ctx.fillRect(x, baseY - h, Math.max(1.8, step * 0.48), h);
+        const strands = [
+          { freq: 0.028, speed: 3.1, amp: 11 * energy, width: 1.5, alpha: 0.52 * boost, white: false },
+          { freq: 0.044, speed: -2.2, amp: 6.5 * energy, width: 1.0, alpha: 0.36 * boost, white: true },
+        ];
 
-          // Glowing tip cap when energetic
-          if (h > 6) {
-            ctx.fillStyle = whiteRgba(barAlpha * 0.85);
-            ctx.fillRect(x, baseY - h - 1.5, Math.max(1.8, step * 0.48), 1.5);
+        for (const s of strands) {
+          const grad = ctx.createLinearGradient(startX, baseY, startX + span, baseY);
+          grad.addColorStop(0, 'rgba(255,255,255,0)');
+          grad.addColorStop(0.22, s.white ? whiteRgba(s.alpha * 0.55) : rgba(s.alpha * 0.65));
+          grad.addColorStop(0.5, s.white ? whiteRgba(s.alpha) : rgba(s.alpha));
+          grad.addColorStop(0.78, s.white ? whiteRgba(s.alpha * 0.55) : rgba(s.alpha * 0.65));
+          grad.addColorStop(1, 'rgba(255,255,255,0)');
+
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = s.width;
+          ctx.beginPath();
+          for (let i = 0; i <= samples; i++) {
+            const frac = i / samples;
+            const x = startX + frac * span;
+            const centered = (frac - 0.5) * 2;
+            const env = Math.exp(-(centered * centered) * 3.8);
+            const histIdx = Math.min(history.length - 1, Math.floor((1 - Math.abs(centered)) * (history.length - 1)));
+            const ripple =
+              Math.sin((x - centerX) * s.freq + t * s.speed) * 0.65 +
+              Math.cos((x - centerX) * s.freq * 1.7 - t * s.speed * 0.7) * 0.35;
+            const lift = (0.35 + history[histIdx] * 0.9) * s.amp * env;
+            const y = baseY - Math.max(0, Math.abs(ripple) * lift);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
           }
-
-          if (i === 0) ctx.moveTo(x, baseY - h - 3);
-          else ctx.lineTo(x, baseY - h - 3);
+          ctx.stroke();
         }
-        ctx.strokeStyle = rgba(0.28 * boost);
-        ctx.lineWidth = 1;
-        ctx.stroke();
         ctx.restore();
       }
 
-      // 5 & 6. Top-Most Viewport Cursor Optical Reticle + Stark Click Shockwaves (z-[9999] portal canvas)
+      // 5 & 6. Top-Most Viewport Cursor Optical Halo / Overdrive Targeting Reticle + Soft Click Ripples
       if (cursorCtx) {
         cursorCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         cursorCtx.clearRect(0, 0, vpWidth, vpHeight);
@@ -557,45 +563,52 @@ export function LiveVisorHud({
         if (!reducedMotion && cur.active) {
           const rx = cur.smoothX;
           const ry = cur.smoothY;
-          const baseR = (st.isOverdrive ? 19 : 14) + lockExpand * 8;
-          const rot = t * (lockExpand > 0.3 ? 1.9 : 0.55);
           const quietScale = isQuietView && lockExpand < 0.1 ? 0.55 : 1;
-          const reticleAlpha = (0.28 + lockExpand * 0.54) * (st.isOverdrive ? 1.2 : 1) * quietScale;
 
           cursorCtx.save();
           cursorCtx.translate(rx, ry);
 
-          // 4 Rotating Optical Lock Arcs
-          cursorCtx.rotate(rot);
-          cursorCtx.strokeStyle = rgba(reticleAlpha);
-          cursorCtx.lineWidth = 1.15 + lockExpand * 0.45;
-          for (let q = 0; q < 4; q++) {
-            const a0 = q * (Math.PI / 2) + 0.28;
-            const a1 = a0 + 0.65;
-            cursorCtx.beginPath();
-            cursorCtx.arc(0, 0, baseR, a0, a1);
-            cursorCtx.stroke();
-          }
-
-          // Precision Lock Brackets when hovering interactive UI
-          if (lockExpand > 0.08) {
-            cursorCtx.rotate(-rot * 2);
-            cursorCtx.strokeStyle = whiteRgba(lockExpand * 0.72);
-            cursorCtx.lineWidth = 1;
-            const tickInner = baseR + 2;
-            const tickOuter = baseR + 6;
+          if (st.isOverdrive) {
+            const baseR = 19 + lockExpand * 8;
+            const rot = t * (lockExpand > 0.3 ? 1.9 : 0.55);
+            const reticleAlpha = (0.28 + lockExpand * 0.5) * quietScale;
+            cursorCtx.rotate(rot);
+            cursorCtx.strokeStyle = rgba(reticleAlpha);
+            cursorCtx.lineWidth = 1.15 + lockExpand * 0.45;
             for (let q = 0; q < 4; q++) {
-              const a = q * (Math.PI / 2);
+              const a0 = q * (Math.PI / 2) + 0.28;
+              const a1 = a0 + 0.65;
               cursorCtx.beginPath();
-              cursorCtx.moveTo(Math.cos(a) * tickInner, Math.sin(a) * tickInner);
-              cursorCtx.lineTo(Math.cos(a) * tickOuter, Math.sin(a) * tickOuter);
+              cursorCtx.arc(0, 0, baseR, a0, a1);
               cursorCtx.stroke();
             }
+            if (lockExpand > 0.08) {
+              cursorCtx.rotate(-rot * 2);
+              cursorCtx.strokeStyle = whiteRgba(lockExpand * 0.65);
+              cursorCtx.lineWidth = 1;
+              const tickInner = baseR + 2;
+              const tickOuter = baseR + 6;
+              for (let q = 0; q < 4; q++) {
+                const a = q * (Math.PI / 2);
+                cursorCtx.beginPath();
+                cursorCtx.moveTo(Math.cos(a) * tickInner, Math.sin(a) * tickInner);
+                cursorCtx.lineTo(Math.cos(a) * tickOuter, Math.sin(a) * tickOuter);
+                cursorCtx.stroke();
+              }
+            }
+          } else if (lockExpand > 0.05) {
+            // Subtle modern spatial glass aura only on interactive hover in Standard mode
+            const haloR = 12 + lockExpand * 7;
+            cursorCtx.strokeStyle = whiteRgba(lockExpand * 0.22 * quietScale);
+            cursorCtx.lineWidth = 1;
+            cursorCtx.beginPath();
+            cursorCtx.arc(0, 0, haloR, 0, Math.PI * 2);
+            cursorCtx.stroke();
           }
           cursorCtx.restore();
         }
 
-        // Expanding Stark Click Shockwave Rings + Converging Lock Ticks
+        // Expanding Soft Click Ripple (plus Overdrive lock ticks when Overdrive is active)
         if (!reducedMotion && ripplesRef.current.length > 0) {
           cursorCtx.save();
           cursorCtx.globalCompositeOperation = 'lighter';
@@ -605,37 +618,35 @@ export function LiveVisorHud({
             if (progress >= 1) continue;
             remaining.push(rp);
             const ease = 1 - Math.pow(1 - progress, 3);
-            const radius = 8 + ease * 42;
-            const alpha = (1 - progress) * 0.72;
+            const radius = 6 + ease * (st.isOverdrive ? 40 : 28);
+            const alpha = (1 - progress) * (st.isOverdrive ? 0.68 : 0.34);
 
-            // Primary expanding wave
-            cursorCtx.strokeStyle = rgba(alpha);
-            cursorCtx.lineWidth = 1.5 * (1 - progress * 0.6);
+            cursorCtx.strokeStyle = st.isOverdrive ? rgba(alpha) : whiteRgba(alpha);
+            cursorCtx.lineWidth = 1.15 * (1 - progress * 0.5);
             cursorCtx.beginPath();
             cursorCtx.arc(rp.x, rp.y, radius, 0, Math.PI * 2);
             cursorCtx.stroke();
 
-            // Secondary inner sharp ring
-            if (progress < 0.7) {
-              const innerR = 4 + ease * 24;
-              cursorCtx.strokeStyle = whiteRgba((0.7 - progress) * 0.8);
-              cursorCtx.lineWidth = 1;
-              cursorCtx.beginPath();
-              cursorCtx.arc(rp.x, rp.y, innerR, 0, Math.PI * 2);
-              cursorCtx.stroke();
-            }
-
-            // 4 diagonal target-lock ticks
-            const tIn = radius - 4;
-            const tOut = radius + 5;
-            cursorCtx.strokeStyle = rgba(alpha * 0.9);
-            cursorCtx.lineWidth = 1.2;
-            for (let q = 0; q < 4; q++) {
-              const a = Math.PI / 4 + q * (Math.PI / 2);
-              cursorCtx.beginPath();
-              cursorCtx.moveTo(rp.x + Math.cos(a) * tIn, rp.y + Math.sin(a) * tIn);
-              cursorCtx.lineTo(rp.x + Math.cos(a) * tOut, rp.y + Math.sin(a) * tOut);
-              cursorCtx.stroke();
+            if (st.isOverdrive) {
+              if (progress < 0.7) {
+                const innerR = 4 + ease * 24;
+                cursorCtx.strokeStyle = whiteRgba((0.7 - progress) * 0.75);
+                cursorCtx.lineWidth = 1;
+                cursorCtx.beginPath();
+                cursorCtx.arc(rp.x, rp.y, innerR, 0, Math.PI * 2);
+                cursorCtx.stroke();
+              }
+              const tIn = radius - 4;
+              const tOut = radius + 5;
+              cursorCtx.strokeStyle = rgba(alpha * 0.85);
+              cursorCtx.lineWidth = 1.1;
+              for (let q = 0; q < 4; q++) {
+                const a = Math.PI / 4 + q * (Math.PI / 2);
+                cursorCtx.beginPath();
+                cursorCtx.moveTo(rp.x + Math.cos(a) * tIn, rp.y + Math.sin(a) * tIn);
+                cursorCtx.lineTo(rp.x + Math.cos(a) * tOut, rp.y + Math.sin(a) * tOut);
+                cursorCtx.stroke();
+              }
             }
           }
           ripplesRef.current = remaining;
@@ -686,61 +697,46 @@ export function LiveVisorHud({
       {/* 60fps Dynamic Mark VII Telemetry, Reticle & Spectrum Canvas */}
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
 
-      {/* Parallax Helmet Corner Optics & Precision Micro-Brackets */}
+      {/* Minimalist Spatial Optical Corner Hairlines (Subtle 2026 Viewfinder Precision) */}
       <div
         ref={parallaxRef}
         className="absolute inset-0 will-change-transform"
       >
-        {/* Top-Left Corner Optical Frame */}
         <svg
-          className={`absolute top-2.5 left-2.5 h-10 w-10 transition-opacity duration-300 ${
-            isOverdrive ? 'opacity-85' : 'opacity-55'
+          className={`absolute top-3 left-3 h-5 w-5 transition-opacity duration-300 ${
+            isOverdrive ? 'opacity-45' : 'opacity-20'
           }`}
-          viewBox="0 0 40 40"
+          viewBox="0 0 24 24"
           fill="none"
         >
-          <path d="M1 18V3a2 2 0 0 1 2-2h15" stroke={accent} strokeWidth="1.6" />
-          <path d="M7 1h8" stroke="#EAF7FF" strokeOpacity="0.65" strokeWidth="1" />
-          <path d="M1 24v5" stroke={accent} strokeOpacity="0.5" strokeWidth="1.2" />
-          <rect x="6" y="6" width="3" height="3" fill={accent} fillOpacity="0.6" />
+          <path d="M1 11V2a1 1 0 0 1 1-1h9" stroke="#FFFFFF" strokeWidth="1" />
         </svg>
-
-        {/* Top-Right Corner Optical Frame */}
         <svg
-          className={`absolute top-2.5 right-2.5 h-10 w-10 transition-opacity duration-300 ${
-            isOverdrive ? 'opacity-85' : 'opacity-55'
+          className={`absolute top-3 right-3 h-5 w-5 transition-opacity duration-300 ${
+            isOverdrive ? 'opacity-45' : 'opacity-20'
           }`}
-          viewBox="0 0 40 40"
+          viewBox="0 0 24 24"
           fill="none"
         >
-          <path d="M39 18V3a2 2 0 0 0-2-2H22" stroke={accent} strokeWidth="1.6" />
-          <path d="M25 1h8" stroke="#EAF7FF" strokeOpacity="0.65" strokeWidth="1" />
-          <path d="M39 24v5" stroke={accent} strokeOpacity="0.5" strokeWidth="1.2" />
-          <rect x="31" y="6" width="3" height="3" fill={accent} fillOpacity="0.6" />
+          <path d="M23 11V2a1 1 0 0 0-1-1h-9" stroke="#FFFFFF" strokeWidth="1" />
         </svg>
-
-        {/* Bottom-Left Corner Optical Frame */}
         <svg
-          className={`absolute bottom-2.5 left-2.5 h-10 w-10 transition-opacity duration-300 ${
-            isOverdrive ? 'opacity-80' : 'opacity-50'
+          className={`absolute bottom-3 left-3 h-5 w-5 transition-opacity duration-300 ${
+            isOverdrive ? 'opacity-45' : 'opacity-20'
           }`}
-          viewBox="0 0 40 40"
+          viewBox="0 0 24 24"
           fill="none"
         >
-          <path d="M1 22v15a2 2 0 0 0 2 2h15" stroke={accent} strokeWidth="1.6" />
-          <path d="M22 39h6" stroke={accent} strokeOpacity="0.45" strokeWidth="1.2" />
+          <path d="M1 13v9a1 1 0 0 0 1 1h9" stroke="#FFFFFF" strokeWidth="1" />
         </svg>
-
-        {/* Bottom-Right Corner Optical Frame */}
         <svg
-          className={`absolute bottom-2.5 right-2.5 h-10 w-10 transition-opacity duration-300 ${
-            isOverdrive ? 'opacity-80' : 'opacity-50'
+          className={`absolute bottom-3 right-3 h-5 w-5 transition-opacity duration-300 ${
+            isOverdrive ? 'opacity-45' : 'opacity-20'
           }`}
-          viewBox="0 0 40 40"
+          viewBox="0 0 24 24"
           fill="none"
         >
-          <path d="M39 22v15a2 2 0 0 1-2 2H22" stroke={accent} strokeWidth="1.6" />
-          <path d="M12 39h6" stroke={accent} strokeOpacity="0.45" strokeWidth="1.2" />
+          <path d="M23 13v9a1 1 0 0 1-1 1h-9" stroke="#FFFFFF" strokeWidth="1" />
         </svg>
       </div>
 

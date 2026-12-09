@@ -83,71 +83,37 @@
 }
 
 @layer components {
-  /* Unified Obsidian Glass Surface System */
+  /* 2026 Spatial Frosted Glass Surface System */
   .jarvis-glass {
-    background: linear-gradient(180deg, rgba(11, 18, 31, 0.84) 0%, rgba(7, 12, 22, 0.88) 100%);
-    border: 1px solid var(--border-hairline);
+    background: linear-gradient(180deg, rgba(13, 18, 28, 0.78) 0%, rgba(8, 12, 20, 0.86) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.085);
     box-shadow:
-      0 18px 44px -18px rgba(0, 0, 0, 0.72),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.055);
-    backdrop-filter: blur(18px);
+      0 22px 54px -22px rgba(0, 0, 0, 0.78),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+    backdrop-filter: blur(24px) saturate(135%);
   }
 
-  /* Mark VII Holographic HUD Plate with Illuminated Corner Brackets & Sheen */
-  /* Placed inside @layer components so Tailwind utilities (absolute, fixed, border-*, bg-*) always win cleanly */
+  /* Modern Spatial Liquid-Glass Plate (Refined Specular Top Edge, Zero 2013 Corner Brackets) */
   .jarvis-hud-plate {
     position: relative;
-    background: linear-gradient(155deg, rgba(11, 20, 36, 0.84) 0%, rgba(5, 10, 20, 0.9) 100%);
-    border: 1px solid color-mix(in srgb, var(--hud-accent) 20%, rgba(255, 255, 255, 0.08));
+    background: linear-gradient(165deg, rgba(16, 22, 34, 0.72) 0%, rgba(8, 12, 20, 0.84) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.09);
     box-shadow:
-      0 20px 50px -18px rgba(0, 0, 0, 0.82),
-      0 0 28px -14px var(--hud-accent-soft),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.075);
-    backdrop-filter: blur(18px);
-    transition: border-color 0.28s ease, box-shadow 0.28s ease;
+      0 24px 60px -22px rgba(0, 0, 0, 0.82),
+      0 0 0 0.5px rgba(255, 255, 255, 0.04),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.11);
+    backdrop-filter: blur(26px) saturate(140%);
+    transition: border-color 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 0.24s ease;
   }
 
   .jarvis-hud-plate:hover {
-    border-color: color-mix(in srgb, var(--hud-accent) 44%, rgba(255, 255, 255, 0.14));
+    border-color: color-mix(in srgb, var(--hud-accent) 34%, rgba(255, 255, 255, 0.15));
     box-shadow:
-      0 24px 56px -18px rgba(0, 0, 0, 0.86),
-      0 0 36px -10px var(--hud-accent-glow),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
-  }
-
-  .jarvis-hud-plate::before,
-  .jarvis-hud-plate::after {
-    content: '';
-    position: absolute;
-    width: 11px;
-    height: 11px;
-    pointer-events: none;
-    border-color: var(--hud-accent);
-    opacity: 0.65;
-    transition: opacity 0.25s ease, width 0.25s ease, height 0.25s ease;
-  }
-
-  .jarvis-hud-plate::before {
-    top: -1px;
-    left: -1px;
-    border-top: 1.5px solid var(--hud-accent);
-    border-left: 1.5px solid var(--hud-accent);
-    border-top-left-radius: 14px;
-  }
-
-  .jarvis-hud-plate::after {
-    bottom: -1px;
-    right: -1px;
-    border-bottom: 1.5px solid var(--hud-accent);
-    border-right: 1.5px solid var(--hud-accent);
-    border-bottom-right-radius: 14px;
-  }
-
-  .jarvis-hud-plate:hover::before,
-  .jarvis-hud-plate:hover::after {
-    opacity: 1;
-    width: 16px;
-    height: 16px;
+      0 28px 64px -20px rgba(0, 0, 0, 0.88),
+      0 0 34px -14px var(--hud-accent-soft),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.16);
   }
 }
 
