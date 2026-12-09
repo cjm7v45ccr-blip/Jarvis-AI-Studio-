@@ -58,8 +58,33 @@ class UserProfileEngine {
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.profile));
+      // Clear any prefetched boot clips so the updated profile takes effect immediately
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('jarvis_next_boot_voice_')) {
+          localStorage.removeItem(k);
+        }
+      }
     } catch {}
     return this.getProfile();
+  }
+
+  public getProfileHash(location?: string): string {
+    const p = this.profile;
+    const sigParts = [
+      p.preferredName.trim(),
+      p.role.trim(),
+      p.currentProjects.trim(),
+      p.interests.trim(),
+      p.communicationStyle,
+      location && location.trim() && location.trim() !== 'Unset' ? location.trim() : '',
+    ].filter(Boolean);
+    const sigStr = sigParts.join('|') || 'anon';
+    let h = 5381;
+    for (let i = 0; i < sigStr.length; i++) {
+      h = ((h << 5) + h + sigStr.charCodeAt(i)) >>> 0;
+    }
+    return h.toString(16);
   }
 
   public buildUserContextString(opts?: {

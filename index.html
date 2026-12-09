@@ -30,7 +30,78 @@
           var persona = ['jarvis', 'friday', 'ultron', 'edith'].indexOf(rawPersona) >= 0 ? rawPersona : 'jarvis';
           var hour = new Date().getHours();
           var timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
-          var nextClipKey = 'jarvis_next_boot_voice_v5_' + persona;
+
+          var ctxLines = [];
+          var sigParts = [];
+          try {
+            var profRaw = window.localStorage.getItem('jarvis_user_profile_v1');
+            if (profRaw) {
+              var prof = JSON.parse(profRaw);
+              if (prof && typeof prof === 'object') {
+                if (prof.preferredName && String(prof.preferredName).trim()) {
+                  var nm = String(prof.preferredName).trim();
+                  ctxLines.push('User Name: ' + nm);
+                  sigParts.push(nm);
+                }
+                if (prof.salutation && String(prof.salutation).trim()) {
+                  ctxLines.push('Preferred Address: ' + String(prof.salutation).trim());
+                }
+                if (prof.role && String(prof.role).trim()) {
+                  ctxLines.push('Role / Focus: ' + String(prof.role).trim());
+                  sigParts.push(String(prof.role).trim());
+                }
+                if (prof.currentProjects && String(prof.currentProjects).trim()) {
+                  ctxLines.push('Current Projects: ' + String(prof.currentProjects).trim());
+                  sigParts.push(String(prof.currentProjects).trim());
+                }
+                if (prof.interests && String(prof.interests).trim()) {
+                  ctxLines.push('Interests: ' + String(prof.interests).trim());
+                  sigParts.push(String(prof.interests).trim());
+                }
+                if (prof.communicationStyle) {
+                  ctxLines.push('Style: ' + String(prof.communicationStyle));
+                  sigParts.push(String(prof.communicationStyle));
+                }
+                if (prof.personalNotes && String(prof.personalNotes).trim()) {
+                  ctxLines.push('Personal Notes: ' + String(prof.personalNotes).trim().slice(0, 240));
+                }
+              }
+            }
+          } catch (e) {}
+          try {
+            var loc = window.localStorage.getItem('jarvis_weather_location');
+            if (loc && loc.trim() && loc.trim() !== 'Unset') {
+              ctxLines.push('Location: ' + loc.trim());
+              sigParts.push(loc.trim());
+            }
+          } catch (e) {}
+          try {
+            var evRaw = window.localStorage.getItem('jarvis_briefing_events');
+            if (evRaw) {
+              var evs = JSON.parse(evRaw);
+              if (Array.isArray(evs) && evs.length > 0) {
+                ctxLines.push('Upcoming Events: ' + evs.slice(0, 3).map(function (ev) { return (ev.date || '') + ' ' + (ev.title || ''); }).join(' | '));
+              }
+            }
+          } catch (e) {}
+          try {
+            var thRaw = window.localStorage.getItem('jarvis_threads_v1');
+            if (thRaw) {
+              var ths = JSON.parse(thRaw);
+              if (Array.isArray(ths) && ths.length > 0 && ths[0] && ths[0].title && ths[0].title !== 'New Session') {
+                ctxLines.push('Recent Conversation Topic: ' + String(ths[0].title).slice(0, 80));
+              }
+            }
+          } catch (e) {}
+
+          var userContext = ctxLines.join('\n');
+          var sigStr = sigParts.join('|') || 'anon';
+          var h = 5381;
+          for (var si = 0; si < sigStr.length; si++) {
+            h = ((h << 5) + h + sigStr.charCodeAt(si)) >>> 0;
+          }
+          var profileHash = h.toString(16);
+          var nextClipKey = 'jarvis_next_boot_voice_v6_' + persona + '_' + profileHash;
 
           var listeners = [];
           var currentUrl = null;
@@ -163,11 +234,16 @@
           if (prefetched) {
             startFromPayload(prefetched);
           } else {
-            // 2. Pop a brand-new live-improvised clip from the server's rolling queue while app bundles load
+            // 2. Pop a brand-new personalized live-improvised clip from the server while app bundles load
             fetch('/api/boot/speak', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ persona: persona, timeOfDay: timeOfDay }),
+              body: JSON.stringify({
+                persona: persona,
+                timeOfDay: timeOfDay,
+                userContext: userContext,
+                profileHash: profileHash,
+              }),
             })
               .then(function (r) { return r.ok ? r.json() : null; })
               .then(function (json) {

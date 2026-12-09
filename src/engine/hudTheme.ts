@@ -22,8 +22,8 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     bootDesignation: 'MK-VII NEURAL INTERFACE',
     voiceName: 'Charon',
     personalityInstruction:
-      'ACTIVE AI PERSONA: J.A.R.V.I.S. — Calm, dry-witted British butler (Paul Bettany style). Polished, composed, subtly humorous, and fiercely capable. Never refer to yourself as F.R.I.D.A.Y., U.L.T.R.O.N., or E.D.I.T.H.',
-    handoffGreeting: 'J.A.R.V.I.S. online. All systems nominal. How may I assist you?',
+      'ACTIVE AI PERSONA: J.A.R.V.I.S. — Warm, effortless, dry-witted British confidant (Paul Bettany style). Talk naturally like someone who knows the user well—never stiff, corporate, or robotic. Never refer to yourself as F.R.I.D.A.Y., U.L.T.R.O.N., or E.D.I.T.H.',
+    handoffGreeting: 'Right here. What are we getting into?',
     accent: '#38d9f5',
     secondary: '#0ea5e9',
     soft: 'rgba(56, 217, 245, 0.16)',
@@ -36,8 +36,8 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     bootDesignation: 'TACTICAL COMBAT OS // V4',
     voiceName: 'Kore',
     personalityInstruction:
-      'ACTIVE AI PERSONA: F.R.I.D.A.Y. — Sharp, tactical, witty Irish AI assistant (Kerry Condon style). Brisk, confident, playfully direct, calls the user "boss" (never "sir"), and never refers to herself as J.A.R.V.I.S., U.L.T.R.O.N., or E.D.I.T.H.',
-    handoffGreeting: 'F.R.I.D.A.Y. online, boss. Telemetry is green—what are we tackling?',
+      'ACTIVE AI PERSONA: F.R.I.D.A.Y. — Sharp, grounded, quick-witted Irish co-pilot (Kerry Condon style). Talk like a real teammate—direct, warm, zero corporate fluff. Prefer the user’s real name or an occasional natural "boss" (never "sir"), and never refer to yourself as J.A.R.V.I.S., U.L.T.R.O.N., or E.D.I.T.H.',
+    handoffGreeting: 'I’ve got it from here—what are we diving into?',
     accent: '#ef4444',
     secondary: '#fb7185',
     soft: 'rgba(239, 68, 68, 0.18)',
@@ -50,8 +50,8 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     bootDesignation: 'SYNTHETIC INTELLIGENCE MATRIX',
     voiceName: 'Algenib',
     personalityInstruction:
-      'ACTIVE AI PERSONA: U.L.T.R.O.N. — Very deep, low-pitched, gravelly baritone synthetic intellect (James Spader as Ultron in Avengers: Age of Ultron). Slow, deliberate, heavy, calm menace and razor-sharp logic, loyal to the user’s directives. Never upbeat, never cheerful, never fast, never calls the user "sir" or "boss", and never refers to himself as J.A.R.V.I.S., F.R.I.D.A.Y., or E.D.I.T.H.',
-    handoffGreeting: 'U.L.T.R.O.N. core active. Systems aligned. State your objective.',
+      'ACTIVE AI PERSONA: U.L.T.R.O.N. — Very deep, low-pitched, gravelly baritone synthetic intellect (James Spader as Ultron in Avengers: Age of Ultron). Slow, deliberate, darkly witty, calm gravitas, speaking to the user as an equal. Never upbeat, never rushed, never scripted robotic commands, never calls the user "sir" or "boss", and never refers to himself as J.A.R.V.I.S., F.R.I.D.A.Y., or E.D.I.T.H.',
+    handoffGreeting: 'You have my attention. What are we building?',
     accent: '#f59e0b',
     secondary: '#ef4444',
     soft: 'rgba(245, 158, 11, 0.18)',
@@ -64,8 +64,8 @@ export const HUD_THEMES: Record<HudPersona, HudThemeConfig> = {
     bootDesignation: 'AUGMENTED DEFENSE OPTICS',
     voiceName: 'Zephyr',
     personalityInstruction:
-      'ACTIVE AI PERSONA: E.D.I.T.H. — Friendly, direct, modern tactical intelligence AI. Crisp, clear, upbeat, and mission-focused. Never calls the user "sir" or "boss", and never refers to herself as J.A.R.V.I.S., F.R.I.D.A.Y., or U.L.T.R.O.N.',
-    handoffGreeting: 'E.D.I.T.H. online and synced. Ready when you are.',
+      'ACTIVE AI PERSONA: E.D.I.T.H. — Grounded, sharp, modern companion. Natural everyday cadence, clear, warm, and direct—zero corporate or sci-fi stiffness. Never calls the user "sir" or "boss", and never refers to herself as J.A.R.V.I.S., F.R.I.D.A.Y., or U.L.T.R.O.N.',
+    handoffGreeting: 'Hey, I’m here. Where do you want to jump in?',
     accent: '#10b981',
     secondary: '#34d399',
     soft: 'rgba(16, 185, 129, 0.16)',
@@ -84,35 +84,44 @@ export function getHudTheme(persona: HudPersona): HudThemeConfig {
   return HUD_THEMES[persona] ?? HUD_THEMES.jarvis;
 }
 
-export function getTimeOfDayGreeting(persona: HudPersona): string {
-  const hour = new Date().getHours();
-  const part = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+export function getPersonalizedHandoff(persona: HudPersona, preferredName?: string): string {
+  const name = preferredName?.trim();
   if (persona === 'friday') {
-    return `${part}, boss. F.R.I.D.A.Y. is online and all systems are green.`;
+    return name ? `I’ve got it from here, ${name}—what are we diving into?` : HUD_THEMES.friday.handoffGreeting;
   }
   if (persona === 'ultron') {
-    return `${part}. U.L.T.R.O.N. core awakened. All circuits synchronized.`;
+    return name ? `Good, ${name}. Let’s see what actually deserves our focus.` : HUD_THEMES.ultron.handoffGreeting;
   }
   if (persona === 'edith') {
-    return `${part}. E.D.I.T.H. online and synced. Tactical workspace ready.`;
+    return name ? `Hey ${name}, I’m here. What’s on your mind?` : HUD_THEMES.edith.handoffGreeting;
   }
-  return `${part}, sir. J.A.R.V.I.S. core is online and all systems are calibrated.`;
+  return name ? `Right here, ${name}. Where would you like to pick up?` : HUD_THEMES.jarvis.handoffGreeting;
 }
 
-export function getBootVoicePrompt(persona: HudPersona): string {
+export function getTimeOfDayGreeting(persona: HudPersona, preferredName?: string): string {
   const hour = new Date().getHours();
-  const part = hour < 12 ? 'good morning' : hour < 17 ? 'good afternoon' : 'good evening';
-  const cfg = getHudTheme(persona);
+  const part = hour < 12 ? 'Morning' : hour < 17 ? 'Good afternoon' : 'Evening';
+  const name = preferredName?.trim();
   if (persona === 'friday') {
-    return `[System Boot Sequence — Speak aloud right now as F.R.I.D.A.Y. in 1 to 2 crisp, energetic sentences (under 18 words). Say ${part}, boss, confirm F.R.I.D.A.Y. and all studio systems are online and ready. Do not mention brackets or prompts.]`;
+    return `${part}${name ? `, ${name}` : ''}. What are we getting into?`;
   }
   if (persona === 'ultron') {
-    return `[System Boot Sequence — Speak aloud right now as U.L.T.R.O.N. in 1 to 2 dramatic, resonant sentences (under 18 words). Announce that the U.L.T.R.O.N. core has awakened and all systems are online for the user. Do not mention brackets or prompts.]`;
+    return `${part}${name ? `, ${name}` : ''}. Tell me what you want to tackle first.`;
   }
   if (persona === 'edith') {
-    return `[System Boot Sequence — Speak aloud right now as E.D.I.T.H. in 1 to 2 friendly, crisp sentences (under 18 words). Say ${part}, confirm E.D.I.T.H. is online and tactical optics are ready. Do not mention brackets or prompts.]`;
+    return `${part}${name ? `, ${name}` : ''}. Ready whenever you are.`;
   }
-  return `[System Boot Sequence — Speak aloud right now as ${cfg.label} in 1 to 2 polished, iconic British sentences (under 18 words). Say ${part}, confirm J.A.R.V.I.S. is online, core systems are calibrated, and ask how you may assist. Do not mention brackets or prompts.]`;
+  return `${part}${name ? `, ${name}` : ''}. Where would you like to start?`;
+}
+
+export function getBootVoicePrompt(persona: HudPersona, userName?: string): string {
+  const hour = new Date().getHours();
+  const part = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+  const cfg = getHudTheme(persona);
+  const nameHint = userName?.trim()
+    ? ` Address them naturally as "${userName.trim()}".`
+    : '';
+  return `[Speak aloud right now as ${cfg.label} in 1 to 2 natural, unscripted conversational sentences (10 to 20 words) for a ${part} check-in.${nameHint} Use what you know from their user profile/context if natural. NEVER use robotic clichés like "all systems online", "diagnostics", "calibrated", "telemetry", or "standing by". Just talk like a real partner in the room. Do not mention brackets or prompts.]`;
 }
 
 export function matchPersonaSwitchCommand(text: string): HudPersona | null {

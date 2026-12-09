@@ -175,6 +175,22 @@ export function HomeStage({
     return () => cancelAnimationFrame(raf);
   }, [getInputLevel, getOutputLevel]);
 
+  const rulerTicks = useMemo(() => {
+    return Array.from({ length: 60 }).map((_, i) => {
+      const rad = (i * 6 * Math.PI) / 180;
+      const isMajor = i % 5 === 0;
+      const r1 = isMajor ? 166 : 170;
+      const r2 = 176;
+      return {
+        x1: 200 + Math.cos(rad) * r1,
+        y1: 200 + Math.sin(rad) * r1,
+        x2: 200 + Math.cos(rad) * r2,
+        y2: 200 + Math.sin(rad) * r2,
+        isMajor,
+      };
+    });
+  }, []);
+
   const orbitActions = useMemo(
     () => [
       { id: 'galaxy', label: 'MEMORY', icon: Network, onClick: () => onNavigate('galaxy') },
@@ -672,51 +688,93 @@ export function HomeStage({
                     style={{ borderColor: hudAccent }}
                   />
                 )}
-                {/* Whisper-Thin Modern Spatial Orbital Hairlines */}
-                <svg viewBox="0 0 400 400" className="pointer-events-none absolute inset-0 h-full w-full">
-                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isOverdrive ? '26s' : '44s'} linear infinite` }}>
+                {/* Iconic Segmented Holographic Dial Ring around JarvisRing */}
+                <svg viewBox="0 0 400 400" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
+                  {/* Cardinal Top & Bottom Alignment Arrows */}
+                  <g stroke={hudAccent} strokeOpacity="0.62" strokeWidth="1.25" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="200" y1="22" x2="200" y2="8" />
+                    <polyline points="195,14 200,8 205,14" />
+                    <line x1="200" y1="378" x2="200" y2="392" />
+                    <polyline points="195,386 200,392 205,386" />
+                  </g>
+
+                  {/* Outer 60-Tick Precision Degree Dial */}
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isOverdrive ? '42s' : '72s'} linear infinite` }}>
                     <circle
                       cx="200"
                       cy="200"
-                      r="164"
+                      r="176"
                       fill="none"
-                      stroke="rgba(255,255,255,0.12)"
+                      stroke={hudAccent}
+                      strokeOpacity="0.16"
                       strokeWidth="0.75"
+                    />
+                    {rulerTicks.map((tk, idx) => (
+                      <line
+                        key={idx}
+                        x1={tk.x1}
+                        y1={tk.y1}
+                        x2={tk.x2}
+                        y2={tk.y2}
+                        stroke={hudAccent}
+                        strokeOpacity={tk.isMajor ? 0.62 : 0.24}
+                        strokeWidth={tk.isMajor ? 1.3 : 0.85}
+                      />
+                    ))}
+                  </g>
+
+                  {/* Outer Segmented Arc Ring */}
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-reverse ${isOverdrive ? '22s' : '38s'} linear infinite` }}>
+                    <circle
+                      cx="200"
+                      cy="200"
+                      r="160"
+                      fill="none"
+                      stroke={hudAccent}
+                      strokeOpacity={isOverdrive ? '0.46' : '0.3'}
+                      strokeWidth="1.2"
+                      strokeDasharray="48 18 14 22 64 26"
+                      strokeLinecap="round"
                     />
                     <circle
                       cx="200"
                       cy="200"
-                      r="164"
+                      r="153"
+                      fill="none"
+                      stroke={hudAccent}
+                      strokeOpacity="0.2"
+                      strokeWidth="0.9"
+                      strokeDasharray="6 14"
+                    />
+                  </g>
+
+                  {/* Counter-Rotating Mid Segmented Ring */}
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isThinking || isJarvisSpeaking ? '14s' : isOverdrive ? '16s' : '28s'} linear infinite` }}>
+                    <circle
+                      cx="200"
+                      cy="200"
+                      r="140"
                       fill="none"
                       stroke={hudAccent}
                       strokeOpacity={isOverdrive ? '0.42' : '0.26'}
-                      strokeWidth="1"
-                      strokeDasharray="56 260"
-                      strokeLinecap="round"
+                      strokeWidth="1.4"
+                      strokeDasharray="34 42 12 36"
                     />
-                    <circle cx="200" cy="36" r="2.2" fill="#FFFFFF" fillOpacity="0.82" />
+                    <circle cx="340" cy="200" r="2.2" fill={hudAccent} fillOpacity="0.85" />
+                    <circle cx="60" cy="200" r="2.2" fill={hudAccent} fillOpacity="0.85" />
                   </g>
-                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-reverse ${isOverdrive ? '18s' : '32s'} linear infinite` }}>
+
+                  {/* Inner Crisp Orbit Ring */}
+                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-reverse ${isThinking || isJarvisSpeaking ? '10s' : '20s'} linear infinite` }}>
                     <circle
                       cx="200"
                       cy="200"
-                      r="136"
+                      r="122"
                       fill="none"
                       stroke={hudAccent}
-                      strokeOpacity={isOverdrive ? '0.28' : '0.16'}
-                      strokeWidth="0.85"
-                    />
-                    <circle cx="336" cy="200" r="1.8" fill={hudAccent} fillOpacity="0.85" />
-                  </g>
-                  <g style={{ transformOrigin: '200px 200px', animation: `jarvis-spin-slow ${isThinking || isJarvisSpeaking ? '12s' : '22s'} linear infinite` }}>
-                    <circle
-                      cx="200"
-                      cy="200"
-                      r="112"
-                      fill="none"
-                      stroke="rgba(255,255,255,0.09)"
-                      strokeWidth="0.75"
-                      strokeDasharray="18 28"
+                      strokeOpacity="0.22"
+                      strokeWidth="0.9"
+                      strokeDasharray="20 14 4 14"
                     />
                   </g>
                 </svg>

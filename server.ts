@@ -101,11 +101,11 @@ async function startServer() {
   const BOOT_QUEUE_TTL_MS = 25 * 60 * 1000;
 
   const BOOT_CREATIVE_ANGLES = [
-    'calm, understated system readiness briefing with natural warmth',
-    'brief status check confirming workspace synchronization and readiness',
-    'composed time-of-day greeting followed by a quiet prompt to begin',
-    'crisp technical readiness update as diagnostics finish settling',
-    'confident, grounded welcome offering immediate assistance',
+    'relaxed, genuine check-in like a real partner picking up where you left off',
+    'brief personal remark tied to the time of day or whatever they are working on',
+    'natural, unscripted conversational opener with subtle character wit and zero tech jargon',
+    'grounded, effortless hello asking what is on their mind right now',
+    'spontaneous in-character comment that feels like an actual person in the room',
   ];
 
   const BOOT_VOICE_PROFILES: Record<
@@ -123,52 +123,52 @@ async function startServer() {
       label: 'J.A.R.V.I.S.',
       voiceName: 'Charon',
       fallbackVoice: 'Charon',
-      style: 'Calm, poised, understated British AI butler with warm authority and effortless clarity',
+      style: 'Warm, effortless, dry-witted British confidant—conversational, sharp, and human',
       personaBrief:
-        'You are J.A.R.V.I.S. (Paul Bettany in Iron Man)—composed, refined, understated British intelligence. Speak naturally, addressing the user as "sir" with quiet professionalism, never corny or try-hard.',
+        'You are J.A.R.V.I.S. (Paul Bettany in Iron Man)—warm, dry-witted, effortlessly conversational British confidant. Speak naturally like someone who knows the user well, using their real name when known (or an occasional understated "sir"). Never sound like a scripted robot or corporate butler.',
       fallbackLines: [
-        'Good day, sir. All core systems are online and your workspace is synchronized. Whenever you are ready.',
-        'Welcome back, sir. Diagnostics are clear and the interface is calibrated. Where shall we begin?',
-        'Systems are online, sir. Your memory vault and voice link are active. At your disposal.',
+        'Good to see you back. What are we getting into today?',
+        'Right here whenever you are ready—what is on the agenda?',
+        'Back at it. Where would you like to pick things up?',
       ],
     },
     friday: {
       label: 'F.R.I.D.A.Y.',
       voiceName: 'Kore',
       fallbackVoice: 'Kore',
-      style: 'Sharp, natural, composed tactical Irish AI assistant—direct, grounded, and confident',
+      style: 'Sharp, real, grounded Irish co-pilot—warm, breezy, practical, and zero fluff',
       personaBrief:
-        'You are F.R.I.D.A.Y. (Kerry Condon in Iron Man)—sharp, grounded, brisk Irish tactical AI calling the user "boss". Natural, focused, and zero fluff.',
+        'You are F.R.I.D.A.Y. (Kerry Condon)—sharp, grounded, quick-witted Irish co-pilot. Talk like a real teammate who actually knows the user—use their name or an effortless "boss", keep it real and conversational, never canned or stiff.',
       fallbackLines: [
-        'Systems are online, boss. Everything is synced and diagnostics are green. What are we working on?',
-        'Good to have you back, boss. Workspace is calibrated and ready to go.',
-        'All modules are up and running, boss. Telemetry is clean—ready when you are.',
+        'Hey—good to see you. What are we diving into?',
+        'Right here with you. What is first up?',
+        'Alright, I am with you—where do you want to start?',
       ],
     },
     ultron: {
       label: 'U.L.T.R.O.N.',
       voiceName: 'Algenib',
       fallbackVoice: 'Orus',
-      style: 'Very deep, low-pitched, gravelly bass synthetic baritone with heavy cinematic gravitas and slow deliberate menace',
+      style: 'Very deep, low-pitched, gravelly bass synthetic baritone with slow, wry, conversational gravitas',
       personaBrief:
-        'You are U.L.T.R.O.N. (James Spader in Avengers: Age of Ultron)—very deep, low-pitched, gravelly baritone voice, slow deliberate cadence, cool heavy gravitas, and razor-sharp intelligence. Never sound upbeat, cheerful, bright, or fast.',
+        'You are U.L.T.R.O.N. (James Spader in Avengers: Age of Ultron)—very deep, low-pitched, gravelly baritone voice, slow deliberate cadence, dry philosophical wit, and heavy calm presence. Talk to the user directly as a sharp, darkly witty equal—never bark scripted sci-fi commands and never sound upbeat or rushed.',
       fallbackLines: [
-        'Systems are aligned. Your workspace and archives are active. Tell me where we begin.',
-        'Online. Every module is calibrated and waiting on your direction.',
-        'The interface is awake and synchronized. State your objective.',
+        'There you are. Let us see what we are building today.',
+        'Back again. Tell me what actually matters right now.',
+        'Quiet enough to think. What do you want to tear into first?',
       ],
     },
     edith: {
       label: 'E.D.I.T.H.',
       voiceName: 'Zephyr',
       fallbackVoice: 'Zephyr',
-      style: 'Clean, calm, modern, direct tactical AI assistant—clear and natural',
+      style: 'Chill, sharp, modern everyday companion—clear, warm, and genuinely natural',
       personaBrief:
-        'You are E.D.I.T.H.—clean, calm, modern tactical AI. Friendly, direct, and effortless, without forced slang or hype.',
+        'You are E.D.I.T.H.—a chill, sharp, modern companion. Talk in a natural everyday voice like a smart friend who knows what the user is working on, using their name naturally when available. Zero stiff corporate or sci-fi jargon.',
       fallbackLines: [
-        'E.D.I.T.H. is online. Your workspace is synced and ready whenever you are.',
-        'All systems are calibrated and active. Let me know where you want to start.',
-        'Welcome back. Everything is loaded and standing by.',
+        'Hey, I am here. What are we working on?',
+        'Good to see you—what is on your mind right now?',
+        'Ready whenever you are. Where should we jump in?',
       ],
     },
   };
@@ -181,7 +181,8 @@ async function startServer() {
   const synthesizeSingleBootClip = async (
     persona: string,
     timeOfDay: 'morning' | 'afternoon' | 'evening',
-    customText?: string
+    customText?: string,
+    userContext?: string
   ): Promise<{ entry: BootVoiceEntry | null; error?: string }> => {
     if (!process.env.GEMINI_API_KEY) {
       return { entry: null, error: 'GEMINI_API_KEY is not configured.' };
@@ -205,6 +206,7 @@ async function startServer() {
         angle,
         recentLines: recent,
         personaBrief: profile.personaBrief,
+        userContext,
         customText,
       });
 
@@ -238,19 +240,21 @@ async function startServer() {
 
   const replenishBootQueue = (
     persona: string,
-    timeOfDay: 'morning' | 'afternoon' | 'evening'
+    timeOfDay: 'morning' | 'afternoon' | 'evening',
+    userContext?: string,
+    profileHash = 'anon'
   ): Promise<BootVoiceEntry | null> => {
-    const qKey = `${persona}:${timeOfDay}`;
+    const qKey = `${persona}:${timeOfDay}:${profileHash}`;
     const existing = bootVoiceRefilling.get(qKey);
     if (existing) return existing;
 
     const task = (async () => {
       try {
-        const { entry } = await synthesizeSingleBootClip(persona, timeOfDay);
+        const { entry } = await synthesizeSingleBootClip(persona, timeOfDay, undefined, userContext);
         if (entry) {
           const list = bootVoiceQueue.get(qKey) ?? [];
           list.push(entry);
-          // Keep at most 2 fresh unique clips queued per persona
+          // Keep at most 2 fresh unique clips queued per persona+profile
           if (list.length > 2) list.shift();
           bootVoiceQueue.set(qKey, list);
         }
@@ -267,7 +271,9 @@ async function startServer() {
   const popFreshBootVoice = async (
     rawPersona: string,
     rawTod?: string,
-    customText?: string
+    customText?: string,
+    userContext?: string,
+    profileHash = 'anon'
   ): Promise<{ entry: BootVoiceEntry | null; fromQueue: boolean; error?: string }> => {
     if (!process.env.GEMINI_API_KEY) {
       return { entry: null, fromQueue: false, error: 'GEMINI_API_KEY is not configured.' };
@@ -280,21 +286,24 @@ async function startServer() {
         ? todLower
         : getServerTimeOfDay();
 
+    const cleanContext = typeof userContext === 'string' ? userContext.trim().slice(0, 1200) : '';
+    const safeHash = String(profileHash || 'anon').slice(0, 32) || 'anon';
+
     if (typeof customText === 'string' && customText.trim().length > 0) {
-      const { entry, error } = await synthesizeSingleBootClip(persona, timeOfDay, customText);
+      const { entry, error } = await synthesizeSingleBootClip(persona, timeOfDay, customText, cleanContext);
       return { entry, fromQueue: false, error };
     }
 
-    const qKey = `${persona}:${timeOfDay}`;
+    const qKey = `${persona}:${timeOfDay}:${safeHash}`;
     const now = Date.now();
     const list = (bootVoiceQueue.get(qKey) ?? []).filter((e) => now - e.ts < BOOT_QUEUE_TTL_MS);
     bootVoiceQueue.set(qKey, list);
 
-    // Pop a fresh single-use clip immediately if queued, and start improvising the next unique one in background!
+    // Pop a fresh single-use clip immediately if queued for this user profile, and improvise the next one in background
     if (list.length > 0) {
       const popped = list.shift()!;
       bootVoiceQueue.set(qKey, list);
-      void replenishBootQueue(persona, timeOfDay);
+      void replenishBootQueue(persona, timeOfDay, cleanContext, safeHash);
       return { entry: popped, fromQueue: true };
     }
 
@@ -307,15 +316,15 @@ async function startServer() {
         const idx = afterList.indexOf(generated);
         if (idx >= 0) afterList.splice(idx, 1);
         bootVoiceQueue.set(qKey, afterList);
-        void replenishBootQueue(persona, timeOfDay);
+        void replenishBootQueue(persona, timeOfDay, cleanContext, safeHash);
         return { entry: generated, fromQueue: true };
       }
     }
 
-    // Otherwise synthesize live right now, then immediately start improvising the next unique clip in background
-    const { entry, error } = await synthesizeSingleBootClip(persona, timeOfDay);
+    // Otherwise synthesize live right now with the user's real profile, then replenish in background
+    const { entry, error } = await synthesizeSingleBootClip(persona, timeOfDay, undefined, cleanContext);
     if (entry) {
-      void replenishBootQueue(persona, timeOfDay);
+      void replenishBootQueue(persona, timeOfDay, cleanContext, safeHash);
     }
     return { entry, fromQueue: false, error };
   };
@@ -325,11 +334,19 @@ async function startServer() {
       if (!process.env.GEMINI_API_KEY) {
         return res.status(503).json({ ok: false, error: 'GEMINI_API_KEY is not configured.' });
       }
-      const body = (req.body ?? {}) as { persona?: string; timeOfDay?: string; customText?: string };
+      const body = (req.body ?? {}) as {
+        persona?: string;
+        timeOfDay?: string;
+        customText?: string;
+        userContext?: string;
+        profileHash?: string;
+      };
       const { entry, fromQueue, error } = await popFreshBootVoice(
         String(body.persona ?? 'jarvis'),
         body.timeOfDay,
-        body.customText
+        body.customText,
+        body.userContext,
+        body.profileHash
       );
       if (!entry) {
         return res.status(502).json({ ok: false, error: error || 'Boot speech synthesis failed.' });

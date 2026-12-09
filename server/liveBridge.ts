@@ -84,6 +84,7 @@ export interface LiveBootSynthesisInput {
   angle: string;
   recentLines: string[];
   personaBrief: string;
+  userContext?: string;
   customText?: string;
 }
 
@@ -107,7 +108,7 @@ export async function synthesizeLiveBootAudio(
   const voiceCandidates = getVoiceCandidatesForPersona(persona);
   const avoidBlock =
     input.recentLines.length > 0
-      ? `\nDo NOT repeat or closely paraphrase any of these previous openings:\n${input.recentLines.map((l) => `- ${l}`).join('\n')}`
+      ? `\nDo NOT repeat or closely paraphrase any of these previous lines:\n${input.recentLines.map((l) => `- ${l}`).join('\n')}`
       : '';
 
   const ultronVocalRule =
@@ -115,17 +116,23 @@ export async function synthesizeLiveBootAudio(
       ? '\nVOCAL REGISTER: Speak in a very deep, low-pitched, gravelly bass/baritone voice with slow, heavy, deliberate pacing (James Spader as Ultron). NEVER sound upbeat, cheerful, bright, eager, or high-pitched.'
       : '';
 
-  const systemInstruction = `${input.personaBrief}${ultronVocalRule}
-STRICT IDENTITY LOCK: Speak ONLY as your assigned persona (${persona.toUpperCase()}). Never adopt any other assistant's name, accent, or honorific.
-Startup Voice Rules:
-- Deliver a natural, grounded, film-grade startup greeting in 1 to 2 crisp spoken sentences (14 to 26 words total).
-- Understated, smooth, intelligent, and calm—never cheesy, never hyperactive, never cliché (avoid phrases like "awesome", "wild", "polishing holograms", "midnight oil", "strings", or "do try not to break anything").
-- Speak directly to the user right now with no preamble or meta-commentary.${avoidBlock}`;
+  const userProfileBlock =
+    typeof input.userContext === 'string' && input.userContext.trim().length > 0
+      ? `\nABOUT THE PERSON YOU ARE TALKING TO RIGHT NOW:\n${input.userContext.trim().slice(0, 1200)}\nPERSONALIZATION RULES:\n- If their name is listed above, address them by their real name naturally (respecting your character voice).\n- If you see a real project, open task, city/weather, interest, or recent topic above, you may casually reference ONE detail in a completely natural, offhand way—never recite a list or sound like a status report.`
+      : '';
+
+  const systemInstruction = `${input.personaBrief}${ultronVocalRule}${userProfileBlock}
+STRICT IDENTITY LOCK: Speak ONLY as ${persona.toUpperCase()}. Never adopt another assistant's name, accent, or catchphrase.
+NATURAL SPEECH RULES (CRITICAL):
+- Talk like a real, living, unscripted partner greeting someone you actually know—NOT a canned sci-fi boot script or corporate voice assistant.
+- Keep it short and effortless: 1 to 2 conversational sentences (10 to 22 words total), with natural contractions and real spoken cadence.
+- NEVER use robotic HUD/boot clichés. STRICTLY FORBIDDEN phrases: "all systems online", "core systems", "diagnostics are clear/green", "workspace is synchronized", "interface is calibrated", "all modules", "telemetry", "at your disposal", "standing by", "state your objective", "how may I assist you", "systems are aligned", "welcome back to the studio".
+- Just talk to them like a human-level companion in the room right now.${avoidBlock}`;
 
   const turnPrompt =
     typeof input.customText === 'string' && input.customText.trim().length > 0
       ? `Speak this line aloud naturally in your voice right now without adding anything else: "${input.customText.trim().slice(0, 260)}"`
-      : `The workspace is coming online now (${input.dayName} ${input.timeOfDay}, ${input.clockStr}). Tone focus: ${input.angle}. Greet the user aloud right now in 1 to 2 natural, understated sentences.`;
+      : `It's ${input.dayName} ${input.timeOfDay} (${input.clockStr}) and the user just opened their workspace. Vibe: ${input.angle}. Say something spontaneous, personal, and genuinely in-character right now.`;
 
   let lastErr: unknown = null;
 
@@ -179,7 +186,7 @@ Startup Voice Rules:
 
           const config: Record<string, unknown> = {
             responseModalities: [Modality.AUDIO],
-            temperature: 0.85,
+            temperature: 0.95,
             speechConfig: {
               voiceConfig: {
                 prebuiltVoiceConfig: {

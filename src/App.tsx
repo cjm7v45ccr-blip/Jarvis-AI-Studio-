@@ -111,6 +111,7 @@ import {
   getBootVoicePrompt,
   getHudTheme,
   getNextHudPersona,
+  getPersonalizedHandoff,
   HUD_THEMES,
   HUD_THEME_ORDER,
   matchPersonaSwitchCommand,
@@ -2175,7 +2176,7 @@ export default function App() {
       isBootGreetingTurnRef.current = true;
       setBootGreetingSent(true);
       setBootStage(`${theme.label} Voice Core Active`);
-      client.sendBootGreeting(getBootVoicePrompt(targetPersona));
+      client.sendBootGreeting(getBootVoicePrompt(targetPersona, userProfileEngine.getProfile().preferredName));
     },
     [buildLiveUserContext, speakerMuted]
   );
@@ -2349,7 +2350,14 @@ export default function App() {
         void (async () => {
           const hour = new Date().getHours();
           const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
-          const nextClipKey = `jarvis_next_boot_voice_v5_${activePersona}`;
+          const bootUserContext = userProfileEngine.buildUserContextString({
+            tasks: tasksRef.current,
+            weather: dailyBriefingEngine.getLastWeather(),
+            events: dailyBriefingEngine.getEvents(),
+            location: dailyBriefingEngine.getLocation(),
+          });
+          const profileHash = userProfileEngine.getProfileHash(dailyBriefingEngine.getLocation());
+          const nextClipKey = `jarvis_next_boot_voice_v6_${activePersona}_${profileHash}`;
 
           let ttsPayload: {
             audioBase64: string;
@@ -2358,7 +2366,7 @@ export default function App() {
             persona: HudPersona;
           } | null = null;
 
-          // Consume a prefetched single-use clip if ready for this persona, otherwise pop fresh from server queue
+          // Consume a prefetched single-use clip if ready for this persona & profile, otherwise synthesize fresh
           try {
             const raw = window.localStorage.getItem(nextClipKey);
             if (raw) {
@@ -2388,7 +2396,12 @@ export default function App() {
             ttsPayload = await fetch('/api/boot/speak', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ persona: activePersona, timeOfDay }),
+              body: JSON.stringify({
+                persona: activePersona,
+                timeOfDay,
+                userContext: bootUserContext,
+                profileHash,
+              }),
             })
               .then(async (resp) => {
                 if (!resp.ok) return null;
@@ -2452,14 +2465,21 @@ export default function App() {
   useEffect(() => {
     if (isBooting || speakerMuted || urlMuted) return;
     let cancelled = false;
-    const nextClipKey = `jarvis_next_boot_voice_v5_${hudPersona}`;
+    const profileHash = userProfileEngine.getProfileHash(dailyBriefingEngine.getLocation());
+    const nextClipKey = `jarvis_next_boot_voice_v6_${hudPersona}_${profileHash}`;
 
     const timerId = window.setTimeout(() => {
       void (async () => {
         const hour = new Date().getHours();
         const timeOfDay = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+        const bootUserContext = userProfileEngine.buildUserContextString({
+          tasks: tasksRef.current,
+          weather: dailyBriefingEngine.getLastWeather(),
+          events: dailyBriefingEngine.getEvents(),
+          location: dailyBriefingEngine.getLocation(),
+        });
 
-        // Skip if we already have a fresh unused clip queued for this persona & time of day
+        // Skip if we already have a fresh unused clip queued for this persona, profile & time of day
         try {
           const existingRaw = window.localStorage.getItem(nextClipKey);
           if (existingRaw) {
@@ -2480,7 +2500,12 @@ export default function App() {
           const resp = await fetch('/api/boot/speak', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ persona: hudPersona, timeOfDay }),
+            body: JSON.stringify({
+              persona: hudPersona,
+              timeOfDay,
+              userContext: bootUserContext,
+              profileHash,
+            }),
           });
           if (!resp.ok || cancelled) return;
           const json = (await resp.json()) as {
@@ -2795,12 +2820,11 @@ export default function App() {
 
     const instantPersona = matchPersonaSwitchCommand(text);
     if (instantPersona && instantPersona !== hudPersonaRef.current) {
-      const nextTheme = getHudTheme(instantPersona);
       void switchAiPersona(instantPersona);
       appendMessage({
         role: 'jarvis',
         persona: instantPersona,
-        text: nextTheme.handoffGreeting,
+        text: getPersonalizedHandoff(instantPersona, userProfileEngine.getProfile().preferredName),
         source: 'text',
       });
       return;
