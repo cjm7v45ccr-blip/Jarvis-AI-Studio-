@@ -3604,11 +3604,11 @@ export default function App() {
           className={`relative flex items-center border-b border-white/[0.06] transition-all ${
             sidebarCollapsed
               ? 'flex-col gap-2.5 px-2 pt-3 pb-3.5'
-              : 'justify-between px-4 py-4'
+              : 'justify-between gap-2 px-3.5 py-3.5'
           }`}
         >
-          <div className={`flex items-center ${sidebarCollapsed ? 'flex-col' : 'gap-3 min-w-0'}`}>
-            <div className={sidebarCollapsed ? 'scale-90' : 'scale-95 shrink-0'}>
+          <div className={`flex items-center ${sidebarCollapsed ? 'flex-col' : 'gap-2.5 min-w-0 flex-1'}`}>
+            <div className={sidebarCollapsed ? 'scale-90' : 'scale-90 shrink-0'}>
               <JarvisRing
                 size="sm"
                 isThinking={isThinking}
@@ -3626,13 +3626,13 @@ export default function App() {
                   soundFx.play('hud_click');
                   setPersonaMenuOpen((v) => !v);
                 }}
-                className="group min-w-0 rounded-lg px-1.5 py-1 -mx-1.5 text-left transition-colors hover:bg-white/[0.06] cursor-pointer"
+                className="group min-w-0 flex-1 rounded-lg px-1.5 py-1 -mx-1 text-left transition-colors hover:bg-white/[0.06] cursor-pointer"
                 title="Switch AI Assistant"
               >
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <span
                     style={{ color: hudTheme.accent }}
-                    className="font-display text-[13px] font-semibold tracking-[0.22em] whitespace-nowrap truncate"
+                    className="font-display text-[12px] font-semibold tracking-[0.1em] whitespace-nowrap"
                   >
                     {hudTheme.label}
                   </span>
@@ -4134,8 +4134,12 @@ export default function App() {
                   ))}
                 </span>
               )}
-              <span className="text-white/20 hidden sm:inline">·</span>
-              <span className="font-mono text-[11px] tabular-nums text-[#7F96B1] hidden sm:inline">
+              <span className={`text-white/20 ${hasConversation ? 'hidden sm:inline' : 'hidden sm:inline lg:hidden'}`}>·</span>
+              <span
+                className={`font-mono text-[11px] tabular-nums text-[#7F96B1] ${
+                  hasConversation ? 'hidden sm:inline' : 'hidden sm:inline lg:hidden'
+                }`}
+              >
                 {hudNow.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} ·{' '}
                 {hudNow.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
               </span>
@@ -4177,7 +4181,11 @@ export default function App() {
                 </button>
               )}
 
-              <div className="hidden md:flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#778FA9]">
+              <div
+                className={`items-center gap-2 font-mono text-[11px] tabular-nums text-[#778FA9] ${
+                  hasConversation ? 'hidden md:flex' : 'hidden md:flex lg:hidden'
+                }`}
+              >
                 <span>{vaultItems.length} notes</span>
                 <span className="text-white/20">·</span>
                 <span>

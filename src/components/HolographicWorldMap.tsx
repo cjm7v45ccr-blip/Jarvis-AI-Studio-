@@ -400,20 +400,26 @@ export function HolographicWorldMap({
       }`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <Globe className="h-3.5 w-3.5" style={{ color: accent }} />
-          <span className="font-display text-[11px] font-medium tracking-[0.04em] text-[#DCE8F6]">
-            {projectionMode === 'globe' ? 'Orbital Globe' : 'World Map'}
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-3 py-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Globe className="h-3.5 w-3.5 shrink-0" style={{ color: accent }} />
+          <span className="font-display text-[11px] font-medium tracking-[0.04em] text-[#DCE8F6] whitespace-nowrap truncate">
+            {compact
+              ? projectionMode === 'globe'
+                ? 'Globe'
+                : 'World Map'
+              : projectionMode === 'globe'
+                ? 'Orbital Globe'
+                : 'World Map'}
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={() => setProjectionMode((m) => (m === 'globe' ? 'flat' : 'globe'))}
             title={projectionMode === 'globe' ? 'Switch to Flat Map' : 'Switch to 3D Globe'}
-            className="rounded-md border border-white/[0.08] px-1.5 py-1 text-slate-300 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+            className="rounded-md border border-white/[0.08] p-1 text-slate-300 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
           >
             {projectionMode === 'globe' ? (
               <MapIcon className="h-3 w-3" />
@@ -437,43 +443,48 @@ export function HolographicWorldMap({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setGridVisible((v) => !v)}
-            title="Toggle Grid"
-            className={`rounded-md border px-1.5 py-1 font-mono text-[9.5px] transition-colors cursor-pointer ${
-              gridVisible
-                ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 text-[var(--hud-accent)]'
-                : 'border-white/[0.08] text-slate-400 hover:bg-white/[0.05] hover:text-white'
-            }`}
-          >
-            Grid
-          </button>
+          {!compact && (
+            <>
+              <button
+                type="button"
+                onClick={() => setGridVisible((v) => !v)}
+                title="Toggle Grid"
+                className={`rounded-md border px-1.5 py-1 font-mono text-[9.5px] transition-colors cursor-pointer whitespace-nowrap ${
+                  gridVisible
+                    ? 'border-[var(--hud-accent)]/40 bg-[var(--hud-accent)]/14 text-[var(--hud-accent)]'
+                    : 'border-white/[0.08] text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                }`}
+              >
+                Grid
+              </button>
 
-          <button
-            type="button"
-            onClick={() => zoomRef.current?.zoomIn()}
-            title="Zoom In"
-            className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
-          >
-            <Plus className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            onClick={() => zoomRef.current?.zoomOut()}
-            title="Zoom Out"
-            className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
-          >
-            <Minus className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            onClick={() => zoomRef.current?.reset()}
-            title="Reset View"
-            className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
-          >
-            <RotateCcw className="h-3 w-3" />
-          </button>
+              <button
+                type="button"
+                onClick={() => zoomRef.current?.zoomIn()}
+                title="Zoom In"
+                className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => zoomRef.current?.zoomOut()}
+                title="Zoom Out"
+                className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
+              >
+                <Minus className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => zoomRef.current?.reset()}
+                title="Reset View"
+                className="rounded-md border border-white/[0.08] p-1 text-slate-400 hover:bg-white/[0.05] hover:text-white transition-colors cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            </>
+          )}
+
           {onExpand && (
             <button
               type="button"
@@ -603,10 +614,14 @@ export function HolographicWorldMap({
             </div>
           </>
         ) : (
-          <span className="text-slate-500">
-            {projectionMode === 'globe'
-              ? 'Drag to spin Earth · click any country to inspect'
-              : 'Scroll to zoom · click any country to inspect'}
+          <span className="truncate text-slate-500">
+            {compact
+              ? projectionMode === 'globe'
+                ? 'Drag to spin · Click to inspect'
+                : 'Scroll to zoom · Click to inspect'
+              : projectionMode === 'globe'
+                ? 'Drag to spin Earth · click any country to inspect'
+                : 'Scroll to zoom · click any country to inspect'}
           </span>
         )}
       </div>
