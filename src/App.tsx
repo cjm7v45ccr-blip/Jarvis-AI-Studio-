@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   HUD_SPRING_ITEM,
@@ -95,17 +95,27 @@ import { HomeStage } from './components/HomeStage';
 import { extractSmartUIWidgets } from './components/smart-ui/SmartUIRenderer';
 import { CommandBar, type PromptAttachment } from './components/CommandBar';
 import { KnowledgeGalaxy } from './components/KnowledgeGalaxy';
-import { WorkshopStage, type WorkshopStageHandle } from './components/WorkshopStage';
+import type { WorkshopStageHandle } from './components/WorkshopStage';
 import { CodeStage } from './components/CodeStage';
 import { VaultPanel } from './components/VaultPanel';
 import { AgentTasksPanel } from './components/AgentTasksPanel';
-import { HardwareStage } from './components/HardwareStage';
-import { MapsStage } from './components/MapsStage';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AssistantDrawer } from './components/AssistantDrawer';
 import { TimerHud } from './components/TimerHud';
 import { MediaHud } from './components/MediaHud';
-import { RoverHud } from './components/RoverHud';
+
+const WorkshopStage = lazy(() =>
+  import('./components/WorkshopStage').then((m) => ({ default: m.WorkshopStage }))
+);
+const HardwareStage = lazy(() =>
+  import('./components/HardwareStage').then((m) => ({ default: m.HardwareStage }))
+);
+const MapsStage = lazy(() =>
+  import('./components/MapsStage').then((m) => ({ default: m.MapsStage }))
+);
+const RoverHud = lazy(() =>
+  import('./components/RoverHud').then((m) => ({ default: m.RoverHud }))
+);
 import { BootSequenceOverlay } from './components/BootSequenceOverlay';
 import {
   getBootVoicePrompt,
@@ -754,81 +764,78 @@ export default function App() {
   }, [speakerMuted, urlMuted]);
 
   useEffect(() => {
-    const syncWatchers = () => setWatchers(getWatchers());
-    window.addEventListener('jarvis-watchers-changed', syncWatchers);
-
-    const runDueWatchers = async () => {
-      const list = getWatchers().filter((w) => w.active);
-      const now = Date.now();
-      for (const w of list) {
-        if (w.lastRunAt && now - w.lastRunAt < w.intervalMinutes * 60_000) continue;
-        try {
-          if (w.kind === 'price') {
-            const r = await fetch('/api/shopping/search', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ query: w.query }),
-            });
-            if (!r.ok) continue;
-            const d = (await r.json()) as { analysis?: string };
-            const text = String(d.analysis || '').trim();
-            updateWatcherRun(w.id, text);
-            const prices = Array.from(text.matchAll(/\$\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)/g)).map((m) =>
-              Number(m[1].replace(/,/g, ''))
-            );
-            const lowest = prices.length ? Math.min(...prices) : null;
-            if (w.targetPrice !== undefined && lowest !== null && lowest <= w.targetPrice) {
-              const alertText = `Price alert for **${w.title}**: found **$${lowest}** (target <= $${w.targetPrice})!\n\n${text.slice(0, 500)}`;
-              setWatcherAlert({ title: `Price Alert: ${w.title}`, body: `Found $${lowest} (target <= $${w.targetPrice})` });
-              appendMessage({ role: 'jarvis', text: alertText, source: 'agent' });
-              enqueueSpokenUpdate(`Price alert, sir: ${w.title} dropped to $${lowest}.`);
-            }
-          } else if (w.kind === 'news') {
-            const r = await fetch('/api/intel/news', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ topic: w.query }),
-            });
-            if (!r.ok) continue;
-            const d = (await r.json()) as { headlines?: Array<{ title: string; url: string }> };
-            const top = d.headlines?.[0];
-            if (top && top.title !== w.lastSummary) {
-              updateWatcherRun(w.id, top.title);
-              setWatcherAlert({ title: `News Watch: ${w.title}`, body: top.title });
-              appendMessage({
-                role: 'jarvis',
-                text: `**Watcher Update (${w.title}):** [${top.title}](${top.url})`,
-                source: 'agent',
-              });
-            } else {
-              updateWatcherRun(w.id, w.lastSummary || 'Checked');
-            }
-          } else {
-            const r = await fetch('/api/search/deep', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ query: w.query, depth: 'quick' }),
-            });
-            if (!r.ok) continue;
-            const d = (await r.json()) as { report?: string };
-            const report = String(d.report || '').trim();
-            if (report && report.slice(0, 120) !== (w.lastSummary || '').slice(0, 120)) {
-              updateWatcherRun(w.id, report);
-              setWatcherAlert({ title: `Watcher Update: ${w.title}`, body: report.slice(0, 140) });
-              appendMessage({ role: 'jarvis', text: `**Watcher (${w.title}):**\n\n${report}`, source: 'agent' });
-            } else {
-              updateWatcherRun(w.id, w.lastSummary || report);
-            }
-          }
-        } catch {}
-      }
-      setWatchers(getWatchers());
+    const pushWatchersToBackend = (list: JarvisWatcher[]) => {
+      void fetch('/api/watchers/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ watchers: list }),
+      }).catch(() => {});
     };
 
-    const id = window.setInterval(() => void runDueWatchers(), 60_000);
+    const syncWatchers = () => {
+      const list = getWatchers();
+      setWatchers(list);
+      pushWatchersToBackend(list);
+    };
+
+    syncWatchers();
+    window.addEventListener('jarvis-watchers-changed', syncWatchers);
+
+    // Subscribe to backend watcher daemon events (/ws/events)
+    let eventsWs: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let disposed = false;
+
+    const connectEventsWs = () => {
+      if (disposed) return;
+      try {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${proto}//${window.location.host}/ws/events`);
+        eventsWs = ws;
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(String(ev.data)) as {
+              type?: string;
+              id?: string;
+              title?: string;
+              body?: string;
+              spoken?: string;
+              fullText?: string;
+            };
+            if (msg.type === 'watcher_alert' && msg.title && msg.body) {
+              if (msg.id) {
+                updateWatcherRun(msg.id, msg.body);
+                setWatchers(getWatchers());
+              }
+              setWatcherAlert({ title: msg.title, body: msg.body });
+              appendMessage({
+                role: 'jarvis',
+                text: msg.fullText || `**${msg.title}**\n\n${msg.body}`,
+                source: 'agent',
+              });
+              if (msg.spoken) {
+                enqueueSpokenUpdate(msg.spoken);
+              }
+            }
+          } catch {}
+        };
+        ws.onclose = () => {
+          if (!disposed) {
+            reconnectTimer = window.setTimeout(connectEventsWs, 5000);
+          }
+        };
+      } catch {}
+    };
+
+    connectEventsWs();
+
     return () => {
+      disposed = true;
       window.removeEventListener('jarvis-watchers-changed', syncWatchers);
-      window.clearInterval(id);
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      try {
+        eventsWs?.close();
+      } catch {}
     };
   }, [appendMessage, enqueueSpokenUpdate]);
 
@@ -3170,7 +3177,7 @@ export default function App() {
       }
       historyForChat.push({ role: 'user', text: userMessageText });
 
-      const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current);
+      const vaultSummary = buildVaultSummaryForModel(vaultItemsRef.current, text);
       // Auto Memory Recall: inject Second Brain (AGENTS.md + _context), user persona, & top matching vault notes
       const agentsNote = vaultItemsRef.current.find(
         (v) => v.path.toLowerCase().endsWith('agents.md') || v.title.toLowerCase() === 'agents.md'
@@ -3200,7 +3207,11 @@ export default function App() {
       const userContext = [buildLiveUserContext(), memorySnippet].filter(Boolean).join('\n\n');
       const imageBase64 = visionRef.current?.captureFrameBase64() ?? undefined;
 
-      const resp1 = await fetch('/api/chat', {
+      let turn1: any = null;
+      let streamedMsgId: string | null = null;
+      let streamedAcc = '';
+
+      const streamResp = await fetch('/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -3212,9 +3223,85 @@ export default function App() {
           imageMimeType: imageBase64 ? 'image/jpeg' : undefined,
         }),
       });
-      const turn1 = await resp1.json();
-      if (!resp1.ok || turn1.error) {
-        throw new Error(turn1.error || `HTTP ${resp1.status}`);
+
+      if (streamResp.ok && streamResp.body) {
+        const reader = streamResp.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuf = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          sseBuf += decoder.decode(value, { stream: true });
+          const blocks = sseBuf.split('\n\n');
+          sseBuf = blocks.pop() || '';
+
+          for (const block of blocks) {
+            const evMatch = block.match(/^event:\s*(\S+)/m);
+            const dataMatch = block.match(/^data:\s*(.+)$/m);
+            if (!evMatch || !dataMatch) continue;
+            const evType = evMatch[1];
+            let payload: any = {};
+            try {
+              payload = JSON.parse(dataMatch[1]);
+            } catch {
+              continue;
+            }
+            if (evType === 'chunk' && typeof payload.text === 'string' && payload.text) {
+              streamedAcc += payload.text;
+              if (!streamedMsgId) {
+                streamedMsgId = `jarvis_stream_${Date.now()}`;
+                const initialText = streamedAcc;
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    id: streamedMsgId!,
+                    role: 'jarvis',
+                    persona: activePersona,
+                    text: initialText,
+                    source: 'text',
+                    timestamp: Date.now(),
+                  },
+                ]);
+              } else {
+                const currentId = streamedMsgId;
+                const currentText = streamedAcc;
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === currentId ? { ...m, text: currentText } : m))
+                );
+              }
+            } else if (evType === 'done') {
+              turn1 = payload;
+            } else if (evType === 'error') {
+              throw new Error(String(payload.error || 'Chat stream failed'));
+            }
+          }
+        }
+      }
+
+      if (!turn1) {
+        const resp1 = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: historyForChat,
+            vaultSummary,
+            userContext,
+            persona: activePersona,
+            imageBase64,
+            imageMimeType: imageBase64 ? 'image/jpeg' : undefined,
+          }),
+        });
+        turn1 = await resp1.json();
+        if (!resp1.ok || turn1.error) {
+          throw new Error(turn1.error || `HTTP ${resp1.status}`);
+        }
+      }
+
+      if (streamedMsgId && Array.isArray(turn1.functionCalls) && turn1.functionCalls.length > 0) {
+        const removeId = streamedMsgId;
+        streamedMsgId = null;
+        setMessages((prev) => prev.filter((m) => m.id !== removeId));
       }
 
       const ackPrefix =
@@ -3400,7 +3487,7 @@ export default function App() {
           )
         );
       } else {
-        const rawReply = (turn1.text ?? '').trim() || 'Very good, sir.';
+        const rawReply = (turn1.text ?? streamedAcc ?? '').trim() || 'Very good, sir.';
         const fallbackDraw = parseUiDrawFromText(text);
         let finalReply = rawReply;
         if (fallbackDraw.length > 0) {
@@ -3414,11 +3501,22 @@ export default function App() {
           }
         }
 
-        appendMessage({
-          role: 'jarvis',
-          text: finalReply,
-          source: 'text',
-        });
+        if (streamedMsgId) {
+          const finalId = streamedMsgId;
+          const { extractedWidgets } = extractSmartUIWidgets(finalReply);
+          extractedWidgets
+            .filter((w) => w.type !== 'math')
+            .forEach((w) => upsertCanvasWidget(w));
+          setMessages((prev) =>
+            prev.map((m) => (m.id === finalId ? { ...m, text: finalReply } : m))
+          );
+        } else {
+          appendMessage({
+            role: 'jarvis',
+            text: finalReply,
+            source: 'text',
+          });
+        }
       }
     } catch (err) {
       appendMessage({
@@ -4485,37 +4583,39 @@ export default function App() {
 
           {/* Keep Sandboxed 3D Workshop mounted so active Three.js scene survives tab switches */}
           <div className={activeView === 'workshop' ? 'h-full w-full' : 'hidden'}>
-            <WorkshopStage
-              ref={workshopStageRef}
-              workshop={workshop}
-              hasVisionFrame={visionKind !== 'none'}
-              micMuted={micMuted || liveState !== 'connected'}
-              speakerMuted={speakerMuted || urlMuted}
-              onToggleMicMute={async () => {
-                if (liveState !== 'connected' && liveState !== 'connecting') {
-                  setMicMuted(false);
-                  await handleToggleLiveSession();
-                  return;
-                }
-                const next = !micMuted;
-                setMicMuted(next);
-                liveClientRef.current?.setMicMuted(next);
-              }}
-              onToggleSpeakerMute={() => {
-                if (urlMuted) return;
-                const next = !speakerMuted;
-                setSpeakerMuted(next);
-                liveClientRef.current?.audioPlayer.setMuted(next);
-              }}
-              onPartLoaded={handleWorkshopPartLoaded}
-              onPartError={handleWorkshopPartError}
-              onStlExported={handleStlExported}
-              onStartBuild={(p, useVis) => void start3DBuild(p, useVis)}
-              onEditBuild={(inst) => void edit3DBuild(inst)}
-              onStageCommand={(cmd, val) => {
-                handleStageCommand(cmd, val);
-              }}
-            />
+            <Suspense fallback={<div className="flex h-full w-full items-center justify-center text-xs font-mono text-slate-400">Loading 3D Workshop…</div>}>
+              <WorkshopStage
+                ref={workshopStageRef}
+                workshop={workshop}
+                hasVisionFrame={visionKind !== 'none'}
+                micMuted={micMuted || liveState !== 'connected'}
+                speakerMuted={speakerMuted || urlMuted}
+                onToggleMicMute={async () => {
+                  if (liveState !== 'connected' && liveState !== 'connecting') {
+                    setMicMuted(false);
+                    await handleToggleLiveSession();
+                    return;
+                  }
+                  const next = !micMuted;
+                  setMicMuted(next);
+                  liveClientRef.current?.setMicMuted(next);
+                }}
+                onToggleSpeakerMute={() => {
+                  if (urlMuted) return;
+                  const next = !speakerMuted;
+                  setSpeakerMuted(next);
+                  liveClientRef.current?.audioPlayer.setMuted(next);
+                }}
+                onPartLoaded={handleWorkshopPartLoaded}
+                onPartError={handleWorkshopPartError}
+                onStlExported={handleStlExported}
+                onStartBuild={(p, useVis) => void start3DBuild(p, useVis)}
+                onEditBuild={(inst) => void edit3DBuild(inst)}
+                onStageCommand={(cmd, val) => {
+                  handleStageCommand(cmd, val);
+                }}
+              />
+            </Suspense>
           </div>
 
           <div className={activeView === 'code' ? 'h-full w-full' : 'hidden'}>
@@ -4701,39 +4801,43 @@ export default function App() {
           </div>
 
           {activeView === 'hardware' && (
-            <HardwareStage />
+            <Suspense fallback={<div className="flex h-full w-full items-center justify-center text-xs font-mono text-slate-400">Loading Hardware Bus…</div>}>
+              <HardwareStage />
+            </Suspense>
           )}
 
           {activeView === 'maps' && (
-            <MapsStage
-              persona={hudPersona}
-              onSaveTripToVault={async ({ title, content, summary, tags }) => {
-                const now = Date.now();
-                const slug = slugifyFilename(title);
-                const saved = await putVaultItem({
-                  id: `map_route_${now}`,
-                  path: `notes/${slug}.md`,
-                  title,
-                  folder: 'notes',
-                  kind: 'note',
-                  mimeType: 'text/markdown;charset=utf-8',
-                  ext: '.md',
-                  size: content.length,
-                  content,
-                  summary,
-                  links: [],
-                  tags,
-                  createdAt: now,
-                  updatedAt: now,
-                });
-                await refreshVault();
-                setSelectedItemId(saved.id);
-              }}
-              onAskAboutPlace={(prompt) => {
-                setActiveView('home');
-                void handleSubmitTypedMessage(prompt);
-              }}
-            />
+            <Suspense fallback={<div className="flex h-full w-full items-center justify-center text-xs font-mono text-slate-400">Loading Maps…</div>}>
+              <MapsStage
+                persona={hudPersona}
+                onSaveTripToVault={async ({ title, content, summary, tags }) => {
+                  const now = Date.now();
+                  const slug = slugifyFilename(title);
+                  const saved = await putVaultItem({
+                    id: `map_route_${now}`,
+                    path: `notes/${slug}.md`,
+                    title,
+                    folder: 'notes',
+                    kind: 'note',
+                    mimeType: 'text/markdown;charset=utf-8',
+                    ext: '.md',
+                    size: content.length,
+                    content,
+                    summary,
+                    links: [],
+                    tags,
+                    createdAt: now,
+                    updatedAt: now,
+                  });
+                  await refreshVault();
+                  setSelectedItemId(saved.id);
+                }}
+                onAskAboutPlace={(prompt) => {
+                  setActiveView('home');
+                  void handleSubmitTypedMessage(prompt);
+                }}
+              />
+            </Suspense>
           )}
 
           {activeView === 'vault' && (
@@ -5269,7 +5373,9 @@ export default function App() {
       <TimerHud />
 
       {/* Live Elegoo Rover V4 Camera & Telemetry HUD */}
-      <RoverHud />
+      <Suspense fallback={null}>
+        <RoverHud />
+      </Suspense>
 
       {/* Proactive Watcher Alert Toast */}
       <AnimatePresence>

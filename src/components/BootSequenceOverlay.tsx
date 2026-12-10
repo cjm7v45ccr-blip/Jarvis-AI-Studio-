@@ -1,8 +1,6 @@
-import { useEffect } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { Volume2 } from 'lucide-react';
+import { useCallback, useEffect, useRef } from 'react';
+import { motion } from 'motion/react';
 import { getHudTheme, type HudPersona } from '../engine/hudTheme';
-import { HUD_SPRING_ITEM, HUD_SPRING_PANEL } from '../engine/hudMotion';
 import { soundFx } from '../engine/soundFx';
 import { StartupOrbCanvas } from './StartupOrbCanvas';
 
@@ -19,10 +17,47 @@ export interface BootSequenceOverlayProps {
   onSkip: () => void;
 }
 
+const STAGE_LABELS = [
+  'SYNCHRONIZING NEURAL CORE',
+  'CALIBRATING OPTICAL MATRIX',
+  'INITIALIZING VOICE PIPELINE',
+  'MOUNTING KNOWLEDGE VAULT',
+  'SYSTEM VERIFIED',
+] as const;
+
+const SUBSYSTEMS = [
+  { name: 'Neural Core', state: 'SYNCED', threshold: 0.16 },
+  { name: 'Optical Matrix', state: 'CALIBRATED', threshold: 0.42 },
+  { name: 'Voice Pipeline', state: 'ACTIVE', threshold: 0.68 },
+  { name: 'Memory Vault', state: 'MOUNTED', threshold: 0.90 },
+] as const;
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function rangeProgress(t: number, start: number, end: number): number {
+  return clamp01((t - start) / (end - start));
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeOutExpo(t: number): number {
+  return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 export function BootSequenceOverlay({
   persona,
-  bootProgress,
-  bootStage,
   isSpeaking,
   liveTranscript,
   audioNeedsGesture,
@@ -32,18 +67,27 @@ export function BootSequenceOverlay({
   onSkip,
 }: BootSequenceOverlayProps) {
   const theme = getHudTheme(persona);
-  const accent = theme.accent;
-  const glow = theme.glow;
-  const cleanWordmark = theme.label.replace(/\./g, '').trim();
+  const isDefaultJarvis = persona === 'jarvis';
+  const accent = isDefaultJarvis ? '#2ee6ff' : theme.accent;
+  const accentIce = isDefaultJarvis ? '#8cf3ff' : theme.secondary;
 
-  // Subtle holographic ignition tone when audio is already unlocked on replay
+  const letterboxTopRef = useRef<HTMLDivElement | null>(null);
+  const letterboxBottomRef = useRef<HTMLDivElement | null>(null);
+  const telemetryBlockRef = useRef<HTMLElement | null>(null);
+  const telemetryStageRef = useRef<HTMLSpanElement | null>(null);
+  const telemetryPctRef = useRef<HTMLSpanElement | null>(null);
+  const telemetryFillRef = useRef<HTMLDivElement | null>(null);
+  const subItemRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const brandTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const brandHairlineRef = useRef<HTMLDivElement | null>(null);
+  const brandSubtitleRef = useRef<HTMLParagraphElement | null>(null);
+
   useEffect(() => {
     if (!speakerMuted && !audioNeedsGesture) {
       soundFx.play('repulsor');
     }
   }, [audioNeedsGesture, persona, speakerMuted]);
 
-  // Any key press or tap immediately engages voice if browser paused autoplay; Escape quietly dismisses
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -64,14 +108,91 @@ export function BootSequenceOverlay({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [audioNeedsGesture, onSkip, onUnlockAudio, speakerMuted]);
 
-  const clampedPct = Math.max(0, Math.min(100, Math.round(bootProgress)));
-
   const handleSurfaceInteract = () => {
     if (audioNeedsGesture && !speakerMuted) {
       soundFx.play('target_lock');
       onUnlockAudio();
     }
   };
+
+  const handleTimelineTick = useCallback((t: number) => {
+    // Act III: Subsystem Calibration Strip (1.25s -> 3.65s)
+    const telIn = easeOutCubic(rangeProgress(t, 1.25, 1.75));
+    const telOut = easeInOutCubic(rangeProgress(t, 3.35, 3.80));
+    const telAlpha = telIn * (1 - telOut);
+
+    if (telemetryBlockRef.current) {
+      telemetryBlockRef.current.style.opacity = telAlpha.toFixed(3);
+      telemetryBlockRef.current.style.transform = `translateY(${lerp(
+        10,
+        -8,
+        telOut * 0.6 + (1 - telIn) * -0.4
+      ).toFixed(2)}px)`;
+    }
+
+    const calProg = easeInOutCubic(rangeProgress(t, 1.35, 3.25));
+    if (telemetryFillRef.current) {
+      telemetryFillRef.current.style.width = `${(calProg * 100).toFixed(2)}%`;
+    }
+    if (telemetryPctRef.current) {
+      telemetryPctRef.current.textContent = `${Math.round(calProg * 100)}%`;
+    }
+    if (telemetryStageRef.current) {
+      const stageIdx = Math.min(STAGE_LABELS.length - 1, Math.floor(calProg * 4.2));
+      telemetryStageRef.current.textContent = STAGE_LABELS[stageIdx];
+    }
+
+    SUBSYSTEMS.forEach((sub, idx) => {
+      const el = subItemRefs.current[idx];
+      if (!el) return;
+      const hit = calProg >= sub.threshold;
+      const ready = calProg >= sub.threshold + 0.08;
+      el.style.opacity = hit ? '1' : '0';
+      el.style.transform = hit ? 'translateY(0)' : 'translateY(4px)';
+      el.style.color = ready ? '#a6c4d4' : '#506c7d';
+    });
+
+    // Act IV: Identity Reveal (3.55s -> 5.05s)
+    const titleP = easeOutExpo(rangeProgress(t, 3.55, 4.60));
+    const clipBottom = (1 - titleP) * 100;
+    const tracking = lerp(0.60, 0.36, titleP);
+    const sheenP = easeInOutCubic(rangeProgress(t, 3.70, 5.15));
+
+    if (brandTitleRef.current) {
+      brandTitleRef.current.style.opacity = clamp01(titleP * 1.25).toFixed(3);
+      brandTitleRef.current.style.clipPath = `inset(0 0 ${clipBottom.toFixed(2)}% 0)`;
+      brandTitleRef.current.style.letterSpacing = `${tracking.toFixed(3)}em`;
+      brandTitleRef.current.style.textIndent = `${tracking.toFixed(3)}em`;
+      brandTitleRef.current.style.backgroundPosition = `${lerp(100, 0, sheenP).toFixed(1)}% 0%`;
+    }
+
+    const lineP = easeOutCubic(rangeProgress(t, 3.85, 4.55));
+    if (brandHairlineRef.current) {
+      brandHairlineRef.current.style.opacity = lineP.toFixed(3);
+      brandHairlineRef.current.style.transform = `scaleX(${lineP.toFixed(4)})`;
+    }
+
+    const subP = easeOutCubic(rangeProgress(t, 4.18, 4.90));
+    if (brandSubtitleRef.current) {
+      brandSubtitleRef.current.style.opacity = subP.toFixed(3);
+      brandSubtitleRef.current.style.transform = `translateY(${lerp(6, 0, subP).toFixed(2)}px)`;
+    }
+
+    // Act V: Retract cinematic letterbox bars into living ready state
+    const openLetterbox = t >= 4.45;
+    if (letterboxTopRef.current) {
+      letterboxTopRef.current.style.transform = openLetterbox ? 'scaleY(0)' : 'scaleY(1)';
+    }
+    if (letterboxBottomRef.current) {
+      letterboxBottomRef.current.style.transform = openLetterbox ? 'scaleY(0)' : 'scaleY(1)';
+    }
+  }, []);
+
+  const subtitleText =
+    liveTranscript.trim() ||
+    (audioNeedsGesture && !speakerMuted
+      ? 'CLICK ANYWHERE TO ENGAGE VOICE'
+      : 'ALL SYSTEMS ONLINE');
 
   return (
     <motion.div
@@ -81,127 +202,152 @@ export function BootSequenceOverlay({
       exit={{ opacity: 0, scale: 1.07, filter: 'blur(10px)' }}
       transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
       onPointerDown={handleSurfaceInteract}
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-between overflow-hidden bg-[#030407] text-[#EEF4FC] select-none ${
-        audioNeedsGesture && !speakerMuted ? 'cursor-pointer' : ''
-      }`}
+      className="fixed inset-0 z-[100] overflow-hidden bg-[#020508] text-[#eef8fb] select-none"
     >
-      {/* Full-Bleed 2026 4-Act Spatial Cinema Canvas */}
+      {/* Full-Viewport High-DPI Canvas for the 5-Act Boot Choreography */}
       <StartupOrbCanvas
-        persona={persona}
-        wordmark={cleanWordmark}
         accentHex={theme.accent}
         secondaryHex={theme.secondary}
-        progress={clampedPct}
         isSpeaking={isSpeaking}
-        audioNeedsGesture={audioNeedsGesture && !speakerMuted}
         getAudioLevel={getOutputLevel}
+        onTimelineTick={handleTimelineTick}
       />
 
-      {/* Minimalist Top Cinema Metadata (Zero 2013 Chrome) */}
-      <motion.header
-        initial={{ opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ ...HUD_SPRING_PANEL, delay: 0.35 }}
-        className="relative z-10 flex w-full items-center justify-between px-7 sm:px-10 pt-6"
-      >
-        <div className="flex items-center gap-2.5 text-[11px] font-medium tracking-[0.22em] text-white/45 uppercase">
-          <span
-            className="h-1.5 w-1.5 rounded-full"
-            style={{ backgroundColor: accent, boxShadow: `0 0 10px ${glow}` }}
-          />
-          <span>{cleanWordmark}</span>
-        </div>
+      {/* Subtle Cinematic Vignette */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-[2]"
+        style={{
+          background:
+            'radial-gradient(ellipse 72% 68% at 50% 45%, rgba(2, 5, 8, 0) 48%, rgba(1, 3, 6, 0.54) 100%)',
+        }}
+      />
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            soundFx.play('hud_click');
-            onSkip();
-          }}
-          className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-white/55 hover:border-white/[0.16] hover:bg-white/[0.07] hover:text-white transition-all cursor-pointer backdrop-blur-md whitespace-nowrap"
+      {/* Subtle Retracting Cinematic Letterbox Bars */}
+      <div
+        ref={letterboxTopRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed top-0 right-0 left-0 z-[15] h-[clamp(26px,5.5vh,52px)] origin-top bg-[#010305] will-change-transform"
+        style={{
+          borderBottom: `1px solid ${accent}14`,
+          transition: 'transform 1.15s cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      />
+      <div
+        ref={letterboxBottomRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed right-0 bottom-0 left-0 z-[15] h-[clamp(26px,5.5vh,52px)] origin-bottom bg-[#010305] will-change-transform"
+        style={{
+          borderTop: `1px solid ${accent}14`,
+          transition: 'transform 1.15s cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      />
+
+      {/* Minimal Typography Overlay */}
+      <main className="pointer-events-none fixed inset-0 z-10 flex flex-col items-center justify-center px-4 pt-6 pb-[88px]">
+        {/* Spacer reserved for the centered 3D orb drawn on canvas above the typography */}
+        <div className="h-[clamp(240px,42vh,375px)] w-full shrink-0" aria-hidden="true" />
+
+        {/* Act III: Quiet Subsystem Calibration Strip */}
+        <section
+          ref={telemetryBlockRef}
+          aria-live="polite"
+          className="relative flex w-[min(370px,86vw)] flex-col items-center gap-3 opacity-0 will-change-[opacity,transform]"
+          style={{ transform: 'translateY(10px)' }}
         >
-          Skip · Esc
-        </button>
-      </motion.header>
+          <div className="flex w-full items-baseline justify-between font-mono text-[10.5px] tracking-[0.16em] text-[#86a6b8] uppercase">
+            <span ref={telemetryStageRef}>INITIALIZING CORE</span>
+            <span
+              ref={telemetryPctRef}
+              className="tabular-nums"
+              style={{ color: accentIce }}
+            >
+              0%
+            </span>
+          </div>
 
-      {/* Bottom Floating Spoken Subtitle & Specular Progress Hairline */}
-      <motion.footer
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ ...HUD_SPRING_PANEL, delay: 0.4 }}
-        className="relative z-10 flex w-full flex-col items-center px-6 pb-10 sm:pb-12 text-center"
-      >
-        <div className="mb-6 min-h-[48px] max-w-xl flex items-center justify-center">
-          <AnimatePresence mode="wait">
-            {liveTranscript.trim() ? (
-              <motion.p
-                key="boot-caption"
-                initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-                animate={{ opacity: 0.94, y: 0, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, y: -4, filter: 'blur(4px)' }}
-                transition={HUD_SPRING_ITEM}
-                className="text-[14px] sm:text-[15px] font-normal leading-relaxed tracking-wide text-[#E8F1FB]"
-              >
-                {liveTranscript.trim()}
-              </motion.p>
-            ) : audioNeedsGesture && !speakerMuted ? (
-              <motion.button
-                key="boot-wake"
-                type="button"
-                initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.97 }}
-                transition={HUD_SPRING_ITEM}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleSurfaceInteract();
-                }}
-                className="inline-flex items-center gap-2.5 rounded-full border border-white/[0.12] bg-white/[0.05] px-5 py-2.5 text-xs font-medium tracking-wide text-white/90 hover:border-white/[0.24] hover:bg-white/[0.09] transition-all cursor-pointer backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.5)]"
-              >
-                <Volume2 className="h-3.5 w-3.5" style={{ color: accent }} />
-                <span>Click anywhere to wake {theme.label}</span>
-              </motion.button>
-            ) : (
-              <motion.p
-                key={`boot-stage-${bootStage}`}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 0.55, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.3 }}
-                className="text-[11.5px] font-medium tracking-[0.2em] uppercase text-white/50"
-              >
-                {bootStage}
-              </motion.p>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Ultra-Clean Full-Span Specular Progress Line */}
-        <div className="relative flex w-full max-w-sm flex-col items-center gap-2.5">
           <div
-            className="h-[1.5px] w-full overflow-hidden rounded-full bg-white/[0.08]"
-            aria-hidden="true"
+            className="h-[2px] w-full overflow-hidden rounded-full"
+            style={{ backgroundColor: `${accent}1f` }}
           >
-            <motion.div
-              className="h-full rounded-full"
-              initial={{ width: '4%' }}
-              animate={{ width: `${clampedPct}%` }}
-              transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+            <div
+              ref={telemetryFillRef}
+              className="h-full w-0 rounded-full will-change-[width]"
               style={{
-                background: `linear-gradient(90deg, ${theme.secondary}, ${accent}, #ffffff)`,
-                boxShadow: `0 0 18px ${glow}`,
+                background: `linear-gradient(90deg, ${accent}8c 0%, ${accentIce} 100%)`,
+                boxShadow: `0 0 12px ${accent}a6`,
               }}
             />
           </div>
-          <div className="flex w-full items-center justify-between font-mono text-[10px] tracking-[0.14em] text-white/30 tabular-nums">
-            <span>SPATIAL CORE</span>
-            <span>{clampedPct}%</span>
+
+          <div className="grid w-full grid-cols-1 gap-x-4 gap-y-1.5 pt-0.5 sm:grid-cols-2 sm:gap-y-[7px]">
+            {SUBSYSTEMS.map((sub, idx) => (
+              <div
+                key={sub.name}
+                ref={(el) => {
+                  subItemRefs.current[idx] = el;
+                }}
+                className="flex items-center justify-between gap-2 font-mono text-[10px] tracking-[0.08em] text-[#506c7d] uppercase opacity-0"
+                style={{
+                  transform: 'translateY(4px)',
+                  transition:
+                    'opacity 0.36s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), color 0.3s ease',
+                }}
+              >
+                <span>{sub.name}</span>
+                <span className="text-[9.5px]" style={{ color: `${accent}d9` }}>
+                  {sub.state}
+                </span>
+              </div>
+            ))}
           </div>
-        </div>
-      </motion.footer>
+        </section>
+
+        {/* Act IV & V: Pure Cinematic Identity Reveal */}
+        <section
+          aria-live="polite"
+          className="pointer-events-none absolute top-[calc(50%+clamp(124px,21vh,192px))] left-1/2 flex w-[min(580px,90vw)] -translate-x-1/2 flex-col items-center gap-3.5 text-center"
+        >
+          <h1
+            ref={brandTitleRef}
+            className="m-0 bg-clip-text text-[clamp(24px,4vw,38px)] font-normal text-transparent opacity-0 will-change-[opacity,letter-spacing,clip-path,background-position]"
+            style={{
+              letterSpacing: '0.60em',
+              textIndent: '0.60em',
+              clipPath: 'inset(0 0 100% 0)',
+              backgroundImage: isDefaultJarvis
+                ? 'linear-gradient(110deg, #cbe9f5 0%, #eefaff 38%, #ffffff 50%, #9bf2ff 62%, #cbe9f5 100%)'
+                : `linear-gradient(110deg, #e2e8f0 0%, #ffffff 42%, ${accentIce} 62%, #e2e8f0 100%)`,
+              backgroundSize: '240% 100%',
+              backgroundPosition: '100% 0%',
+              filter: `drop-shadow(0 0 24px ${accent}42)`,
+            }}
+          >
+            {theme.label}
+          </h1>
+
+          <div
+            ref={brandHairlineRef}
+            aria-hidden="true"
+            className="h-px w-[min(240px,52vw)] scale-x-0 opacity-0 will-change-[transform,opacity]"
+            style={{
+              background: `linear-gradient(90deg, ${accent}00 0%, ${accent}7a 50%, ${accent}00 100%)`,
+            }}
+          />
+
+          <p
+            ref={brandSubtitleRef}
+            className="m-0 font-mono text-[clamp(10.5px,1.4vw,12px)] font-normal tracking-[0.28em] text-pretty uppercase opacity-0 will-change-[opacity,transform]"
+            style={{
+              textIndent: '0.28em',
+              color: isDefaultJarvis ? 'rgba(140, 224, 240, 0.78)' : `${accentIce}c7`,
+              transform: 'translateY(6px)',
+            }}
+          >
+            {subtitleText}
+          </p>
+        </section>
+      </main>
     </motion.div>
   );
 }

@@ -19,7 +19,8 @@ export interface LiveClientCallbacks {
 }
 
 /**
- * Gemini Live WebSocket client with Zero-Cutoff Speech & Strict FIFO Turn Queue.
+ * Gemini Live WebSocket client with Zero-Cutoff Speech, Strict FIFO Turn Queue,
+ * Gemini Live sessionResumption handles, and exponential backoff auto-reconnect.
  *
  * CRITICAL INVARIANTS:
  * 1. Intermediate agent steps & 3D //@part landings NEVER flush audio or inject mid-turn messages.
@@ -41,12 +42,55 @@ export class JarvisLiveClient {
   private liveTurnInFlight = false;
   private pendingSpokenQueue: string[] = [];
   private drainScheduled = false;
+  private resumptionHandle: string | null = null;
+  private reconnectAttempts = 0;
+  private reconnectTimer: number | null = null;
+  private intentionalDisconnect = false;
+  private lastConnectParams: {
+    vaultSummary: string;
+    startMic: boolean;
+    chatHistory?: string;
+    userContext?: string;
+    voiceName?: string;
+    persona?: string;
+  } | null = null;
 
   private setThinking(val: boolean) {
     if (this.liveTurnInFlight !== val) {
       this.liveTurnInFlight = val;
       this.callbacks.onThinkingChange?.(val);
     }
+  }
+
+  private clearReconnectTimer() {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private scheduleAutoReconnect() {
+    if (this.intentionalDisconnect || !this.lastConnectParams) return;
+    if (this.reconnectAttempts >= 5) return;
+    this.clearReconnectTimer();
+    const delayMs = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 15000);
+    this.reconnectAttempts += 1;
+    const params = this.lastConnectParams;
+    this.reconnectTimer = window.setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.intentionalDisconnect) return;
+      void this.connect(
+        params.vaultSummary,
+        params.startMic,
+        params.chatHistory,
+        params.userContext,
+        params.voiceName,
+        params.persona,
+        true
+      ).catch(() => {
+        this.scheduleAutoReconnect();
+      });
+    }, delayMs);
   }
 
   constructor(callbacks: LiveClientCallbacks) {
@@ -89,12 +133,27 @@ export class JarvisLiveClient {
     forceReconnect = false
   ): Promise<void> {
     const requestedPersona = persona || 'jarvis';
+    if (requestedPersona !== this.activePersona) {
+      this.resumptionHandle = null;
+    }
+    this.clearReconnectTimer();
+    this.intentionalDisconnect = false;
+    this.lastConnectParams = {
+      vaultSummary,
+      startMic,
+      chatHistory,
+      userContext,
+      voiceName,
+      persona: requestedPersona,
+    };
+
     if (this.state === 'connected' || this.state === 'connecting') {
       if (!forceReconnect && requestedPersona === this.activePersona) {
         return;
       }
       // Different persona or forced reconnect: cleanly tear down old socket first
       this.disconnect(true);
+      this.intentionalDisconnect = false;
     }
 
     const myConnSeq = ++this.connSeq;
@@ -133,6 +192,7 @@ export class JarvisLiveClient {
             userContext,
             voiceName,
             persona: requestedPersona,
+            resumptionHandle: this.resumptionHandle || undefined,
           })
         );
       };
@@ -147,8 +207,19 @@ export class JarvisLiveClient {
           return;
         }
 
+        if (msg.type === 'sessionResumption') {
+          if (isStale()) return;
+          if (msg.resumable && typeof msg.handle === 'string' && msg.handle) {
+            this.resumptionHandle = msg.handle;
+          } else {
+            this.resumptionHandle = null;
+          }
+          return;
+        }
+
         if (msg.type === 'ready') {
           if (isStale()) return;
+          this.reconnectAttempts = 0;
           this.activeModel = String(msg.model ?? '');
           if (typeof msg.persona === 'string' && msg.persona) {
             this.activePersona = msg.persona;
@@ -256,7 +327,11 @@ export class JarvisLiveClient {
 
         if (msg.type === 'closed') {
           if (isStale()) return;
-          this.disconnect(false);
+          const shouldRetry = !this.intentionalDisconnect;
+          this.teardownSocket(false);
+          if (shouldRetry) {
+            this.scheduleAutoReconnect();
+          }
         }
       };
 
@@ -283,8 +358,12 @@ export class JarvisLiveClient {
           }
           return;
         }
+        const shouldRetry = !this.intentionalDisconnect && this.state === 'connected';
         if (this.state !== 'disconnected') {
-          this.disconnect(false);
+          this.teardownSocket(false);
+        }
+        if (shouldRetry) {
+          this.scheduleAutoReconnect();
         }
         if (!settled) {
           settled = true;
@@ -409,7 +488,7 @@ export class JarvisLiveClient {
     }, 120);
   }
 
-  public disconnect(sendCloseFrame = true) {
+  private teardownSocket(sendCloseFrame: boolean) {
     // Immediately invalidate any in-flight callbacks/audio from the previous WebSocket
     this.connSeq++;
     this.mic.stop();
@@ -437,6 +516,16 @@ export class JarvisLiveClient {
       }
     }
     this.setState('disconnected');
+  }
+
+  public disconnect(sendCloseFrame = true) {
+    this.intentionalDisconnect = true;
+    this.clearReconnectTimer();
+    this.reconnectAttempts = 0;
+    if (sendCloseFrame) {
+      this.resumptionHandle = null;
+    }
+    this.teardownSocket(sendCloseFrame);
   }
 
   private setState(state: LiveConnectionState, model?: string, error?: string) {

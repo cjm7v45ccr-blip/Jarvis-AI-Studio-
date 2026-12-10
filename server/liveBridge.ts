@@ -126,7 +126,8 @@ STRICT IDENTITY LOCK: Speak ONLY as ${persona.toUpperCase()}. Never adopt anothe
 NATURAL SPEECH RULES (CRITICAL):
 - Talk like a real, living, unscripted partner greeting someone you actually know—NOT a canned sci-fi boot script or corporate voice assistant.
 - Keep it short and effortless: 1 to 2 conversational sentences (10 to 22 words total), with natural contractions and real spoken cadence.
-- NEVER use robotic HUD/boot clichés. STRICTLY FORBIDDEN phrases: "all systems online", "core systems", "diagnostics are clear/green", "workspace is synchronized", "interface is calibrated", "all modules", "telemetry", "at your disposal", "standing by", "state your objective", "how may I assist you", "systems are aligned", "welcome back to the studio".
+- NEVER use robotic HUD/boot clichés or generic filler closers. STRICTLY FORBIDDEN phrases: "all systems online", "core systems", "diagnostics are clear/green", "workspace is synchronized", "interface is calibrated", "all modules", "telemetry", "at your disposal", "standing by", "state your objective", "how may I assist you", "systems are aligned", "welcome back to the studio", "what are we diving into", "what are we working on today", "where would you like to start".
+- Do NOT end every greeting with a generic question—sometimes a sharp observation, dry quip, or relaxed remark lands far more naturally.
 - Just talk to them like a human-level companion in the room right now.${avoidBlock}`;
 
   const turnPrompt =
@@ -298,6 +299,7 @@ interface ClientLiveMessage {
   userContext?: string;
   voiceName?: string;
   persona?: string;
+  resumptionHandle?: string;
   data?: string;
   text?: string;
   functionResponses?: Array<{
@@ -325,7 +327,8 @@ export function attachLiveWebSocketHandler(clientWs: WebSocket) {
     vaultSummary: string,
     chatHistory: string,
     userContext = '',
-    rawPersona = 'jarvis'
+    rawPersona = 'jarvis',
+    resumptionHandle?: string
   ) {
     const modelName = LIVE_MODEL_CASCADE[cascadeIndex] ?? LIVE_MODEL_CASCADE[LIVE_MODEL_CASCADE.length - 1];
     const persona = normalizePersona(rawPersona);
@@ -374,6 +377,7 @@ ${vaultSummary || '(Loading vault...)'}`;
       config.thinkingConfig = {
         thinkingLevel: ThinkingLevel.MINIMAL,
       };
+      config.sessionResumption = resumptionHandle ? { handle: resumptionHandle } : {};
     }
 
     let openedSuccessfully = false;
@@ -443,6 +447,14 @@ ${vaultSummary || '(Loading vault...)'}`;
             if (sc?.interrupted) {
               sendToClient({ type: 'interrupted' });
               sendToClient({ type: 'turnComplete' });
+            }
+            const sru = (message as any).sessionResumptionUpdate;
+            if (sru?.newHandle) {
+              sendToClient({
+                type: 'sessionResumption',
+                handle: sru.newHandle,
+                resumable: Boolean(sru.resumable),
+              });
             }
             if (message.toolCall?.functionCalls && message.toolCall.functionCalls.length > 0) {
               sendToClient({
@@ -531,7 +543,8 @@ ${vaultSummary || '(Loading vault...)'}`;
         msg.vaultSummary || '',
         msg.chatHistory || '',
         msg.userContext || '',
-        msg.persona || 'jarvis'
+        msg.persona || 'jarvis',
+        msg.resumptionHandle
       );
       return;
     }

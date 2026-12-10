@@ -1,13 +1,13 @@
 import { GoogleGenAI, ThinkingLevel, Type, Content, Part } from '@google/genai';
 import {
-  AGENT_TOOL_DECLARATIONS,
-  LIVE_TOOL_DECLARATIONS,
   VISUAL_PROMPT_INJECTION_RULE,
   WORKSHOP_SYSTEM_PROMPT,
   buildPersonaSystemPrompt,
   getCurrentDateContext,
   normalizePersona,
 } from './prompts.ts';
+import { selectToolsForPrompt } from './toolRegistry.ts';
+import { isRateLimitError, tryOllamaChatFallback } from './localLlm.ts';
 
 export const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -190,29 +190,173 @@ export async function runFastChatTurn(input: ChatTurnInput) {
   }
 
   const systemInstruction = `${buildPersonaSystemPrompt(input.persona)}\n\n${getCurrentDateContext()}${input.userContext ? `\n\nUSER PROFILE & LIVE CONTEXT:\n${input.userContext}` : ''}\n\nCURRENT VAULT INDEX:\n${input.vaultSummary}`;
+  const lastUserText = [...input.messages].reverse().find((m) => m.role === 'user')?.text || '';
+  const selectedTools = selectToolsForPrompt(lastUserText, 'chat');
 
-  const response = await generateWithFastModel({
-    contents,
-    config: {
-      systemInstruction,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      tools: [{ functionDeclarations: LIVE_TOOL_DECLARATIONS }],
-    },
-  });
+  try {
+    const response = await generateWithFastModel({
+      contents,
+      config: {
+        systemInstruction,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        tools: [{ functionDeclarations: selectedTools }],
+      },
+    });
 
-  const candidateContent = response.candidates?.[0]?.content;
-  const functionCalls = response.functionCalls ?? [];
+    const candidateContent = response.candidates?.[0]?.content;
+    const functionCalls = response.functionCalls ?? [];
 
-  return {
-    text: response.text ?? '',
-    functionCalls: functionCalls.map((fc) => ({
-      id: fc.id,
-      name: fc.name,
-      args: (fc.args ?? {}) as Record<string, unknown>,
-    })),
-    modelContent: candidateContent,
-    model: activeFastModel,
-  };
+    return {
+      text: response.text ?? '',
+      functionCalls: functionCalls.map((fc) => ({
+        id: fc.id,
+        name: fc.name,
+        args: (fc.args ?? {}) as Record<string, unknown>,
+      })),
+      modelContent: candidateContent,
+      model: activeFastModel,
+    };
+  } catch (err) {
+    if (isRateLimitError(err)) {
+      const local = await tryOllamaChatFallback(systemInstruction, input.messages);
+      if (local) {
+        return {
+          text: local.text,
+          functionCalls: [],
+          modelContent: { role: 'model', parts: [{ text: local.text }] },
+          model: local.model,
+        };
+      }
+    }
+    throw err;
+  }
+}
+
+export async function runFastChatTurnStream(
+  input: ChatTurnInput,
+  onChunk: (text: string) => void
+) {
+  const contents: Content[] = [];
+  for (const m of input.messages) {
+    contents.push({ role: m.role, parts: [{ text: m.text }] });
+  }
+
+  const hasToolHistory = Array.isArray(input.toolHistory) && input.toolHistory.length > 0;
+  if (!hasToolHistory && input.imageBase64 && contents.length > 0) {
+    const lastUser = contents[contents.length - 1];
+    if (lastUser.role === 'user') {
+      lastUser.parts = [
+        { inlineData: { mimeType: input.imageMimeType || 'image/jpeg', data: input.imageBase64 } },
+        ...(lastUser.parts || []),
+      ];
+    }
+  }
+
+  if (hasToolHistory) {
+    for (const step of input.toolHistory!) {
+      if (step.modelContent) contents.push(step.modelContent);
+      if (step.toolResults?.length) {
+        const parts: Part[] = step.toolResults.map((tr) => ({
+          functionResponse: { id: tr.id, name: tr.name, response: tr.response },
+        }));
+        if (step.screenshotBase64) {
+          parts.push({ inlineData: { mimeType: 'image/jpeg', data: step.screenshotBase64 } });
+        }
+        contents.push({ role: 'user', parts });
+      }
+    }
+  } else if (input.previousModelContent && input.toolResults && input.toolResults.length > 0) {
+    contents.push(input.previousModelContent);
+    const parts: Part[] = input.toolResults.map((tr) => ({
+      functionResponse: { id: tr.id, name: tr.name, response: tr.response },
+    }));
+    if (input.imageBase64) {
+      parts.push({ inlineData: { mimeType: input.imageMimeType || 'image/jpeg', data: input.imageBase64 } });
+    }
+    contents.push({ role: 'user', parts });
+  }
+
+  const systemInstruction = `${buildPersonaSystemPrompt(input.persona)}\n\n${getCurrentDateContext()}${input.userContext ? `\n\nUSER PROFILE & LIVE CONTEXT:\n${input.userContext}` : ''}\n\nCURRENT VAULT INDEX:\n${input.vaultSummary}`;
+  const lastUserText = [...input.messages].reverse().find((m) => m.role === 'user')?.text || '';
+  const selectedTools = selectToolsForPrompt(lastUserText, 'chat');
+
+  const fastCandidates = Array.from(
+    new Set([activeFastModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'])
+  ).filter((m) => m && !m.includes('2.0') && !m.includes('2.5-pro'));
+
+  let lastErr: unknown = null;
+  for (const candidate of fastCandidates) {
+    try {
+      const config: Record<string, any> = {
+        systemInstruction,
+        tools: [{ functionDeclarations: selectedTools }],
+      };
+      if (supportsThinkingLevel(candidate)) {
+        config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+      }
+      const stream = await ai.models.generateContentStream({
+        model: candidate,
+        contents,
+        config,
+      });
+
+      let fullText = '';
+      const functionCalls: Array<{ id?: string; name?: string; args: Record<string, unknown> }> = [];
+      const collectedParts: Part[] = [];
+
+      for await (const chunk of stream) {
+        const t = chunk.text;
+        if (t) {
+          fullText += t;
+          onChunk(t);
+        }
+        const fcs = chunk.functionCalls ?? [];
+        for (const fc of fcs) {
+          functionCalls.push({
+            id: fc.id,
+            name: fc.name,
+            args: (fc.args ?? {}) as Record<string, unknown>,
+          });
+        }
+        const parts = chunk.candidates?.[0]?.content?.parts ?? [];
+        for (const p of parts) {
+          collectedParts.push(p);
+        }
+      }
+
+      const modelContent: Content | undefined =
+        collectedParts.length > 0
+          ? { role: 'model', parts: collectedParts }
+          : fullText
+            ? { role: 'model', parts: [{ text: fullText }] }
+            : undefined;
+
+      return {
+        text: fullText,
+        functionCalls,
+        modelContent,
+        model: candidate,
+      };
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[Gemini Stream] Candidate ${candidate} failed, cascading...`);
+    }
+  }
+
+  if (isRateLimitError(lastErr)) {
+    const local = await tryOllamaChatFallback(systemInstruction, input.messages);
+    if (local) {
+      onChunk(local.text);
+      return {
+        text: local.text,
+        functionCalls: [],
+        modelContent: { role: 'model', parts: [{ text: local.text }] },
+        model: local.model,
+      };
+    }
+  }
+
+  throw lastErr || new Error('All fast streaming model candidates failed');
 }
 
 export async function runVisionPrecheck(
@@ -361,12 +505,13 @@ ${input.vaultSummary}`;
 
   const isFinalStep = input.stepIndex >= input.maxSteps - 1;
 
+  const selectedAgentTools = isFinalStep ? undefined : [{ functionDeclarations: selectToolsForPrompt(input.goal, 'agent') }];
   const response = await generateWithFastModel({
     contents: input.history,
     config: {
       systemInstruction,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      tools: isFinalStep ? undefined : [{ functionDeclarations: AGENT_TOOL_DECLARATIONS }],
+      tools: selectedAgentTools,
     },
   });
 

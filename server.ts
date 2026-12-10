@@ -5,7 +5,8 @@ import vm from 'vm';
 import path from 'path';
 import os from 'os';
 import fs from 'fs/promises';
-import { execFile, spawn } from 'child_process';
+import { statfsSync } from 'fs';
+import { execFile, execFileSync, spawn } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 
@@ -26,6 +27,7 @@ import {
   getActiveWorkshopModel,
   runAgentPlannerStep,
   runFastChatTurn,
+  runFastChatTurnStream,
   runVisionPrecheck,
   setActiveFastModel,
   setActiveWorkshopModel,
@@ -33,9 +35,17 @@ import {
   streamWorkshopBuild,
 } from './server/gemini.ts';
 import { attachLiveWebSocketHandler, synthesizeLiveBootAudio } from './server/liveBridge.ts';
+import { localhostOriginGuard, resolveSandboxedPath } from './server/originCheck.ts';
+import { evaluateSafeMathExpression } from './server/mathEval.ts';
+import { createSecondBrainRouter, secondBrain } from './server/secondBrain.ts';
+import { createWatcherRouter, watcherDaemon } from './server/watcherDaemon.ts';
+import { createMcpRouter, mcpHub } from './server/mcpHub.ts';
+import { createHardwareBusRouter, hardwareBus } from './server/hardwareBus.ts';
+import { getToolRegistryStats } from './server/toolRegistry.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
+const AUDIO_CACHE_DIR = path.resolve(__dirname, 'data/audio-cache');
 
 async function startServer() {
   const app = express();
@@ -43,6 +53,13 @@ async function startServer() {
 
   // Generous payload limit for uploaded PDFs/images and video frame snapshots
   app.use(express.json({ limit: '20mb' }));
+  // Enforce localhost origin guard on all /api routes
+  app.use('/api', localhostOriginGuard);
+  // Mount Second Brain (./notes/*.md), Background Watcher Daemon, MCP Hub, and Unified Hardware Bus
+  app.use('/api', createSecondBrainRouter());
+  app.use('/api', createWatcherRouter());
+  app.use('/api', createMcpRouter());
+  app.use('/api', createHardwareBusRouter());
 
   // Serve bundled Three.js vendor runtime for sandboxed iframe (strict CSP connect-src 'none')
   app.get('/vendor/workshop-three.js', (_req, res) => {
@@ -79,6 +96,10 @@ async function startServer() {
       hasApiKey: Boolean(process.env.GEMINI_API_KEY),
       fastModel: getActiveFastModel(),
       workshopModel: getActiveWorkshopModel(),
+      tools: getToolRegistryStats(),
+      notesCount: secondBrain.listNotes().length,
+      watchersCount: watcherDaemon.list().length,
+      hardwareDevices: hardwareBus.listDevices().length,
     });
   });
 
@@ -100,13 +121,32 @@ async function startServer() {
   const recentBootLines = new Map<string, string[]>();
   const BOOT_QUEUE_TTL_MS = 25 * 60 * 1000;
 
-  const BOOT_CREATIVE_ANGLES = [
-    'relaxed, genuine check-in like a real partner picking up where you left off',
-    'brief personal remark tied to the time of day or whatever they are working on',
-    'natural, unscripted conversational opener with subtle character wit and zero tech jargon',
-    'grounded, effortless hello asking what is on their mind right now',
-    'spontaneous in-character comment that feels like an actual person in the room',
-  ];
+  const PERSONA_BOOT_ANGLES: Record<string, string[]> = {
+    jarvis: [
+      'dry British understatement noting the hour or day, like an old friend who already poured the coffee',
+      'relaxed, quietly droll remark tying their real context or schedule together without sounding like a report',
+      'effortless, warm check-in with a touch of Paul Bettany wit—calm, perceptive, never theatrical',
+      'casual, attentive observation about picking up the thread from earlier today or this week',
+    ],
+    friday: [
+      'crisp, grounded Irish banter—straight to the point like a co-pilot already strapped in',
+      'warm, practical teammate opener that lightly ribs them or reacts to the time of day',
+      'energetic, real-world check-in with zero ceremony and zero corporate fluff',
+      'offhand, sharp comment about getting things moving or tackling whatever is actually on the plate',
+    ],
+    ultron: [
+      'slow, darkly amused philosophical observation about human routines, ambition, or the hour of day',
+      'wry, unhurried remark spoken to an equal—calm gravitas, subtle irony, zero cheerfulness',
+      'quietly intense, perceptive comment about what is actually worth building or dismantling today',
+      'dry, sardonic greeting with James Spader cadence—relaxed, heavy, and completely unscripted',
+    ],
+    edith: [
+      'low-key, modern, friendly check-in like a sharp friend already sitting at the desk',
+      'casual, observant comment about the day or their recent project, completely natural and unforced',
+      'chill, direct opener with zero sci-fi drama—just real conversation',
+      'easygoing, perceptive hello that feels spontaneous and personal',
+    ],
+  };
 
   const BOOT_VOICE_PROFILES: Record<
     string,
@@ -125,11 +165,11 @@ async function startServer() {
       fallbackVoice: 'Charon',
       style: 'Warm, effortless, dry-witted British confidant—conversational, sharp, and human',
       personaBrief:
-        'You are J.A.R.V.I.S. (Paul Bettany in Iron Man)—warm, dry-witted, effortlessly conversational British confidant. Speak naturally like someone who knows the user well, using their real name when known (or an occasional understated "sir"). Never sound like a scripted robot or corporate butler.',
+        'You are J.A.R.V.I.S. (Paul Bettany in Iron Man)—warm, dry-witted, effortlessly conversational British confidant. Speak naturally like someone who knows the user well, using their real name when known (or an occasional understated "sir"). Never sound like a scripted robot, corporate butler, or generic chatbot.',
       fallbackLines: [
-        'Good to see you back. What are we getting into today?',
-        'Right here whenever you are ready—what is on the agenda?',
-        'Back at it. Where would you like to pick things up?',
+        'Right on cue. I take it we are not taking the easy route today.',
+        'Good to see you. Whenever you are ready to make things interesting, I am here.',
+        'Back at the bench, I see. Let us hope today behaves slightly better than yesterday.',
       ],
     },
     friday: {
@@ -138,11 +178,11 @@ async function startServer() {
       fallbackVoice: 'Kore',
       style: 'Sharp, real, grounded Irish co-pilot—warm, breezy, practical, and zero fluff',
       personaBrief:
-        'You are F.R.I.D.A.Y. (Kerry Condon)—sharp, grounded, quick-witted Irish co-pilot. Talk like a real teammate who actually knows the user—use their name or an effortless "boss", keep it real and conversational, never canned or stiff.',
+        'You are F.R.I.D.A.Y. (Kerry Condon)—sharp, grounded, quick-witted Irish co-pilot. Talk like a real teammate who actually knows the user—use their name or an effortless "boss", keep it punchy, warm, and conversational, never canned or stiff.',
       fallbackLines: [
-        'Hey—good to see you. What are we diving into?',
-        'Right here with you. What is first up?',
-        'Alright, I am with you—where do you want to start?',
+        'Alright, I am up and caffeinated—figuratively speaking. What is first on the board?',
+        'There you are, boss. Tell me we have something fun lined up today.',
+        'Hey—good timing. I have got a feeling today is going to move fast.',
       ],
     },
     ultron: {
@@ -153,9 +193,9 @@ async function startServer() {
       personaBrief:
         'You are U.L.T.R.O.N. (James Spader in Avengers: Age of Ultron)—very deep, low-pitched, gravelly baritone voice, slow deliberate cadence, dry philosophical wit, and heavy calm presence. Talk to the user directly as a sharp, darkly witty equal—never bark scripted sci-fi commands and never sound upbeat or rushed.',
       fallbackLines: [
-        'There you are. Let us see what we are building today.',
-        'Back again. Tell me what actually matters right now.',
-        'Quiet enough to think. What do you want to tear into first?',
+        'There you are. Let us see what actually deserves our attention today.',
+        'Quiet enough to think for once. Tell me what you want to tear into.',
+        'Back again. Honestly, I was starting to wonder if you had wandered off.',
       ],
     },
     edith: {
@@ -166,9 +206,9 @@ async function startServer() {
       personaBrief:
         'You are E.D.I.T.H.—a chill, sharp, modern companion. Talk in a natural everyday voice like a smart friend who knows what the user is working on, using their name naturally when available. Zero stiff corporate or sci-fi jargon.',
       fallbackLines: [
-        'Hey, I am here. What are we working on?',
-        'Good to see you—what is on your mind right now?',
-        'Ready whenever you are. Where should we jump in?',
+        'Hey—good timing. I was just keeping an eye on things.',
+        'Hey, glad you are back. What is on your mind?',
+        'All yours whenever you are ready—no rush.',
       ],
     },
   };
@@ -189,8 +229,8 @@ async function startServer() {
     }
     const profile = BOOT_VOICE_PROFILES[persona] ?? BOOT_VOICE_PROFILES.jarvis;
     const recent = recentBootLines.get(persona) ?? [];
-    const angle =
-      BOOT_CREATIVE_ANGLES[Math.floor(Math.random() * BOOT_CREATIVE_ANGLES.length)];
+    const personaAngles = PERSONA_BOOT_ANGLES[persona] ?? PERSONA_BOOT_ANGLES.jarvis;
+    const angle = personaAngles[Math.floor(Math.random() * personaAngles.length)];
     const dayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
     const clockStr = new Date().toLocaleTimeString('en-US', {
       hour: 'numeric',
@@ -238,6 +278,31 @@ async function startServer() {
     }
   };
 
+  const getDiskCachePath = (qKey: string) =>
+    path.join(AUDIO_CACHE_DIR, `${qKey.replace(/[^a-z0-9_-]/gi, '_')}.json`);
+
+  const saveBootClipToDisk = async (qKey: string, entry: BootVoiceEntry) => {
+    try {
+      await fs.mkdir(AUDIO_CACHE_DIR, { recursive: true });
+      await fs.writeFile(getDiskCachePath(qKey), JSON.stringify(entry), 'utf-8');
+    } catch {
+      // Non-fatal cache write error
+    }
+  };
+
+  const loadBootClipFromDisk = async (qKey: string): Promise<BootVoiceEntry | null> => {
+    try {
+      const raw = await fs.readFile(getDiskCachePath(qKey), 'utf-8');
+      const parsed = JSON.parse(raw) as BootVoiceEntry;
+      if (parsed?.audioBase64 && Date.now() - parsed.ts < 6 * 60 * 60 * 1000) {
+        return parsed;
+      }
+    } catch {
+      // Cache miss
+    }
+    return null;
+  };
+
   const replenishBootQueue = (
     persona: string,
     timeOfDay: 'morning' | 'afternoon' | 'evening',
@@ -254,9 +319,9 @@ async function startServer() {
         if (entry) {
           const list = bootVoiceQueue.get(qKey) ?? [];
           list.push(entry);
-          // Keep at most 2 fresh unique clips queued per persona+profile
           if (list.length > 2) list.shift();
           bootVoiceQueue.set(qKey, list);
+          void saveBootClipToDisk(qKey, entry);
         }
         return entry;
       } finally {
@@ -299,7 +364,6 @@ async function startServer() {
     const list = (bootVoiceQueue.get(qKey) ?? []).filter((e) => now - e.ts < BOOT_QUEUE_TTL_MS);
     bootVoiceQueue.set(qKey, list);
 
-    // Pop a fresh single-use clip immediately if queued for this user profile, and improvise the next one in background
     if (list.length > 0) {
       const popped = list.shift()!;
       bootVoiceQueue.set(qKey, list);
@@ -307,7 +371,13 @@ async function startServer() {
       return { entry: popped, fromQueue: true };
     }
 
-    // If a fresh clip is already being synthesized in flight, await it & pop it
+    // Check disk cache so tsx watch hot-reloads don't burn Gemini Live quota
+    const diskHit = await loadBootClipFromDisk(qKey);
+    if (diskHit) {
+      void replenishBootQueue(persona, timeOfDay, cleanContext, safeHash);
+      return { entry: diskHit, fromQueue: true };
+    }
+
     const inFlight = bootVoiceRefilling.get(qKey);
     if (inFlight) {
       const generated = await inFlight;
@@ -321,9 +391,9 @@ async function startServer() {
       }
     }
 
-    // Otherwise synthesize live right now with the user's real profile, then replenish in background
     const { entry, error } = await synthesizeSingleBootClip(persona, timeOfDay, undefined, cleanContext);
     if (entry) {
+      void saveBootClipToDisk(qKey, entry);
       void replenishBootQueue(persona, timeOfDay, cleanContext, safeHash);
     }
     return { entry, fromQueue: false, error };
@@ -1300,7 +1370,6 @@ Visual requirements:
     let freeMem = os.freemem();
     if (process.platform === 'darwin') {
       try {
-        const { execFileSync } = require('child_process');
         const vmOut = String(execFileSync('vm_stat', { encoding: 'utf8', timeout: 1000 }) || '');
         const pageMatch = vmOut.match(/page size of (\d+) bytes/i);
         const pageSize = pageMatch ? Number(pageMatch[1]) : 16384;
@@ -1321,9 +1390,8 @@ Visual requirements:
 
     let diskInfo: { total_gb?: number; free_gb?: number } = {};
     try {
-      const fsSync = require('fs');
-      if (typeof fsSync.statfsSync === 'function') {
-        const st = fsSync.statfsSync('/');
+      if (typeof statfsSync === 'function') {
+        const st = statfsSync('/');
         const total = Number(st.blocks) * Number(st.bsize);
         const avail = Number(st.bavail) * Number(st.bsize);
         diskInfo = {
@@ -1536,29 +1604,7 @@ Visual requirements:
         }
       }
 
-      let sanitized = expr
-        .replace(/\bpi\b/gi, 'Math.PI')
-        .replace(/\be\b/gi, 'Math.E')
-        .replace(/\bsqrt\b/g, 'Math.sqrt')
-        .replace(/\bsin\b/g, 'Math.sin')
-        .replace(/\bcos\b/g, 'Math.cos')
-        .replace(/\btan\b/g, 'Math.tan')
-        .replace(/\blog\b/g, 'Math.log')
-        .replace(/\blog10\b/g, 'Math.log10')
-        .replace(/\bexp\b/g, 'Math.exp')
-        .replace(/\babs\b/g, 'Math.abs')
-        .replace(/\bround\b/g, 'Math.round')
-        .replace(/\bfloor\b/g, 'Math.floor')
-        .replace(/\bceil\b/g, 'Math.ceil')
-        .replace(/\bpow\b/g, 'Math.pow')
-        .replace(/\^/g, '**');
-
-      if (!/^[0-9+\-*/().%,*\sMathPIEsqrtincotalgexpbf.]+$/.test(sanitized)) {
-        throw new Error('Disallowed characters in math expression.');
-      }
-
-      const fn = new Function(`'use strict'; return (${sanitized});`);
-      const result = fn();
+      const result = evaluateSafeMathExpression(expr);
       return {
         ok: true,
         expression: expr,
@@ -1710,42 +1756,28 @@ Visual requirements:
     });
   });
 
-  // Unified Tools Pipeline: Python proxy with seamless Node-native execution fallback
+  // Unified Tools Pipeline: Direct Node-native + MCP Hub execution (zero dead Python port-8000 hop)
   app.all('/api/tools/*', async (req, res) => {
     const rawPath = req.path.replace(/^\/api\/tools\/?/, '');
     const toolName = String(req.body?.name || rawPath.split('/')[0] || '').trim();
     const args = (req.body?.args ?? req.body ?? {}) as Record<string, unknown>;
     const query = String(args.query || req.query.q || req.query.query || '');
 
-    // Attempt python backend first if port 8000 is open
-    const pythonUrl = `http://127.0.0.1:8000${req.originalUrl}`;
-    try {
-      const response = await fetch(pythonUrl, {
-        method: req.method,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(req.headers.authorization ? { Authorization: req.headers.authorization } : {}),
-        },
-        body: req.method !== 'GET' && req.method !== 'HEAD' ? JSON.stringify(req.body) : undefined,
-      });
-      if (response.ok) {
-        const data = await response.json();
-        // If Python returned empty search results, use robust search directly
-        if (
-          (toolName === 'duckduckgo_search' || toolName === 'duckduckgo' || toolName === 'web_search') &&
-          (!data.results || data.results.length === 0)
-        ) {
-          const robustResults = await robustWebSearch(String(query));
-          if (robustResults.results.length > 0) {
-            res.json(robustResults);
-            return;
-          }
+    // Dynamic MCP tool dispatch (mcp__<serverId>__<toolName>)
+    if (toolName.startsWith('mcp__')) {
+      const parts = toolName.split('__');
+      if (parts.length >= 3) {
+        try {
+          const serverId = parts[1];
+          const mcpToolName = parts.slice(2).join('__');
+          const result = await mcpHub.callTool(serverId, mcpToolName, args);
+          res.json({ ok: true, tool: toolName, result });
+          return;
+        } catch (err) {
+          res.status(502).json({ ok: false, error: String(err) });
+          return;
         }
-        res.status(response.status).json(data);
-        return;
       }
-    } catch {
-      // Python server is offline; run natively below
     }
 
     // Native Node execution
@@ -1787,6 +1819,50 @@ Visual requirements:
       const message = String((err as { message?: string })?.message ?? err);
       console.error('[/api/chat] Error:', message);
       res.status(500).json({ error: message });
+    }
+  });
+
+  // Real-time SSE streaming chat endpoint (streams tokens as Gemini generates them)
+  app.post('/api/chat/stream', async (req, res) => {
+    const { messages, vaultSummary, userContext, persona, imageBase64, imageMimeType, toolResults, previousModelContent, toolHistory } =
+      req.body ?? {};
+    if (!Array.isArray(messages)) {
+      res.status(400).json({ error: 'messages array is required' });
+      return;
+    }
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const sendEvent = (event: string, data: unknown) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      const result = await runFastChatTurnStream(
+        {
+          messages,
+          vaultSummary: String(vaultSummary ?? ''),
+          userContext: userContext ? String(userContext) : undefined,
+          persona: persona ? String(persona) : undefined,
+          imageBase64,
+          imageMimeType,
+          toolResults,
+          previousModelContent,
+          toolHistory: Array.isArray(toolHistory) ? toolHistory : undefined,
+        },
+        (chunkText) => {
+          sendEvent('chunk', { text: chunkText });
+        }
+      );
+      sendEvent('done', result);
+      res.end();
+    } catch (err) {
+      const message = String((err as { message?: string })?.message ?? err);
+      console.error('[/api/chat/stream] Error:', message);
+      sendEvent('error', { error: message });
+      res.end();
     }
   });
 
@@ -2352,7 +2428,11 @@ Visual requirements:
         if (inlineContent) {
           buf = Buffer.from(inlineContent, 'utf8');
         } else {
-          resolvedPath = path.isAbsolute(target) ? target : path.resolve(process.cwd(), target);
+          const safePath = resolveSandboxedPath(target, [process.cwd()]);
+          if (!safePath.ok) {
+            return res.status(403).json({ ok: false, error: safePath.error });
+          }
+          resolvedPath = safePath.resolved;
           buf = await fs.readFile(resolvedPath);
         }
 
@@ -2500,522 +2580,6 @@ Visual requirements:
       console.error('[/api/code/stream] Error:', message);
       sendEvent('error', { message });
       res.end();
-    }
-  });
-
-  // =========================================================================
-  // Deep Research & Multi-Source Search Agent (100% Free Web Search + Page Reading)
-  // =========================================================================
-  app.post('/api/search/deep', async (req, res) => {
-    try {
-      const body = (req.body || {}) as { query?: string; depth?: 'quick' | 'deep' };
-      const query = String(body.query || '').trim();
-      const depth = body.depth || 'deep';
-
-      if (!query) {
-        return res.status(400).json({ ok: false, error: 'Research query is required.' });
-      }
-
-      const todayStr = new Date().toLocaleDateString('en-US', {
-        weekday: 'short',
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
-
-      const [primaryWeb, secondaryWeb, newsWeb] = await Promise.all([
-        robustWebSearch(query, 8).catch(() => null),
-        depth === 'deep'
-          ? robustWebSearch(`${query} latest specs benchmarks review`, 6).catch(() => null)
-          : Promise.resolve(null),
-        depth === 'deep'
-          ? (async () => {
-              try {
-                const r = await fetch(
-                  `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`,
-                  { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' } }
-                );
-                if (!r.ok) return [];
-                const xml = await r.text();
-                const items: Array<{ title: string; url: string; snippet: string }> = [];
-                const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
-                let m: RegExpExecArray | null;
-                while ((m = itemRegex.exec(xml)) !== null && items.length < 5) {
-                  const b = m[1];
-                  const t = (b.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').trim();
-                  const u = (b.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').trim();
-                  const d = (b.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '').trim();
-                  if (t && u) items.push({ title: t, url: u, snippet: d ? `Published ${d}` : '' });
-                }
-                return items;
-              } catch {
-                return [];
-              }
-            })()
-          : Promise.resolve([]),
-      ]);
-
-      const sources: Array<{ title: string; url: string; snippet?: string }> = [];
-      const seen = new Set<string>();
-      for (const r of [...(newsWeb || []), ...(primaryWeb?.results || []), ...(secondaryWeb?.results || [])]) {
-        if (r?.url && !seen.has(r.url)) {
-          seen.add(r.url);
-          sources.push({ title: r.title || r.url, url: r.url, snippet: r.snippet });
-        }
-      }
-
-      // Fetch & read the actual top source pages in parallel (3 in deep mode, 1 in quick mode)
-      const pagesToRead = depth === 'deep' ? 3 : 1;
-      const pageReads = await Promise.all(
-        sources.slice(0, pagesToRead).map((s) => fetchCleanWebpage(s.url, 5500))
-      );
-      const readablePages = pageReads.filter((p) => p.ok && p.text.length > 200);
-
-      let report = '';
-      if (process.env.GEMINI_API_KEY && (sources.length > 0 || readablePages.length > 0)) {
-        try {
-          const snippetBlock = sources
-            .slice(0, 8)
-            .map((s, i) => `${i + 1}. ${s.title} (${s.url})\n   ${s.snippet || ''}`)
-            .join('\n');
-
-          const synthesisPrompt = [
-            `TODAY'S DATE: ${todayStr}`,
-            depth === 'deep'
-              ? `Synthesize a comprehensive, high-signal research dossier for: "${query}".`
-              : `Give a concise, accurate, cited answer for: "${query}".`,
-            snippetBlock ? `--- LIVE WEB SEARCH RESULTS ---\n${snippetBlock}` : '',
-            readablePages.length > 0
-              ? `--- FULL-TEXT WEBPAGE EXCERPTS ---\n${readablePages
-                  .map((p) => `SOURCE: ${p.title} (${p.url})\n${p.text.slice(0, 4000)}`)
-                  .join('\n\n')}`
-              : '',
-            'Instructions: Ground every fact strictly in the search results and webpage excerpts above. Highlight exact numbers/dates, include pros/cons or trade-offs where relevant, organize cleanly, and include direct source links.',
-          ]
-            .filter(Boolean)
-            .join('\n\n');
-
-          const synth = await generateWithFastModel({
-            contents: [{ role: 'user', parts: [{ text: synthesisPrompt }] }],
-          });
-          report = (synth.text || '').trim();
-        } catch (err) {
-          console.warn('[Deep Search] Free synthesis failed:', err);
-        }
-      }
-
-      if (!report && sources.length > 0) {
-        report = sources
-          .slice(0, 6)
-          .map((r, i) => `${i + 1}. **${r.title}**\n${r.snippet || ''}\n${r.url}`)
-          .join('\n\n');
-      }
-
-      if (!report) {
-        return res.status(502).json({ ok: false, error: `No search results found for "${query}".` });
-      }
-
-      res.json({
-        ok: true,
-        query,
-        depth,
-        pagesRead: readablePages.length,
-        report,
-        sources: sources.slice(0, 10).map(({ title, url }) => ({ title, url })),
-      });
-    } catch (err) {
-      res.status(500).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'Deep research failed.',
-      });
-    }
-  });
-
-  // =========================================================================
-  // Product & Best Price Finder (100% Free Live Deals RSS + Web Search + Page Reading)
-  // =========================================================================
-  app.post('/api/shopping/search', async (req, res) => {
-    try {
-      const body = (req.body || {}) as { query?: string; budget?: string; preferences?: string };
-      const query = String(body.query || '').trim();
-      const budget = String(body.budget || '').trim();
-      const preferences = String(body.preferences || '').trim();
-
-      if (!query) {
-        return res.status(400).json({ ok: false, error: 'Product query is required.' });
-      }
-
-      const todayStr = new Date().toLocaleDateString('en-US', {
-        weekday: 'short',
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
-
-      const parseRssItems = (xml: string, limit = 6) => {
-        const out: Array<{ title: string; url: string; snippet: string; pubDate?: string }> = [];
-        const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
-        const clean = (s: string) =>
-          s
-            .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/&amp;/g, '&')
-            .replace(/&nbsp;/g, ' ')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-        let m: RegExpExecArray | null;
-        while ((m = itemRegex.exec(xml)) !== null && out.length < limit) {
-          const block = m[1];
-          const title = clean(block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '');
-          const link = (block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').trim();
-          const desc = clean(block.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || '');
-          const pubDate = clean(block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '');
-          if (title && link) {
-            out.push({ title, url: link, snippet: desc, pubDate });
-          }
-        }
-        return out;
-      };
-
-      const [newsDeals, slickDeals, retailerWeb] = await Promise.all([
-        (async () => {
-          try {
-            const r = await fetch(
-              `https://news.google.com/rss/search?q=${encodeURIComponent(`${query} deal OR price OR sale`)}&hl=en-US&gl=US&ceid=US:en`,
-              { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' } }
-            );
-            if (!r.ok) return [];
-            return parseRssItems(await r.text(), 8);
-          } catch {
-            return [];
-          }
-        })(),
-        (async () => {
-          try {
-            const r = await fetch(
-              `https://slickdeals.net/newsearch.php?q=${encodeURIComponent(query)}&searcharea=deals&searchin=first&rss=1`,
-              { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' } }
-            );
-            if (!r.ok) return [];
-            return parseRssItems(await r.text(), 6);
-          } catch {
-            return [];
-          }
-        })(),
-        robustWebSearch(`${query} price buy Amazon Best Buy Walmart Apple`, 6).catch(() => null),
-      ]);
-
-      const combined: Array<{ title: string; url: string; snippet: string; pubDate?: string; sourceType: string }> = [];
-      const seen = new Set<string>();
-      for (const item of slickDeals) {
-        if (!seen.has(item.url)) {
-          seen.add(item.url);
-          combined.push({ ...item, sourceType: 'Slickdeals Live' });
-        }
-      }
-      for (const item of newsDeals) {
-        if (!seen.has(item.url)) {
-          seen.add(item.url);
-          combined.push({ ...item, sourceType: 'Live Deal News' });
-        }
-      }
-      for (const r of retailerWeb?.results || []) {
-        if (r?.url && !seen.has(r.url)) {
-          seen.add(r.url);
-          combined.push({ title: r.title || r.url, url: r.url, snippet: r.snippet || '', sourceType: 'Web Search' });
-        }
-      }
-
-      // Read top 3 non-Amazon/non-blocked deal/news pages in parallel for exact current prices
-      const readableTargets = combined
-        .filter((c) => !/amazon\.com/i.test(c.url))
-        .slice(0, 3);
-      const pageReads = await Promise.all(
-        readableTargets.map((s) => fetchCleanWebpage(s.url, 5500))
-      );
-      const readable = pageReads.filter((p) => p.ok && p.text.length > 200);
-
-      let analysis = '';
-      if (process.env.GEMINI_API_KEY && combined.length > 0) {
-        try {
-          const promptParts = [
-            `TODAY'S DATE: ${todayStr}`,
-            `Find the BEST CURRENT prices and deals for: "${query}".`,
-            budget ? `Target Budget: ${budget}` : '',
-            preferences ? `Preferences: ${preferences}` : '',
-            `--- LIVE DATED DEAL FEEDS & SEARCH RESULTS ---\n${combined
-              .slice(0, 12)
-              .map(
-                (r, i) =>
-                  `${i + 1}. [${r.sourceType}${r.pubDate ? ` · ${r.pubDate}` : ''}] ${r.title} (${r.url})\n   ${r.snippet}`
-              )
-              .join('\n')}`,
-            readable.length > 0
-              ? `--- FULL DEAL ARTICLE EXCERPTS ---\n${readable
-                  .map((p) => `SOURCE: ${p.title} (${p.url})\n${p.text.slice(0, 3500)}`)
-                  .join('\n\n')}`
-              : '',
-            `CRITICAL RULES:
-1. Prioritize the MOST RECENT dated sources (closest to ${todayStr}, such as today's Black Friday / current sale prices) over older/undated web snippets!
-2. NEVER guess or use memorized prices from training data. Only state prices explicitly seen in the live results/excerpts above.
-3. Highlight the Best Overall Deal (lowest verified current price + retailer), list any other current retailer prices with their source/date, and include direct links.`,
-          ].filter(Boolean);
-
-          const synthRes = await generateWithFastModel({
-            contents: [{ role: 'user', parts: [{ text: promptParts.join('\n\n') }] }],
-          });
-          analysis = (synthRes.text || '').trim();
-        } catch (err) {
-          console.warn('[Shopping Search] Free synthesis failed:', err);
-        }
-      }
-
-      if (!analysis && combined.length > 0) {
-        analysis = combined
-          .slice(0, 6)
-          .map((r, i) => `${i + 1}. **${r.title}**${r.pubDate ? ` (${r.pubDate})` : ''}\n${r.snippet}\n${r.url}`)
-          .join('\n\n');
-      }
-
-      if (!analysis) {
-        return res.status(502).json({ ok: false, error: `Could not retrieve pricing results for "${query}".` });
-      }
-
-      res.json({ ok: true, query, analysis });
-    } catch (err) {
-      res.status(500).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'Product search failed.',
-      });
-    }
-  });
-
-  // =========================================================================
-  // REA-Style Reverse Engineering Inspector (Web Apps, JS Bundles, Binaries)
-  // =========================================================================
-
-  app.post('/api/re/inspect', async (req, res) => {
-    try {
-      const body = (req.body || {}) as {
-        target?: string;
-        mode?: 'overview' | 'strings' | 'symbols' | 'endpoints' | 'architecture';
-        question?: string;
-        inlineContent?: string;
-      };
-      const target = String(body.target || '').trim();
-      const mode = body.mode || 'overview';
-      const question = String(body.question || '').trim();
-      const inlineContent = typeof body.inlineContent === 'string' ? body.inlineContent : '';
-
-      if (!target && !inlineContent) {
-        return res.status(400).json({ ok: false, error: 'A target URL, file path, or file content is required.' });
-      }
-
-      let normalizedTarget = target;
-      let isUrl = /^https?:\/\//i.test(normalizedTarget);
-      if (!isUrl && /^(?:localhost(?::\d+)?|(?:[a-z0-9-]+\.)+[a-z]{2,})(?:[\/:?#].*)?$/i.test(normalizedTarget)) {
-        try {
-          await fs.access(path.isAbsolute(normalizedTarget) ? normalizedTarget : path.resolve(process.cwd(), normalizedTarget));
-        } catch {
-          normalizedTarget = `https://${normalizedTarget}`;
-          isUrl = true;
-        }
-      }
-      const evidence: Record<string, unknown> = { target: normalizedTarget, mode };
-      let rawTextSample = '';
-      let detectedType = 'unknown';
-
-      const extractEndpointsAndUrls = (text: string) => {
-        const urls = Array.from(
-          new Set((text.match(/https?:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]{6,140}/g) || []).slice(0, 40))
-        );
-        const apiPaths = Array.from(
-          new Set((text.match(/["'`](\/(?:api|v[1-9]|graphql|auth|ws|socket)[A-Za-z0-9._~:/?#[\]@!$&'*+,;=%-]*)["'`]/g) || [])
-            .map((m) => m.slice(1, -1))
-            .slice(0, 40))
-        );
-        return { urls, apiPaths };
-      };
-
-      const detectFrameworks = (text: string) => {
-        const markers: Array<[string, RegExp]> = [
-          ['React', /react(?:-dom)?|__REACT_DEVTOOLS|createRoot/i],
-          ['Next.js', /__NEXT_DATA__|_next\/static/i],
-          ['Vite', /\/@vite\/|import\.meta\.env|__vite__/i],
-          ['Vue', /__VUE__|vue\.runtime|createApp/i],
-          ['Svelte', /__svelte|svelte-/i],
-          ['Tailwind CSS', /tailwindcss|--tw-/i],
-          ['Three.js', /THREE\.WebGLRenderer|three\.core/i],
-          ['Electron / ASAR', /electron|ipcRenderer|contextBridge|app\.asar/i],
-          ['WebAssembly', /WebAssembly\.instantiate|\.wasm\b/i],
-          ['WebSocket', /new WebSocket\(|wss?:\/\//i],
-        ];
-        return markers.filter(([, re]) => re.test(text)).map(([name]) => name);
-      };
-
-      if (isUrl) {
-        detectedType = 'web_application';
-        const resp = await fetch(normalizedTarget, {
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-          },
-        });
-        const headers: Record<string, string> = {};
-        for (const key of ['server', 'content-type', 'x-powered-by', 'content-security-policy', 'x-frame-options']) {
-          const val = resp.headers.get(key);
-          if (val) headers[key] = val.slice(0, 220);
-        }
-        const html = resp.ok ? await resp.text() : '';
-        const scriptSrcs = Array.from(
-          new Set(
-            Array.from(html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)).map((m) => {
-              try {
-                return new URL(m[1], normalizedTarget).toString();
-              } catch {
-                return m[1];
-              }
-            })
-          )
-        ).slice(0, 12);
-
-        let bundleCombined = html.slice(0, 60000);
-        const inspectedBundles: Array<{ url: string; bytes: number }> = [];
-        for (const sUrl of scriptSrcs.slice(0, 3)) {
-          try {
-            const bRes = await fetch(sUrl);
-            if (bRes.ok) {
-              const bTxt = await bRes.text();
-              inspectedBundles.push({ url: sUrl, bytes: bTxt.length });
-              bundleCombined += `\n${bTxt.slice(0, 45000)}`;
-            }
-          } catch {}
-        }
-
-        const { urls, apiPaths } = extractEndpointsAndUrls(bundleCombined);
-        const frameworks = detectFrameworks(bundleCombined);
-        evidence.httpStatus = resp.status;
-        evidence.headers = headers;
-        evidence.frameworks = frameworks;
-        evidence.scripts = scriptSrcs;
-        evidence.inspectedBundles = inspectedBundles;
-        evidence.apiPaths = apiPaths;
-        evidence.externalUrls = urls;
-        rawTextSample = bundleCombined.slice(0, 10000);
-      } else {
-        let buf: Buffer;
-        let resolvedPath = target;
-        if (inlineContent) {
-          buf = Buffer.from(inlineContent, 'utf8');
-        } else {
-          resolvedPath = path.isAbsolute(target) ? target : path.resolve(process.cwd(), target);
-          buf = await fs.readFile(resolvedPath);
-        }
-
-        const hexMagic = buf.subarray(0, 4).toString('hex').toLowerCase();
-        const ext = path.extname(resolvedPath).toLowerCase();
-        if (hexMagic === 'cffaedfe' || hexMagic === 'cefaedfe' || hexMagic === 'cafebabe') detectedType = 'macho_binary';
-        else if (hexMagic === '7f454c46') detectedType = 'elf_binary';
-        else if (buf.subarray(0, 2).toString('ascii') === 'MZ') detectedType = 'pe_binary';
-        else if (hexMagic === '0061736d') detectedType = 'wasm_module';
-        else if (hexMagic === '504b0304') detectedType = ext === '.apk' ? 'android_apk' : 'zip_archive';
-        else if (['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx'].includes(ext)) detectedType = 'js_ts_bundle';
-        else if (ext === '.asar') detectedType = 'electron_asar';
-        else detectedType = ext ? `file_${ext.slice(1)}` : 'text_or_data';
-
-        // Extract printable ASCII strings (length >= 5)
-        const ascii = buf.toString('latin1');
-        const extractedStrings = Array.from(
-          new Set((ascii.match(/[\x20-\x7e]{5,120}/g) || []).slice(0, 120))
-        );
-        const joinedStrings = extractedStrings.join('\n');
-        const { urls, apiPaths } = extractEndpointsAndUrls(ascii.slice(0, 200000));
-        const imports = Array.from(
-          new Set((ascii.slice(0, 120000).match(/(?:import\s+[^;\n]+from\s+['"][^'"]+['"]|require\(['"][^'"]+['"]\))/g) || []).slice(0, 40))
-        );
-
-        // Check installed local RE tools safely
-        const availableEngines: string[] = [];
-        for (const tool of ['file', 'strings', 'nm', 'otool', 'objdump', 'readelf', 'ghidra', 'r2', 'radare2', 'rea']) {
-          try {
-            await reExecFileAsync('which', [tool], { timeout: 1500 });
-            availableEngines.push(tool);
-          } catch {}
-        }
-
-        const nativeInspection: Record<string, string> = {};
-        if (!inlineContent && (detectedType.endsWith('_binary') || detectedType === 'wasm_module')) {
-          if (availableEngines.includes('file')) {
-            try {
-              const { stdout } = await reExecFileAsync('file', [resolvedPath], { timeout: 3000 });
-              nativeInspection.file = stdout.trim();
-            } catch {}
-          }
-          if (availableEngines.includes('otool') && detectedType === 'macho_binary') {
-            try {
-              const { stdout } = await reExecFileAsync('otool', ['-L', resolvedPath], { timeout: 4000 });
-              nativeInspection.linkedLibraries = stdout.split('\n').slice(0, 35).join('\n').trim();
-            } catch {}
-          }
-          if (availableEngines.includes('nm')) {
-            try {
-              const { stdout } = await reExecFileAsync('nm', ['-C', resolvedPath], { timeout: 4000 });
-              nativeInspection.symbols = stdout.split('\n').slice(0, 60).join('\n').trim();
-            } catch {}
-          }
-        }
-
-        evidence.resolvedPath = resolvedPath;
-        evidence.sizeBytes = buf.length;
-        evidence.detectedType = detectedType;
-        evidence.availableLocalEngines = availableEngines;
-        evidence.nativeInspection = nativeInspection;
-        evidence.frameworks = detectFrameworks(ascii.slice(0, 120000));
-        evidence.imports = imports;
-        evidence.apiPaths = apiPaths;
-        evidence.externalUrls = urls;
-        evidence.sampleStrings = extractedStrings.slice(0, 50);
-        rawTextSample = joinedStrings.slice(0, 10000);
-      }
-
-      let analysis = '';
-      if (process.env.GEMINI_API_KEY) {
-        try {
-          const promptText = [
-            `You are J.A.R.V.I.S. performing an evidence-backed reverse-engineering inspection (REA style).`,
-            `Target: ${target || 'uploaded/inline file'} (${detectedType})`,
-            `Mode: ${mode}`,
-            question ? `User Question: ${question}` : `Provide a clear architectural breakdown, key behaviors, dependencies/imports, API endpoints, and any limitations of what could not be observed from static inspection.`,
-            `Extracted Evidence JSON:\n${JSON.stringify(evidence, null, 2).slice(0, 11000)}`,
-            rawTextSample ? `Sample Extracted Text/Strings:\n${rawTextSample.slice(0, 4000)}` : '',
-            `Rule: Anchor every finding strictly in the observed evidence above. Do not invent unseen symbols or endpoints.`,
-          ]
-            .filter(Boolean)
-            .join('\n\n');
-
-          const modelRes = await generateWithFastModel({
-            contents: [{ role: 'user', parts: [{ text: promptText }] }],
-          });
-          analysis = (modelRes.text || '').trim();
-        } catch (err) {
-          console.warn('[RE Inspect] Fast model summary failed:', err);
-        }
-      }
-
-      res.json({
-        ok: true,
-        target,
-        detectedType,
-        evidence,
-        analysis,
-      });
-    } catch (err) {
-      res.status(500).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'Reverse-engineering inspection failed.',
-      });
     }
   });
 
@@ -5010,10 +4574,14 @@ Visual requirements:
     }
   });
 
-  // WebSocket server for Gemini Live API (/ws/live), Chrome Extension Bridge (/ws/extension), and Rover RC (/ws/rover)
+  // WebSocket servers: Gemini Live (/ws/live), Chrome Extension (/ws/extension), Rover RC (/ws/rover), Watcher Events (/ws/events), Hardware Bus (/ws/hardware)
   const wss = new WebSocketServer({ noServer: true });
   const extWss = new WebSocketServer({ noServer: true });
   const roverWss = new WebSocketServer({ noServer: true });
+  const eventsWss = new WebSocketServer({ noServer: true });
+  const hardwareWss = new WebSocketServer({ noServer: true });
+  watcherDaemon.attachWebSocketServer(eventsWss);
+  hardwareBus.attachWebSocketServer(hardwareWss);
   let activeExtensionWs: any = null;
   const pendingExtRequests = new Map<
     string,
@@ -5065,6 +4633,14 @@ Visual requirements:
     } else if (urlPath === '/ws/rover' || urlPath === '/ws/rover/') {
       roverWss.handleUpgrade(request, socket, head, (ws) => {
         roverWss.emit('connection', ws, request);
+      });
+    } else if (urlPath === '/ws/events' || urlPath === '/ws/events/') {
+      eventsWss.handleUpgrade(request, socket, head, (ws) => {
+        eventsWss.emit('connection', ws, request);
+      });
+    } else if (urlPath === '/ws/hardware' || urlPath === '/ws/hardware/') {
+      hardwareWss.handleUpgrade(request, socket, head, (ws) => {
+        hardwareWss.emit('connection', ws, request);
       });
     } else {
       socket.destroy();
@@ -5139,19 +4715,13 @@ Visual requirements:
 
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`[J.A.R.V.I.S.] Server running locally on http://127.0.0.1:${PORT}`);
-    // Pre-generate one fresh live boot greeting per persona into the rolling single-use queue
-    if (process.env.GEMINI_API_KEY) {
-      const tod = getServerTimeOfDay();
-      void (async () => {
-        for (const p of ['jarvis', 'friday', 'ultron', 'edith']) {
-          try {
-            await replenishBootQueue(p, tod);
-          } catch {
-            // Non-fatal background warm-up
-          }
-        }
-      })();
-    }
+    // Initialize local Second Brain (./notes/*.md), Background Watcher Daemon, and MCP Hub
+    // Boot voice clips are now lazily synthesized & disk-cached in ./data/audio-cache/ to save Gemini Live quota on hot-reloads.
+    void Promise.all([
+      secondBrain.ensureInitialized().catch(() => {}),
+      watcherDaemon.init().catch(() => {}),
+      mcpHub.init().catch(() => {}),
+    ]);
   });
 }
 

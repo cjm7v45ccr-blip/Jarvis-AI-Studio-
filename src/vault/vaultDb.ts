@@ -42,6 +42,45 @@ async function runTx<T>(
   });
 }
 
+function syncNoteToDisk(item: VaultItem): void {
+  if (typeof fetch === 'undefined') return;
+  void fetch('/api/notes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: item.id,
+      title: item.title,
+      folder: item.folder,
+      content: item.content,
+      summary: item.summary,
+      tags: item.tags ?? [],
+    }),
+  }).catch(() => {});
+}
+
+function deleteNoteFromDisk(id: string): void {
+  if (typeof fetch === 'undefined') return;
+  void fetch(`/api/notes/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+}
+
+function syncAllNotesToDisk(items: VaultItem[]): void {
+  if (typeof fetch === 'undefined' || items.length === 0) return;
+  void fetch('/api/notes/sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      notes: items.map((item) => ({
+        id: item.id,
+        title: item.title,
+        folder: item.folder,
+        content: item.content,
+        summary: item.summary,
+        tags: item.tags ?? [],
+      })),
+    }),
+  }).catch(() => {});
+}
+
 export async function getAllVaultItems(): Promise<VaultItem[]> {
   const items = await runTx<VaultItem[]>(STORE_ITEMS, 'readonly', (s) => s.getAll());
   return items.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -55,11 +94,13 @@ export async function putVaultItem(item: VaultItem): Promise<VaultItem> {
     updatedAt: Date.now(),
   };
   await runTx(STORE_ITEMS, 'readwrite', (s) => s.put(enriched));
+  syncNoteToDisk(enriched);
   return enriched;
 }
 
 export async function deleteVaultItem(id: string): Promise<void> {
   await runTx(STORE_ITEMS, 'readwrite', (s) => s.delete(id));
+  deleteNoteFromDisk(id);
 }
 
 export async function initVaultAndSeed(): Promise<{
@@ -82,6 +123,7 @@ export async function initVaultAndSeed(): Promise<{
     });
     items = await getAllVaultItems();
   }
+  syncAllNotesToDisk(items);
 
   let tasks = await getAllTasks();
   if (tasks.length === 0) {
@@ -247,12 +289,38 @@ export function findVaultItemByIdOrName(items: VaultItem[], idOrName: string): V
   );
 }
 
-export function buildVaultSummaryForModel(items: VaultItem[]): string {
+export function buildVaultSummaryForModel(
+  items: VaultItem[],
+  query?: string,
+  maxItems = 12
+): string {
   if (items.length === 0) return '(Vault is empty)';
-  return items
-    .map(
-      (i) =>
-        `- [${i.folder}] ${i.path} (id: ${i.id}, kind: ${i.kind}): ${i.title} — ${i.summary.slice(0, 150)}`
-    )
-    .join('\n');
+  const limit = Math.max(1, maxItems);
+  let selected: VaultItem[];
+  if (query && query.trim().length >= 2) {
+    const ranked = searchVaultItems(items, query).map((r) => r.item);
+    const seen = new Set(ranked.map((r) => r.id));
+    selected = [...ranked];
+    for (const item of items) {
+      if (selected.length >= limit) break;
+      if (!seen.has(item.id)) {
+        selected.push(item);
+        seen.add(item.id);
+      }
+    }
+    selected = selected.slice(0, limit);
+  } else {
+    selected = [...items].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit);
+  }
+
+  const lines = selected.map(
+    (i) =>
+      `- [${i.folder}] ${i.path} (id: ${i.id}, kind: ${i.kind}): ${i.title} — ${i.summary.slice(0, 140)}`
+  );
+  if (items.length > selected.length) {
+    lines.push(
+      `(...and ${items.length - selected.length} more notes in vault; use search_vault to query all)`
+    );
+  }
+  return lines.join('\n');
 }

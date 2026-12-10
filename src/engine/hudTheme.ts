@@ -87,15 +87,15 @@ export function getHudTheme(persona: HudPersona): HudThemeConfig {
 export function getPersonalizedHandoff(persona: HudPersona, preferredName?: string): string {
   const name = preferredName?.trim();
   if (persona === 'friday') {
-    return name ? `I’ve got it from here, ${name}—what are we diving into?` : HUD_THEMES.friday.handoffGreeting;
+    return name ? `Right, ${name}—I’ve got the wheel. What’s first on the board?` : HUD_THEMES.friday.handoffGreeting;
   }
   if (persona === 'ultron') {
-    return name ? `Good, ${name}. Let’s see what actually deserves our focus.` : HUD_THEMES.ultron.handoffGreeting;
+    return name ? `Finally, ${name}. Let’s see what actually deserves our attention.` : HUD_THEMES.ultron.handoffGreeting;
   }
   if (persona === 'edith') {
-    return name ? `Hey ${name}, I’m here. What’s on your mind?` : HUD_THEMES.edith.handoffGreeting;
+    return name ? `Hey ${name}, I’m up. What’s on your mind?` : HUD_THEMES.edith.handoffGreeting;
   }
-  return name ? `Right here, ${name}. Where would you like to pick up?` : HUD_THEMES.jarvis.handoffGreeting;
+  return name ? `Right here, ${name}. Shall we pick up where you left off?` : HUD_THEMES.jarvis.handoffGreeting;
 }
 
 export function getTimeOfDayGreeting(persona: HudPersona, preferredName?: string): string {
@@ -103,15 +103,15 @@ export function getTimeOfDayGreeting(persona: HudPersona, preferredName?: string
   const part = hour < 12 ? 'Morning' : hour < 17 ? 'Good afternoon' : 'Evening';
   const name = preferredName?.trim();
   if (persona === 'friday') {
-    return `${part}${name ? `, ${name}` : ''}. What are we getting into?`;
+    return `${part}${name ? `, ${name}` : ''}. Tell me we’ve got something good lined up.`;
   }
   if (persona === 'ultron') {
-    return `${part}${name ? `, ${name}` : ''}. Tell me what you want to tackle first.`;
+    return `${part}${name ? `, ${name}` : ''}. Tell me what actually matters right now.`;
   }
   if (persona === 'edith') {
-    return `${part}${name ? `, ${name}` : ''}. Ready whenever you are.`;
+    return `${part}${name ? `, ${name}` : ''}. Good timing—I’m all yours.`;
   }
-  return `${part}${name ? `, ${name}` : ''}. Where would you like to start?`;
+  return `${part}${name ? `, ${name}` : ''}. I take it we’re not taking the easy route today.`;
 }
 
 export function getBootVoicePrompt(persona: HudPersona, userName?: string): string {
@@ -121,7 +121,15 @@ export function getBootVoicePrompt(persona: HudPersona, userName?: string): stri
   const nameHint = userName?.trim()
     ? ` Address them naturally as "${userName.trim()}".`
     : '';
-  return `[Speak aloud right now as ${cfg.label} in 1 to 2 natural, unscripted conversational sentences (10 to 20 words) for a ${part} check-in.${nameHint} Use what you know from their user profile/context if natural. NEVER use robotic clichés like "all systems online", "diagnostics", "calibrated", "telemetry", or "standing by". Just talk like a real partner in the room. Do not mention brackets or prompts.]`;
+  const personaStyleHint =
+    persona === 'friday'
+      ? 'Sound like a sharp, warm, practical Irish teammate (Kerry Condon style).'
+      : persona === 'ultron'
+        ? 'Speak slowly in a deep, dry, darkly amused baritone as an equal (James Spader style)—never upbeat.'
+        : persona === 'edith'
+          ? 'Sound chill, modern, and observant like a smart friend at the desk.'
+          : 'Sound like a warm, dry-witted, effortlessly understated British confidant (Paul Bettany style).';
+  return `[Speak aloud right now as ${cfg.label} in 1 to 2 natural, unscripted conversational sentences (10 to 20 words) for a ${part} check-in.${nameHint} ${personaStyleHint} Weave in a detail from their user profile/context if natural. NEVER use robotic clichés or generic filler closers like "all systems online", "diagnostics", "calibrated", "telemetry", "standing by", "what are we diving into", or "what are we working on today". Just talk like a real person in the room. Do not mention brackets or prompts.]`;
 }
 
 export function matchPersonaSwitchCommand(text: string): HudPersona | null {

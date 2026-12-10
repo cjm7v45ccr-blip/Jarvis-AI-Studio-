@@ -206,6 +206,15 @@
                 }).catch(function () {
                   ctrl.state = 'blocked';
                   ctrl._emit();
+                  var onFirstGesture = function () {
+                    window.removeEventListener('pointerdown', onFirstGesture, true);
+                    window.removeEventListener('touchstart', onFirstGesture, true);
+                    window.removeEventListener('keydown', onFirstGesture, true);
+                    ctrl.unlock();
+                  };
+                  window.addEventListener('pointerdown', onFirstGesture, true);
+                  window.addEventListener('touchstart', onFirstGesture, true);
+                  window.addEventListener('keydown', onFirstGesture, true);
                 });
               } else {
                 ctrl.state = 'playing';

@@ -1,46 +1,28 @@
 import { useEffect, useRef } from 'react';
-import type { HudPersona } from '../engine/hudTheme';
 
 interface StartupOrbCanvasProps {
-  size?: number;
-  persona?: HudPersona;
-  wordmark?: string;
   accentHex?: string;
   secondaryHex?: string;
-  progress?: number;
   isSpeaking?: boolean;
-  audioNeedsGesture?: boolean;
   getAudioLevel?: () => number;
+  onTimelineTick?: (elapsedSec: number) => void;
 }
 
-interface OpticalParticle {
-  /** Target wordmark offset normalized to baseRadius */
-  tx: number;
-  ty: number;
-  /** Left-to-right normalized sweep [0..1] */
-  nx: number;
-  /** Initial optical light-blade origin */
-  originX: number;
-  originY: number;
-  /** Destination 3D point inside/on the modern liquid-glass orb */
-  sx: number;
-  sy: number;
-  sz: number;
-  seed: number;
-  size: number;
-  swirlDir: number;
-  hueShift: number;
-}
-
-interface BokehMote {
+interface ProjectedPoint {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
-  radius: number;
-  depth: number;
-  phase: number;
+  z: number;
 }
+
+interface TouchRipple {
+  p: number;
+}
+
+const MEMBRANE_LAYERS = [
+  { radiusMult: 1.03, thickness: 0.084, seed: 1.1, speedDir: 1.0, alpha: 0.82, harmonics: [3, 5, 7] },
+  { radiusMult: 1.11, thickness: 0.092, seed: 2.7, speedDir: -0.85, alpha: 0.64, harmonics: [4, 6, 9] },
+  { radiusMult: 1.18, thickness: 0.072, seed: 4.3, speedDir: 0.65, alpha: 0.50, harmonics: [2, 5, 8] },
+] as const;
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '').trim();
@@ -51,171 +33,169 @@ function hexToRgb(hex: string): [number, number, number] {
           .map((c) => c + c)
           .join('')
       : clean;
-  const num = Number.parseInt(full, 16);
-  if (!Number.isFinite(num)) return [56, 217, 245];
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return [46, 230, 255];
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function mixRgb(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number
+): [number, number, number] {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+function rgba(rgb: [number, number, number], alpha: number): string {
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+}
+
+function normalizeVec3(v: [number, number, number]): [number, number, number] {
+  const len = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+function createGeodesicSphere(subdivisions: number) {
+  const phi = (1 + Math.sqrt(5)) / 2;
+  const vertices: [number, number, number][] = (
+    [
+      [-1, phi, 0],
+      [1, phi, 0],
+      [-1, -phi, 0],
+      [1, -phi, 0],
+      [0, -1, phi],
+      [0, 1, phi],
+      [0, -1, -phi],
+      [0, 1, -phi],
+      [phi, 0, -1],
+      [phi, 0, 1],
+      [-phi, 0, -1],
+      [-phi, 0, 1],
+    ] as [number, number, number][]
+  ).map(normalizeVec3);
+
+  let faces: [number, number, number][] = [
+    [0, 11, 5],
+    [0, 5, 1],
+    [0, 1, 7],
+    [0, 7, 10],
+    [0, 10, 11],
+    [1, 5, 9],
+    [5, 11, 4],
+    [11, 10, 2],
+    [10, 7, 6],
+    [7, 1, 8],
+    [3, 9, 4],
+    [3, 4, 2],
+    [3, 2, 6],
+    [3, 6, 8],
+    [3, 8, 9],
+    [4, 9, 5],
+    [2, 4, 11],
+    [6, 2, 10],
+    [8, 6, 7],
+    [9, 8, 1],
+  ];
+
+  for (let s = 0; s < subdivisions; s++) {
+    const midCache = new Map<string, number>();
+    const nextFaces: [number, number, number][] = [];
+
+    const getMid = (i1: number, i2: number): number => {
+      const key = i1 < i2 ? `${i1}_${i2}` : `${i2}_${i1}`;
+      const cached = midCache.get(key);
+      if (cached !== undefined) return cached;
+      const v1 = vertices[i1];
+      const v2 = vertices[i2];
+      const idx = vertices.length;
+      vertices.push(
+        normalizeVec3([
+          (v1[0] + v2[0]) * 0.5,
+          (v1[1] + v2[1]) * 0.5,
+          (v1[2] + v2[2]) * 0.5,
+        ])
+      );
+      midCache.set(key, idx);
+      return idx;
+    };
+
+    for (let f = 0; f < faces.length; f++) {
+      const [a, b, c] = faces[f];
+      const ab = getMid(a, b);
+      const bc = getMid(b, c);
+      const ca = getMid(c, a);
+      nextFaces.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+    }
+    faces = nextFaces;
+  }
+
+  const edgeSet = new Set<string>();
+  const edges: [number, number][] = [];
+  const addEdge = (a: number, b: number) => {
+    const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+    if (!edgeSet.has(key)) {
+      edgeSet.add(key);
+      edges.push([a, b]);
+    }
+  };
+  for (let f = 0; f < faces.length; f++) {
+    const [a, b, c] = faces[f];
+    addEdge(a, b);
+    addEdge(b, c);
+    addEdge(c, a);
+  }
+  return { vertices, edges };
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function rangeProgress(t: number, start: number, end: number): number {
+  return clamp01((t - start) / (end - start));
 }
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
 function easeOutCubic(t: number): number {
-  const c = clamp01(t);
-  return 1 - Math.pow(1 - c, 3);
+  return 1 - Math.pow(1 - t, 3);
 }
 
 function easeOutExpo(t: number): number {
-  const c = clamp01(t);
-  return c === 1 ? 1 : 1 - Math.pow(2, -10 * c);
+  return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
 }
 
-function easeInOutQuart(t: number): number {
-  const c = clamp01(t);
-  return c < 0.5 ? 8 * c * c * c * c : 1 - Math.pow(-2 * c + 2, 4) / 2;
-}
-
-/**
- * Samples crisp upright wide-tracked 2026 geometric display typography into
- * ~1,200 fine optical light particles for Act II -> Act III spatial morph.
- */
-function sampleModernWordmark(text: string): OpticalParticle[] {
-  const off = document.createElement('canvas');
-  const ow = 920;
-  const oh = 200;
-  off.width = ow;
-  off.height = oh;
-  const octx = off.getContext('2d');
-  if (!octx) return [];
-
-  const cleanText = (text || 'JARVIS').replace(/\./g, '').trim().toUpperCase();
-  const fontSize = cleanText.length >= 6 ? 78 : 84;
-
-  octx.clearRect(0, 0, ow, oh);
-  octx.fillStyle = '#ffffff';
-  octx.textAlign = 'center';
-  octx.textBaseline = 'middle';
-  // Clean upright modern geometric display face (zero 2013 italic chrome)
-  octx.font = `300 ${fontSize}px "Outfit", "Plus Jakarta Sans", -apple-system, sans-serif`;
-
-  const tracking = 44;
-  const chars = cleanText.split('');
-  const widths = chars.map((ch) => octx.measureText(ch).width);
-  const totalW = widths.reduce((a, b) => a + b, 0) + tracking * Math.max(0, chars.length - 1);
-  let cursorX = (ow - totalW) * 0.5;
-
-  for (let i = 0; i < chars.length; i++) {
-    octx.fillText(chars[i], cursorX + widths[i] * 0.5, oh * 0.52);
-    cursorX += widths[i] + tracking;
-  }
-
-  const img = octx.getImageData(0, 0, ow, oh).data;
-  const rawPts: Array<{ x: number; y: number }> = [];
-  let minX = ow;
-  let maxX = 0;
-  let minY = oh;
-  let maxY = 0;
-
-  const stride = 2;
-  for (let y = 0; y < oh; y += stride) {
-    for (let x = 0; x < ow; x += stride) {
-      if (img[(y * ow + x) * 4 + 3] > 110) {
-        rawPts.push({ x, y });
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-
-  if (rawPts.length === 0) return [];
-
-  const maxParticles = 1220;
-  const step = rawPts.length > maxParticles ? rawPts.length / maxParticles : 1;
-  const spanX = Math.max(1, maxX - minX);
-  const midX = (minX + maxX) * 0.5;
-  const midY = (minY + maxY) * 0.5;
-  // Wide cinematic proportions (~2.25 * baseRadius across viewport center)
-  const normScale = 2.25 / spanX;
-
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-  const out: OpticalParticle[] = [];
-
-  for (let f = 0; f < rawPts.length; f += step) {
-    const pt = rawPts[Math.floor(f)];
-    const idx = out.length;
-    const nx = (pt.x - minX) / spanX;
-    const tx = (pt.x - midX) * normScale;
-    const ty = (pt.y - midY) * normScale;
-
-    const h1 = Math.sin(idx * 12.9898 + 78.233) * 43758.5453;
-    const r1 = h1 - Math.floor(h1);
-    const h2 = Math.sin(idx * 93.989 + 17.13) * 24634.6345;
-    const r2 = h2 - Math.floor(h2);
-
-    // Fibonacci sphere point inside the modern liquid-glass orb
-    const sy = 1 - (r1 * 2);
-    const sr = Math.sqrt(Math.max(0, 1 - sy * sy));
-    const st = goldenAngle * idx;
-    const shell = 0.55 + r2 * 0.42;
-
-    out.push({
-      tx,
-      ty,
-      nx,
-      // Emerge horizontally along the Act I anamorphic optical light-blade
-      originX: (nx - 0.5) * 3.1 + (r1 - 0.5) * 0.35,
-      originY: (r2 - 0.5) * 0.12,
-      sx: Math.cos(st) * sr * shell,
-      sy: sy * shell,
-      sz: Math.sin(st) * sr * shell,
-      seed: r1 * Math.PI * 2,
-      size: 0.72 + r2 * 1.05,
-      swirlDir: idx % 2 === 0 ? 1 : -1,
-      hueShift: r2,
-    });
-  }
-
-  return out;
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 export function StartupOrbCanvas({
-  size,
-  persona = 'jarvis',
-  wordmark = 'JARVIS',
-  accentHex = '#38d9f5',
+  accentHex = '#2ee6ff',
   secondaryHex = '#0ea5e9',
-  progress = 60,
   isSpeaking = false,
-  audioNeedsGesture = false,
   getAudioLevel,
+  onTimelineTick,
 }: StartupOrbCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const dynamicRef = useRef({
-    persona,
-    wordmark,
-    accentRgb: hexToRgb(accentHex),
-    secondaryRgb: hexToRgb(secondaryHex),
-    progress,
+  const propsRef = useRef({
+    accentHex,
+    secondaryHex,
     isSpeaking,
-    audioNeedsGesture,
     getAudioLevel,
+    onTimelineTick,
   });
-
-  dynamicRef.current = {
-    persona,
-    wordmark,
-    accentRgb: hexToRgb(accentHex),
-    secondaryRgb: hexToRgb(secondaryHex),
-    progress,
+  propsRef.current = {
+    accentHex,
+    secondaryHex,
     isSpeaking,
-    audioNeedsGesture,
     getAudioLevel,
+    onTimelineTick,
   };
 
   useEffect(() => {
@@ -224,578 +204,842 @@ export function StartupOrbCanvas({
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
 
-    let width = size ?? window.innerWidth;
-    let height = size ?? window.innerHeight;
+    const geodesic = createGeodesicSphere(2);
+    const projected: ProjectedPoint[] = new Array(geodesic.vertices.length);
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
     let cx = width * 0.5;
-    let cy = size ? height * 0.5 : height * 0.48;
-    let baseRadius = size
-      ? size * 0.34
-      : Math.max(108, Math.min(Math.min(width, height) * 0.23, 206));
+    let cy = height * 0.43;
+    let baseRadius = 165;
 
-    const resize = () => {
-      width = size ?? window.innerWidth;
-      height = size ?? window.innerHeight;
+    const resizeCanvas = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
+
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
       cx = width * 0.5;
-      cy = size ? height * 0.5 : height * (height < 640 ? 0.45 : 0.48);
-      baseRadius = size
-        ? size * 0.34
-        : Math.max(108, Math.min(Math.min(width, height) * 0.23, 206));
+      cy = height * (height < 640 ? 0.39 : 0.43);
+      const minDim = Math.min(width, height);
+      baseRadius = Math.max(82, Math.min(minDim * 0.235, 185));
     };
-    resize();
-    if (!size) window.addEventListener('resize', resize);
 
-    const pointer = { targetX: 0, targetY: 0, x: 0, y: 0 };
-    const onMove = (e: MouseEvent) => {
-      pointer.targetX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-      pointer.targetY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const pointer = { tx: 0, ty: 0, x: 0, y: 0 };
+    const handlePointer = (clientX: number, clientY: number) => {
+      if (width <= 0 || height <= 0) return;
+      pointer.tx = (clientX / width - 0.5) * 2;
+      pointer.ty = (clientY / height - 0.5) * 2;
     };
-    window.addEventListener('mousemove', onMove);
 
-    let activeWordmarkKey = '';
-    let particles: OpticalParticle[] = [];
-    const ensureParticles = (wm: string) => {
-      const clean = (wm || 'JARVIS').replace(/\./g, '').trim().toUpperCase();
-      if (clean !== activeWordmarkKey) {
-        activeWordmarkKey = clean;
-        particles = sampleModernWordmark(clean);
+    const onMouseMove = (e: MouseEvent) => handlePointer(e.clientX, e.clientY);
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches && e.touches[0]) {
+        handlePointer(e.touches[0].clientX, e.touches[0].clientY);
       }
     };
-    ensureParticles(dynamicRef.current.wordmark);
-
-    // Subtle cinema depth-of-field optical bokeh motes
-    const bokeh: BokehMote[] = Array.from({ length: 42 }, (_, i) => ({
-      x: Math.random(),
-      y: Math.random(),
-      vx: (Math.random() - 0.5) * 0.012,
-      vy: -0.006 - Math.random() * 0.012,
-      radius: 1.2 + Math.random() * 2.8,
-      depth: 0.35 + (i % 5) * 0.16,
-      phase: Math.random() * Math.PI * 2,
-    }));
-
-    // Subtle silk caustics orbiting inside the liquid-glass sphere
-    const caustics = Array.from({ length: 5 }, (_, i) => ({
-      speed: (0.42 + i * 0.15) * (i % 2 === 0 ? 1 : -1),
-      orbit: 0.22 + (i % 3) * 0.12,
-      size: 0.58 + (i % 2) * 0.22,
-      phase: i * 1.35,
-    }));
-
-    const mountTime = performance.now();
-    let lastTime = mountTime;
-    let smoothedAudio = 0;
-    let spinAngle = 0;
-    let rafId = 0;
-
-    const tintRGBA = (base: [number, number, number], hotMix: number, alpha: number) => {
-      const r = Math.round(lerp(base[0], 255, hotMix));
-      const g = Math.round(lerp(base[1], 255, hotMix));
-      const b = Math.round(lerp(base[2], 255, hotMix));
-      return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+    const onMouseLeave = () => {
+      pointer.tx = 0;
+      pointer.ty = 0;
     };
 
-    const animate = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
-      const elapsed = (now - mountTime) * 0.001;
-      const time = now * 0.001;
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('mouseleave', onMouseLeave);
 
-      const {
-        persona: curPersona,
-        wordmark: curWordmark,
-        accentRgb,
-        secondaryRgb,
-        isSpeaking: speaking,
-        getAudioLevel: readLevel,
-      } = dynamicRef.current;
+    const bootState = {
+      startTime: performance.now(),
+      elapsed: 0,
+      pulseBoost: 0,
+    };
 
-      ensureParticles(curWordmark);
+    const phases = {
+      coreX: 0.24,
+      coreY: -1.6,
+      coreZ: 0,
+      hudOuter: -0.9,
+      hudBlocks: 0.65,
+      hudInner: -0.55,
+      gimbalA: -0.8,
+      gimbalB: 1.4,
+      waveT: 0,
+      wispT: 0,
+    };
 
-      // Silky real-time audio envelope
-      const rawAudio = readLevel ? readLevel() : 0;
-      const cadence = speaking
-        ? 0.2 +
-          0.26 * (0.5 + 0.5 * Math.sin(time * 4.6 + Math.sin(time * 1.8) * 1.4)) +
-          0.18 * Math.abs(Math.sin(time * 9.8 + Math.cos(time * 2.9)))
-        : 0;
-      const targetAudio = clamp01(Math.max(rawAudio * 1.5, cadence));
-      smoothedAudio = lerp(
-        smoothedAudio,
-        targetAudio,
-        1 - Math.exp(-dt * (targetAudio > smoothedAudio ? 16 : 6.5))
-      );
+    const touchRipples: TouchRipple[] = [];
 
-      // Pointer parallax
-      const pk = 1 - Math.exp(-dt * 4.5);
-      pointer.x = lerp(pointer.x, pointer.targetX, pk);
-      pointer.y = lerp(pointer.y, pointer.targetY, pk);
-      const px = pointer.x * 10;
-      const py = pointer.y * 8;
-
-      spinAngle += dt * (0.36 + smoothedAudio * 0.85);
-
-      const isUltron = curPersona === 'ultron';
-      const isEdith = curPersona === 'edith';
-
-      // ═══════════════════════════════════════════════════════════════════════
-      // 4-ACT 2026 IMAX CINEMATIC TIMELINE (~5.8 SECONDS)
-      // Act I   (0.00s - 1.50s): Anamorphic Optical Light-Blade Horizon Opening
-      // Act II  (1.10s - 3.35s): Precision Geometric Optical Typography Sweep
-      // Act III (3.25s - 4.75s): Zero-Gravity Refraction Collapse -> Liquid Glass Orb
-      // Act IV  (4.45s+ / Voice): Spatial Harmonic Light-Ribbon Wavefield
-      // ═══════════════════════════════════════════════════════════════════════
-      const horizonOpen = easeOutExpo(elapsed / 1.35);
-      const bladeFade = 1 - easeInOutQuart((elapsed - 1.35) / 1.15);
-      const typoSweep = (elapsed - 0.95) / 1.45; // sweeping left-to-right
-      const collapseSweep = (elapsed - 3.22) / 1.18;
-      const orbReveal = easeInOutQuart((elapsed - 3.35) / 1.15);
-      const waveReveal = easeOutCubic((elapsed - 4.35) / 0.85);
-
-      // ── 1. VELVET OBSIDIAN DEPTH BACKDROP + VOLUMETRIC AURORA FIELD ──
-      ctx.fillStyle = '#030407';
-      ctx.fillRect(0, 0, width, height);
-
-      // Subtle atmospheric spatial aurora (top & center depth, ultra-modern restraint)
-      const auroraIntensity = (0.28 + 0.72 * horizonOpen) * (1 + smoothedAudio * 0.35);
-      const topAurora = ctx.createRadialGradient(
-        cx + px * 0.6,
-        cy - baseRadius * 0.85 + py * 0.4,
-        0,
-        cx,
-        cy - baseRadius * 0.4,
-        Math.max(width, height) * 0.65
-      );
-      topAurora.addColorStop(0, tintRGBA(accentRgb, 0.08, 0.11 * auroraIntensity));
-      topAurora.addColorStop(0.42, tintRGBA(secondaryRgb, 0, 0.055 * auroraIntensity));
-      topAurora.addColorStop(1, 'rgba(3, 4, 7, 0)');
-      ctx.fillStyle = topAurora;
-      ctx.fillRect(0, 0, width, height);
-
-      // Subtle warm/cool architectural depth vignette around the orb
-      if (orbReveal > 0.02) {
-        const orbHalo = ctx.createRadialGradient(
-          cx + px * 0.5,
-          cy + py * 0.5,
-          baseRadius * 0.25,
-          cx + px * 0.5,
-          cy + py * 0.5,
-          baseRadius * (2.25 + smoothedAudio * 0.35)
-        );
-        orbHalo.addColorStop(0, tintRGBA(accentRgb, 0.16, (0.22 + smoothedAudio * 0.14) * orbReveal));
-        orbHalo.addColorStop(0.45, tintRGBA(secondaryRgb, 0.04, 0.095 * orbReveal));
-        orbHalo.addColorStop(1, 'rgba(3, 4, 7, 0)');
-        ctx.fillStyle = orbHalo;
-        ctx.fillRect(0, 0, width, height);
+    const onCanvasClick = () => {
+      if (bootState.elapsed >= 3.6) {
+        bootState.pulseBoost = 0.55;
+        touchRipples.push({ p: 0 });
       }
+    };
+    canvas.addEventListener('click', onCanvasClick);
 
-      // ── 2. ULTRA-SUBTLE ARCHITECTURAL DEPTH BOKEH ──
+    const getPalette = () => {
+      const { accentHex: aHex, secondaryHex: sHex } = propsRef.current;
+      // Preserve the exact cyan palette for default J.A.R.V.I.S.
+      const isDefaultCyan =
+        aHex.toLowerCase() === '#38d9f5' || aHex.toLowerCase() === '#2ee6ff';
+      const core: [number, number, number] = isDefaultCyan
+        ? [46, 230, 255]
+        : hexToRgb(aHex);
+      const sec: [number, number, number] = isDefaultCyan
+        ? [18, 138, 158]
+        : hexToRgb(sHex);
+      const ice = mixRgb(core, [225, 254, 255], 0.55);
+      const deep = mixRgb(sec, [6, 56, 72], 0.55);
+      const mid = mixRgb(core, sec, 0.35);
+      return { core, sec, ice, deep, mid };
+    };
+
+    const drawAmbientBloom = (
+      centerX: number,
+      centerY: number,
+      radius: number,
+      alphaMult: number,
+      energy: number,
+      pal: ReturnType<typeof getPalette>
+    ) => {
+      if (alphaMult <= 0.005) return;
+      const glowR = radius * (1.92 + energy * 0.16);
+      const grad = ctx.createRadialGradient(
+        centerX,
+        centerY,
+        radius * 0.08,
+        centerX,
+        centerY,
+        glowR
+      );
+      const a = alphaMult * (0.90 + energy * 0.24);
+
+      grad.addColorStop(0.0, rgba(pal.mid, 0.26 * a));
+      grad.addColorStop(0.35, rgba(pal.sec, 0.18 * a));
+      grad.addColorStop(0.65, rgba(pal.deep, 0.09 * a));
+      grad.addColorStop(1.0, 'rgba(2, 5, 8, 0)');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, glowR, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    const drawSpatialGrid = (
+      t: number,
+      centerX: number,
+      centerY: number,
+      radius: number,
+      pal: ReturnType<typeof getPalette>
+    ) => {
+      const appear = easeOutCubic(rangeProgress(t, 0.75, 2.20));
+      const settle = lerp(1.0, 0.36, easeInOutCubic(rangeProgress(t, 2.80, 4.60)));
+      const alpha = appear * settle * 0.14;
+      if (alpha <= 0.002) return;
+
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < bokeh.length; i++) {
-        const b = bokeh[i];
-        b.x = (b.x + b.vx * dt + 1) % 1;
-        b.y = (b.y + b.vy * dt + 1) % 1;
-        const bx = b.x * width - px * b.depth * 1.4;
-        const by = b.y * height - py * b.depth * 1.4;
-        const pulse = 0.5 + 0.5 * Math.sin(time * 1.3 + b.phase);
-        const alpha = (0.04 + 0.11 * pulse) * b.depth * horizonOpen;
-        ctx.fillStyle = tintRGBA(accentRgb, 0.55, alpha);
+      ctx.strokeStyle = rgba(pal.core, alpha);
+      ctx.lineWidth = 0.75;
+
+      [1.48, 1.98, 2.58].forEach((mult, idx) => {
+        const r = radius * mult * lerp(0.88, 1, appear);
+        ctx.globalAlpha = 1 - idx * 0.28;
         ctx.beginPath();
-        ctx.arc(bx, by, b.radius * b.depth, 0, Math.PI * 2);
+        ctx.arc(centerX, centerY, r, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+
+      ctx.globalAlpha = 0.65;
+      const innerStart = radius * 1.32;
+      const outerEnd = radius * 2.75;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(
+          centerX + Math.cos(a) * innerStart,
+          centerY + Math.sin(a) * innerStart
+        );
+        ctx.lineTo(
+          centerX + Math.cos(a) * outerEnd,
+          centerY + Math.sin(a) * outerEnd
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    const drawVoidIgnition = (
+      t: number,
+      centerX: number,
+      centerY: number,
+      radius: number,
+      pal: ReturnType<typeof getPalette>
+    ) => {
+      if (t > 1.85) return;
+
+      const expand = easeOutExpo(rangeProgress(t, 0.05, 0.56));
+      const collapse = easeInOutCubic(rangeProgress(t, 0.56, 1.08));
+      const beamSpan = width * 0.46 * expand * (1 - collapse * 0.90);
+      const beamAlpha = clamp01(expand * 1.35) * (1 - collapse);
+
+      if (beamAlpha > 0.005 && beamSpan > 1) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        const grad = ctx.createLinearGradient(
+          centerX - beamSpan,
+          centerY,
+          centerX + beamSpan,
+          centerY
+        );
+        grad.addColorStop(0, rgba(pal.core, 0));
+        grad.addColorStop(0.24, rgba(pal.core, 0.55 * beamAlpha));
+        grad.addColorStop(0.5, rgba(pal.ice, 0.98 * beamAlpha));
+        grad.addColorStop(0.76, rgba(pal.core, 0.55 * beamAlpha));
+        grad.addColorStop(1, rgba(pal.core, 0));
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 7 * (1 - collapse * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(centerX - beamSpan, centerY);
+        ctx.lineTo(centerX + beamSpan, centerY);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(centerX - beamSpan, centerY);
+        ctx.lineTo(centerX + beamSpan, centerY);
+        ctx.stroke();
+
+        const vSpan = radius * 0.85 * expand * (1 - collapse);
+        const vGrad = ctx.createLinearGradient(
+          centerX,
+          centerY - vSpan,
+          centerX,
+          centerY + vSpan
+        );
+        vGrad.addColorStop(0, rgba(pal.core, 0));
+        vGrad.addColorStop(0.5, rgba(pal.ice, 0.45 * beamAlpha));
+        vGrad.addColorStop(1, rgba(pal.core, 0));
+        ctx.strokeStyle = vGrad;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY - vSpan);
+        ctx.lineTo(centerX, centerY + vSpan);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      const flareIn = easeOutExpo(rangeProgress(t, 0.54, 0.72));
+      const flareOut = easeOutCubic(rangeProgress(t, 0.72, 1.55));
+      const flareAlpha = flareIn * (1 - flareOut);
+      if (flareAlpha > 0.005) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const flareW = width * 0.42 * lerp(0.4, 1.0, flareIn);
+        const flareH = radius * 0.14;
+        const fg = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, flareW);
+        fg.addColorStop(0, rgba(pal.ice, 0.55 * flareAlpha));
+        fg.addColorStop(0.25, rgba(pal.core, 0.24 * flareAlpha));
+        fg.addColorStop(1, rgba(pal.core, 0));
+
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.scale(1, flareH / Math.max(1, flareW));
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(0, 0, flareW, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.restore();
+      }
+
+      [
+        { start: 0.58, end: 1.45, maxMult: 1.72, alpha: 0.38, lineW: 1.9 },
+        { start: 0.74, end: 1.75, maxMult: 2.15, alpha: 0.20, lineW: 1.1 },
+      ].forEach((sw) => {
+        const p = easeOutCubic(rangeProgress(t, sw.start, sw.end));
+        if (p > 0 && p < 1) {
+          const r = lerp(radius * 0.12, radius * sw.maxMult, p);
+          const a = Math.sin(p * Math.PI) * sw.alpha;
+          ctx.strokeStyle = rgba(pal.ice, a);
+          ctx.lineWidth = sw.lineW * (1 - p * 0.55);
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      });
+    };
+
+    const drawHudRings = (
+      t: number,
+      centerX: number,
+      centerY: number,
+      radius: number,
+      energy: number,
+      pal: ReturnType<typeof getPalette>
+    ) => {
+      const innerP = easeOutExpo(rangeProgress(t, 1.05, 1.85));
+      const blocksP = easeOutExpo(rangeProgress(t, 1.25, 2.15));
+      const outerP = easeOutExpo(rangeProgress(t, 1.50, 2.35));
+
+      if (innerP <= 0.005) return;
+
+      const sweepP = easeInOutCubic(rangeProgress(t, 1.60, 3.40));
+      const sweepActive = t >= 1.60 && t <= 3.55;
+      const sweepAlpha = sweepActive ? Math.sin(clamp01(sweepP) * Math.PI) : 0;
+      const sweepAngle = -Math.PI * 0.5 + sweepP * Math.PI * 2;
+
+      const innerRingR = radius * 0.54 * lerp(0.72, 1, innerP);
+      const dashedRingR = radius * 0.625 * lerp(0.75, 1, innerP);
+      const blockInnerR = radius * 0.70 * lerp(0.80, 1, blocksP);
+      const blockOuterR = radius * 0.85 * lerp(0.80, 1, blocksP);
+      const outerHairlineR = radius * 0.915 * lerp(0.84, 1, outerP);
+
+      ctx.strokeStyle = rgba(pal.mid, 0.34 * innerP);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, innerRingR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.rotate(phases.hudInner);
+
+      ctx.strokeStyle = rgba(pal.core, 0.40 * innerP);
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([radius * 0.09, radius * 0.045, radius * 0.025, radius * 0.045]);
+      ctx.beginPath();
+      ctx.arc(0, 0, dashedRingR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = rgba(pal.ice, 0.28 * innerP);
+      ctx.lineWidth = 1.9;
+      for (let k = 0; k < 3; k++) {
+        const start = k * ((Math.PI * 2) / 3) + 0.18;
+        ctx.beginPath();
+        ctx.arc(0, 0, dashedRingR - radius * 0.032, start, start + 0.62 * innerP);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (blocksP > 0.01) {
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.rotate(phases.hudBlocks);
+
+        const totalSlots = 60;
+        const slotsPerSeg = 20;
+        const gapSlots = 2;
+        const angleStep = (Math.PI * 2) / totalSlots;
+        const blockArcW = angleStep * 0.68;
+
+        for (let i = 0; i < totalSlots; i++) {
+          const slotInSeg = i % slotsPerSeg;
+          if (slotInSeg < gapSlots) continue;
+
+          const theta = i * angleStep;
+
+          let sweepBoost = 0;
+          if (sweepAlpha > 0.01) {
+            const worldTheta = (theta + phases.hudBlocks) % (Math.PI * 2);
+            let diff = (sweepAngle - worldTheta) % (Math.PI * 2);
+            if (diff < 0) diff += Math.PI * 2;
+            if (diff < 1.35) {
+              sweepBoost = Math.pow(1 - diff / 1.35, 2.0) * sweepAlpha;
+            }
+          }
+
+          const idleWave = 0.15 + 0.10 * Math.sin(theta * 3 + t * 1.8);
+          const rOut =
+            blockOuterR + idleWave * energy * radius * 0.07 + sweepBoost * radius * 0.025;
+          const alpha = (0.24 + sweepBoost * 0.45 + energy * 0.14) * blocksP;
+
+          ctx.beginPath();
+          ctx.arc(0, 0, rOut, theta - blockArcW * 0.5, theta + blockArcW * 0.5);
+          ctx.arc(0, 0, blockInnerR, theta + blockArcW * 0.5, theta - blockArcW * 0.5, true);
+          ctx.closePath();
+
+          ctx.fillStyle = rgba(pal.mid, Math.min(0.85, alpha));
+          ctx.fill();
+
+          if (sweepBoost > 0.22) {
+            ctx.strokeStyle = rgba(pal.ice, sweepBoost * 0.85);
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.arc(0, 0, rOut, theta - blockArcW * 0.45, theta + blockArcW * 0.45);
+            ctx.stroke();
+          }
+        }
+
+        ctx.strokeStyle = rgba(pal.mid, 0.26 * blocksP);
+        ctx.lineWidth = 1;
+        for (let seg = 0; seg < 3; seg++) {
+          const startA = (seg * slotsPerSeg + gapSlots - 0.35) * angleStep;
+          const endA = ((seg + 1) * slotsPerSeg - 0.65) * angleStep;
+          ctx.beginPath();
+          ctx.arc(0, 0, blockInnerR - radius * 0.015, startA, endA);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, blockOuterR + radius * 0.018, startA, endA);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      if (sweepAlpha > 0.02 && outerP > 0.2) {
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.globalCompositeOperation = 'lighter';
+        const steps = 16;
+        const span = 1.15;
+        for (let s = 0; s < steps; s++) {
+          const t0 = s / steps;
+          const t1 = (s + 1) / steps;
+          const a0 = sweepAngle - span * (1 - t0);
+          const a1 = sweepAngle - span * (1 - t1);
+          ctx.strokeStyle = rgba(pal.ice, Math.pow(t1, 2.2) * 0.46 * sweepAlpha);
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, outerHairlineR, a0, a1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      if (outerP > 0.01) {
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.rotate(phases.hudOuter);
+
+        ctx.strokeStyle = rgba(pal.core, (0.26 + energy * 0.12) * outerP);
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerHairlineR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = rgba(pal.ice, 0.34 * outerP);
+        ctx.lineWidth = 0.9;
+        const tickCount = 36;
+        for (let k = 0; k < tickCount; k++) {
+          const a = (k / tickCount) * Math.PI * 2;
+          const isMajor = k % 9 === 0;
+          const len = (isMajor ? radius * 0.032 : radius * 0.014) * outerP;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * outerHairlineR, Math.sin(a) * outerHairlineR);
+          ctx.lineTo(
+            Math.cos(a) * (outerHairlineR + len),
+            Math.sin(a) * (outerHairlineR + len)
+          );
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+
+    const drawGimbalRings = (
+      t: number,
+      centerX: number,
+      centerY: number,
+      radius: number,
+      pass: 'back' | 'front',
+      pal: ReturnType<typeof getPalette>
+    ) => {
+      const gimbalP = easeOutExpo(rangeProgress(t, 1.15, 2.35));
+      if (gimbalP <= 0.01) return;
+
+      const gimbals = [
+        {
+          r: radius * 0.76,
+          tiltX: 1.12 * gimbalP,
+          tiltY: 0.42 + pointer.x * 0.25,
+          spin: phases.gimbalA,
+          alpha: 0.34 * gimbalP,
+          dash: false,
+        },
+        {
+          r: radius * 0.96,
+          tiltX: -1.04 * gimbalP,
+          tiltY: -0.55 - pointer.y * 0.25,
+          spin: phases.gimbalB,
+          alpha: 0.24 * gimbalP,
+          dash: true,
+        },
+      ];
+
+      const fov = 3.6;
+      const segments = 72;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+
+      for (let g = 0; g < gimbals.length; g++) {
+        const ring = gimbals[g];
+        const cosTX = Math.cos(ring.tiltX);
+        const sinTX = Math.sin(ring.tiltX);
+        const cosTY = Math.cos(ring.tiltY);
+        const sinTY = Math.sin(ring.tiltY);
+
+        for (let i = 0; i < segments; i++) {
+          if (ring.dash && i % 3 === 0) continue;
+
+          const a0 = (i / segments) * Math.PI * 2 + ring.spin;
+          const a1 = ((i + 1) / segments) * Math.PI * 2 + ring.spin;
+
+          const projPt = (a: number) => {
+            const x0 = Math.cos(a);
+            const y0 = Math.sin(a);
+            const y1 = y0 * cosTX;
+            const z1 = y0 * sinTX;
+            const x2 = x0 * cosTY - z1 * sinTY;
+            const z2 = x0 * sinTY + z1 * cosTY;
+            const p = fov / (fov - z2);
+            return { x: centerX + x2 * ring.r * p, y: centerY + y1 * ring.r * p, z: z2 };
+          };
+
+          const p0 = projPt(a0);
+          const p1 = projPt(a1);
+          const avgZ = (p0.z + p1.z) * 0.5;
+
+          if (pass === 'back' && avgZ >= 0) continue;
+          if (pass === 'front' && avgZ < 0) continue;
+
+          const depth = (avgZ + 1) * 0.5;
+          const segAlpha = ring.alpha * (0.28 + depth * 0.92);
+          ctx.strokeStyle = depth > 0.5 ? rgba(pal.ice, segAlpha) : rgba(pal.mid, segAlpha);
+          ctx.lineWidth = 0.65 + depth * 0.75;
+
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    };
+
+    const drawGeodesicCore = (
+      t: number,
+      centerX: number,
+      centerY: number,
+      targetCoreR: number,
+      energy: number,
+      pal: ReturnType<typeof getPalette>
+    ) => {
+      const coreScale = easeOutExpo(rangeProgress(t, 0.65, 1.65));
+      if (coreScale <= 0.005) return;
+
+      const coreR = targetCoreR * coreScale;
+      const rotY = phases.coreY + pointer.x * 0.42;
+      const rotX = phases.coreX - pointer.y * 0.42;
+      const rotZ = phases.coreZ;
+
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+      const cosZ = Math.cos(rotZ);
+      const sinZ = Math.sin(rotZ);
+      const fov = 3.2;
+
+      for (let i = 0; i < geodesic.vertices.length; i++) {
+        const [vx, vy, vz] = geodesic.vertices[i];
+        const x1 = vx * cosY - vz * sinY;
+        const z1 = vx * sinY + vz * cosY;
+        const y2 = vy * cosX - z1 * sinX;
+        const z2 = vy * sinX + z1 * cosX;
+        const x3 = x1 * cosZ - y2 * sinZ;
+        const y3 = x1 * sinZ + y2 * cosZ;
+        const perspective = fov / (fov - z2);
+        projected[i] = {
+          x: centerX + x3 * coreR * perspective,
+          y: centerY + y3 * coreR * perspective,
+          z: z2,
+        };
+      }
+
+      const bright = (0.88 + energy * 0.28) * coreScale;
+      const innerGrad = ctx.createRadialGradient(
+        centerX,
+        centerY,
+        0,
+        centerX,
+        centerY,
+        coreR * 1.12
+      );
+      innerGrad.addColorStop(0.0, rgba(pal.core, 0.28 * bright));
+      innerGrad.addColorStop(0.55, rgba(pal.sec, 0.18 * bright));
+      innerGrad.addColorStop(0.88, rgba(pal.core, 0.22 * bright));
+      innerGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+
+      ctx.fillStyle = innerGrad;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, coreR * 1.12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, coreR * 0.99, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let w = 0; w < 3; w++) {
+        const angle =
+          phases.wispT * (0.52 + w * 0.20) * (w % 2 === 0 ? 1 : -1) + w * 2.1;
+        const orbitR = coreR * (0.28 + 0.12 * Math.sin(phases.wispT * 0.65 + w));
+        const wx = centerX + Math.cos(angle) * orbitR;
+        const wy = centerY + Math.sin(angle * 0.85) * orbitR;
+        const wR = coreR * (0.58 + 0.12 * Math.cos(phases.wispT * 0.55 + w));
+
+        const wGrad = ctx.createRadialGradient(wx, wy, 0, wx, wy, wR);
+        const wAlpha = (0.14 + energy * 0.10) * coreScale;
+        wGrad.addColorStop(0.0, rgba(pal.ice, wAlpha));
+        wGrad.addColorStop(0.5, rgba(pal.mid, wAlpha * 0.45));
+        wGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+
+        ctx.fillStyle = wGrad;
+        ctx.beginPath();
+        ctx.arc(wx, wy, wR, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
 
-      // ── 3. ACT I: ANAMORPHIC OPTICAL LIGHT-BLADE HORIZON FLARE (0.0s - 2.5s) ──
-      if (bladeFade > 0.01) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const bladeHalfW = width * 0.46 * horizonOpen;
-        const bladeAlpha = bladeFade * easeOutCubic(elapsed / 0.35);
+      const assembleP = easeInOutCubic(rangeProgress(t, 0.72, 2.05));
+      ctx.lineCap = 'round';
+      for (let i = 0; i < geodesic.edges.length; i++) {
+        const [a, b] = geodesic.edges[i];
+        const pa = projected[a];
+        const pb = projected[b];
 
-        // Wide soft anamorphic bloom
-        const flareGrad = ctx.createRadialGradient(
-          cx,
-          cy,
-          1,
-          cx,
-          cy,
-          Math.max(24, bladeHalfW)
-        );
-        flareGrad.addColorStop(0, tintRGBA(accentRgb, 0.85, 0.42 * bladeAlpha));
-        flareGrad.addColorStop(0.28, tintRGBA(accentRgb, 0.35, 0.16 * bladeAlpha));
-        flareGrad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.scale(1, 0.065);
-        ctx.fillStyle = flareGrad;
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(24, bladeHalfW), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        const edgeOrder =
+          (geodesic.vertices[a][1] + geodesic.vertices[b][1]) * 0.25 + 0.5;
+        const edgeReveal = clamp01((assembleP * 1.35 - edgeOrder * 0.85) / 0.35);
+        if (edgeReveal <= 0.01) continue;
 
-        // Razor-thin specular horizontal light line
-        const lineGrad = ctx.createLinearGradient(cx - bladeHalfW, cy, cx + bladeHalfW, cy);
-        lineGrad.addColorStop(0, 'rgba(255,255,255,0)');
-        lineGrad.addColorStop(0.25, tintRGBA(accentRgb, 0.4, 0.45 * bladeAlpha));
-        lineGrad.addColorStop(0.5, `rgba(255,255,255,${(0.9 * bladeAlpha).toFixed(3)})`);
-        lineGrad.addColorStop(0.75, tintRGBA(accentRgb, 0.4, 0.45 * bladeAlpha));
-        lineGrad.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.strokeStyle = lineGrad;
-        ctx.lineWidth = 1.25;
+        const depth = ((pa.z + pb.z) * 0.5 + 1) * 0.5;
+        const edgeAlpha =
+          (0.11 + depth * 0.50) * Math.min(1.25, bright) * edgeReveal;
+
+        ctx.strokeStyle =
+          depth > 0.52 ? rgba(pal.ice, edgeAlpha) : rgba(pal.sec, edgeAlpha);
+        ctx.lineWidth = 0.6 + depth * 0.7;
+
         ctx.beginPath();
-        ctx.moveTo(cx - bladeHalfW, cy);
-        ctx.lineTo(cx + bladeHalfW, cy);
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(lerp(pa.x, pb.x, edgeReveal), lerp(pa.y, pb.y, edgeReveal));
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = rgba(pal.ice, 0.36 * bright);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, coreR * 1.015, 0, Math.PI * 2);
+      ctx.stroke();
+    };
+
+    const drawOrganicMembranes = (
+      t: number,
+      centerX: number,
+      centerY: number,
+      radius: number,
+      energy: number,
+      pal: ReturnType<typeof getPalette>
+    ) => {
+      const samples = 136;
+      const twoPi = Math.PI * 2;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let l = 0; l < MEMBRANE_LAYERS.length; l++) {
+        const layer = MEMBRANE_LAYERS[l];
+        const layerStart = 2.00 + l * 0.24;
+        const bloomP = easeOutExpo(rangeProgress(t, layerStart, layerStart + 1.05));
+        if (bloomP <= 0.005) continue;
+
+        const [h1, h2, h3] = layer.harmonics;
+        const waveT = phases.waveT * layer.speedDir;
+        const amp = (0.040 + energy * 0.048) * bloomP;
+        const scaleR =
+          radius * layer.radiusMult * lerp(0.76, 1, bloomP) * (1 + energy * 0.06);
+        const thickPx = radius * layer.thickness * bloomP;
+
+        const outerPts = new Array<{ x: number; y: number }>(samples);
+        const innerPts = new Array<{ x: number; y: number }>(samples);
+
+        for (let i = 0; i < samples; i++) {
+          const angle = (i / samples) * twoPi;
+          const w1 = Math.sin(angle * h1 + waveT * 1.4 + layer.seed);
+          const w2 = Math.cos(angle * h2 - waveT * 2.1 + layer.seed * 1.7) * 0.55;
+          const w3 = Math.sin(angle * h3 + waveT * 2.8 - layer.seed) * 0.30;
+
+          const rOuter = scaleR * (1 + (w1 + w2 + w3) * amp);
+          const localThick =
+            thickPx * (0.72 + 0.28 * Math.sin(angle * 3 - phases.waveT * 1.2 + l));
+          const rInner = rOuter - localThick;
+
+          const cosA = Math.cos(angle);
+          const sinA = Math.sin(angle);
+          outerPts[i] = { x: centerX + cosA * rOuter, y: centerY + sinA * rOuter };
+          innerPts[i] = { x: centerX + cosA * rInner, y: centerY + sinA * rInner };
+        }
+
+        ctx.beginPath();
+        for (let i = 0; i < samples; i++) {
+          const p = outerPts[i];
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+        for (let i = samples - 1; i >= 0; i--) {
+          const p = innerPts[i];
+          if (i === samples - 1) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = rgba(pal.mid, (0.088 + energy * 0.045) * layer.alpha * bloomP);
+        ctx.fill('evenodd');
+
+        ctx.beginPath();
+        for (let i = 0; i <= samples; i++) {
+          const p = outerPts[i % samples];
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+
+        ctx.strokeStyle = rgba(pal.core, (0.22 + energy * 0.14) * layer.alpha * bloomP);
+        ctx.lineWidth = 4.4;
         ctx.stroke();
 
-        // Center optical flare diamond spark
-        const sparkR = 3 + 22 * Math.sin(clamp01(elapsed / 0.85) * Math.PI);
-        const sparkGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, sparkR);
-        sparkGrad.addColorStop(0, `rgba(255,255,255,${(0.95 * bladeAlpha).toFixed(3)})`);
-        sparkGrad.addColorStop(0.35, tintRGBA(accentRgb, 0.5, 0.45 * bladeAlpha));
-        sparkGrad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = sparkGrad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, sparkR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // ── 4. ACT III & IV: 2026 VOLUMETRIC OBSIDIAN LIQUID-GLASS SPHERE ──
-      const orbR = baseRadius * (0.68 + 0.32 * orbReveal) * (1 + Math.sin(time * 1.6) * 0.012 + smoothedAudio * 0.048);
-      const ocx = cx + px * 0.8;
-      const ocy = cy + py * 0.8;
-
-      if (orbReveal > 0.01) {
-        // 4a. Subtle Back-Half of 3D Tilted Spatial Glass Orbits
-        const drawOrbitalRing = (
-          tiltX: number,
-          tiltZ: number,
-          radiusMult: number,
-          phase: number,
-          frontHalf: boolean
-        ) => {
-          const rx = orbR * radiusMult;
-          const ry = rx * tiltX;
-          ctx.save();
-          ctx.translate(ocx, ocy);
-          ctx.rotate(tiltZ);
-          ctx.beginPath();
-          if (frontHalf) {
-            ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI);
-          } else {
-            ctx.ellipse(0, 0, rx, ry, 0, Math.PI, Math.PI * 2);
-          }
-          ctx.strokeStyle = frontHalf
-            ? tintRGBA(accentRgb, 0.52, (0.34 + smoothedAudio * 0.22) * orbReveal)
-            : tintRGBA(accentRgb, 0.15, 0.11 * orbReveal);
-          ctx.lineWidth = frontHalf ? 1.15 : 0.75;
-          ctx.stroke();
-
-          // Tiny orbiting optical light bead on the front arc
-          if (frontHalf) {
-            const a = (phase % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-            if (a <= Math.PI) {
-              const bx = Math.cos(a) * rx;
-              const by = Math.sin(a) * ry;
-              ctx.globalCompositeOperation = 'lighter';
-              const bg = ctx.createRadialGradient(bx, by, 0, bx, by, 7);
-              bg.addColorStop(0, `rgba(255,255,255,${(0.95 * orbReveal).toFixed(3)})`);
-              bg.addColorStop(0.45, tintRGBA(accentRgb, 0.5, 0.55 * orbReveal));
-              bg.addColorStop(1, 'rgba(0,0,0,0)');
-              ctx.fillStyle = bg;
-              ctx.beginPath();
-              ctx.arc(bx, by, 7, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-          ctx.restore();
-        };
-
-        drawOrbitalRing(0.32, -0.34 + Math.sin(time * 0.28) * 0.05, 1.38, spinAngle * 1.1, false);
-        drawOrbitalRing(0.28, 0.44 - Math.cos(time * 0.24) * 0.05, 1.56, -spinAngle * 0.85 + 1.8, false);
-        drawOrbitalRing(0.42, 0.08, 1.22, spinAngle * 1.45 + 3.1, false);
-
-        // 4b. Dark Obsidian Translucent Glass Body
-        ctx.save();
-        const bodyGrad = ctx.createRadialGradient(
-          ocx - orbR * 0.28,
-          ocy - orbR * 0.3,
-          orbR * 0.06,
-          ocx,
-          ocy,
-          orbR
-        );
-        bodyGrad.addColorStop(0, tintRGBA(accentRgb, 0.12, 0.22 * orbReveal));
-        bodyGrad.addColorStop(0.42, `rgba(8, 13, 22, ${(0.88 * orbReveal).toFixed(3)})`);
-        bodyGrad.addColorStop(0.84, `rgba(4, 7, 13, ${(0.95 * orbReveal).toFixed(3)})`);
-        bodyGrad.addColorStop(1, tintRGBA(accentRgb, 0.28, 0.34 * orbReveal));
-        ctx.fillStyle = bodyGrad;
-        ctx.beginPath();
-        ctx.arc(ocx, ocy, orbR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 4c. Internal Flowing Silk-Aurora Caustics Clipped Inside Glass Sphere
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(ocx, ocy, orbR * 0.985, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.globalCompositeOperation = 'lighter';
-
-        for (let i = 0; i < caustics.length; i++) {
-          const c = caustics[i];
-          const a = time * c.speed * (1 + smoothedAudio * 0.9) + c.phase;
-          const dist = orbR * (c.orbit + 0.09 * Math.sin(time * 0.9 + c.phase));
-          const kx = ocx + Math.cos(a) * dist;
-          const ky = ocy + Math.sin(a * 0.82) * dist;
-          const kr = orbR * (c.size + smoothedAudio * 0.16);
-          const col = i % 2 === 0 ? accentRgb : secondaryRgb;
-          const cg = ctx.createRadialGradient(kx, ky, 0, kx, ky, kr);
-          const ca = (0.14 + smoothedAudio * 0.16) * orbReveal;
-          cg.addColorStop(0, tintRGBA(col, 0.45, ca));
-          cg.addColorStop(0.5, tintRGBA(col, 0.12, ca * 0.4));
-          cg.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = cg;
-          ctx.beginPath();
-          ctx.arc(kx, ky, kr, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Internal luminous fluid energy filaments (silky sine curves inside the glass core)
-        for (let s = 0; s < 3; s++) {
-          ctx.beginPath();
-          const steps = 64;
-          for (let j = 0; j <= steps; j++) {
-            const u = j / steps;
-            const x = ocx + (u - 0.5) * orbR * 2.1;
-            const env = Math.sin(u * Math.PI);
-            const y =
-              ocy +
-              Math.sin(u * 5.2 + time * (1.8 + s * 0.55) + s * 1.9) *
-                orbR *
-                (0.14 + smoothedAudio * 0.22) *
-                env +
-              Math.cos(u * 3.1 - time * 1.2 + s) * orbR * 0.09 * env;
-            if (j === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.strokeStyle = tintRGBA(
-            s === 1 ? secondaryRgb : accentRgb,
-            0.55,
-            (0.24 + smoothedAudio * 0.34) * orbReveal
-          );
-          ctx.lineWidth = s === 0 ? 1.8 : 1.1;
-          ctx.stroke();
-        }
-
-        // Top-left realistic optical Fresnel glass specular crescent
-        const specGrad = ctx.createRadialGradient(
-          ocx - orbR * 0.36,
-          ocy - orbR * 0.42,
-          orbR * 0.04,
-          ocx - orbR * 0.25,
-          ocy - orbR * 0.3,
-          orbR * 0.78
-        );
-        specGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.24 * orbReveal).toFixed(3)})`);
-        specGrad.addColorStop(0.45, tintRGBA(accentRgb, 0.65, 0.08 * orbReveal));
-        specGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = specGrad;
-        ctx.beginPath();
-        ctx.arc(ocx, ocy, orbR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // 4d. Crisp Razor Fresnel Rim (Top-left white glass edge + subtle bottom bounce)
-        const rimGrad = ctx.createLinearGradient(
-          ocx - orbR,
-          ocy - orbR,
-          ocx + orbR,
-          ocy + orbR
-        );
-        rimGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.55 * orbReveal).toFixed(3)})`);
-        rimGrad.addColorStop(0.35, tintRGBA(accentRgb, 0.4, (0.42 + smoothedAudio * 0.3) * orbReveal));
-        rimGrad.addColorStop(0.7, tintRGBA(secondaryRgb, 0.1, 0.18 * orbReveal));
-        rimGrad.addColorStop(1, tintRGBA(accentRgb, 0.5, (0.38 + smoothedAudio * 0.2) * orbReveal));
-        ctx.strokeStyle = rimGrad;
-        ctx.lineWidth = 1.35;
-        ctx.beginPath();
-        ctx.arc(ocx, ocy, orbR, 0, Math.PI * 2);
+        ctx.strokeStyle = rgba(pal.ice, (0.58 + energy * 0.22) * layer.alpha * bloomP);
+        ctx.lineWidth = 1.2;
         ctx.stroke();
 
-        // Subtle chromatic glass dispersion rim for E.D.I.T.H. / Ultron signature twist
-        if (isEdith || isUltron) {
-          ctx.strokeStyle = isEdith
-            ? `rgba(110, 245, 215, ${(0.22 * orbReveal).toFixed(3)})`
-            : `rgba(255, 70, 50, ${(0.26 * orbReveal).toFixed(3)})`;
-          ctx.lineWidth = 0.8;
-          ctx.beginPath();
-          ctx.arc(ocx + 1.5, ocy, orbR * 1.012, 0, Math.PI * 2);
-          ctx.stroke();
+        ctx.beginPath();
+        for (let i = 0; i <= samples; i++) {
+          const p = innerPts[i % samples];
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
         }
-
-        ctx.restore();
-
-        // 4e. Front-Half of 3D Tilted Spatial Glass Orbits (True depth occlusion!)
-        drawOrbitalRing(0.32, -0.34 + Math.sin(time * 0.28) * 0.05, 1.38, spinAngle * 1.1, true);
-        drawOrbitalRing(0.28, 0.44 - Math.cos(time * 0.24) * 0.05, 1.56, -spinAngle * 0.85 + 1.8, true);
-        drawOrbitalRing(0.42, 0.08, 1.22, spinAngle * 1.45 + 3.1, true);
+        ctx.closePath();
+        ctx.strokeStyle = rgba(pal.mid, 0.22 * layer.alpha * bloomP);
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
       }
 
-      // ── 5. ACT II & III: PRECISION GEOMETRIC OPTICAL TYPOGRAPHY -> ZERO-GRAVITY COLLAPSE ──
-      if (elapsed > 0.85 && elapsed < 4.75 && particles.length > 0) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+      ctx.restore();
+    };
 
-        const cosY = Math.cos(spinAngle * 0.9);
-        const sinY = Math.sin(spinAngle * 0.9);
+    let lastFrame = performance.now();
+    let rafId = 0;
 
-        // Soft glass prism light-sweep across the emerging wordmark
-        if (typoSweep > -0.15 && typoSweep < 1.25) {
-          const sweepX = cx + (typoSweep - 0.5) * baseRadius * 2.45;
-          const sweepAlpha = Math.sin(clamp01(typoSweep) * Math.PI) * 0.42;
-          const sg = ctx.createLinearGradient(sweepX - 54, cy, sweepX + 54, cy);
-          sg.addColorStop(0, 'rgba(0,0,0,0)');
-          sg.addColorStop(0.45, tintRGBA(accentRgb, 0.55, sweepAlpha));
-          sg.addColorStop(0.55, `rgba(255,255,255,${(sweepAlpha * 1.1).toFixed(3)})`);
-          sg.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = sg;
-          ctx.fillRect(sweepX - 54, cy - baseRadius * 0.42, 108, baseRadius * 0.84);
+    const animate = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+      lastFrame = now;
+
+      const t = (now - bootState.startTime) / 1000;
+      bootState.elapsed = t;
+
+      const ptrEase = 1 - Math.exp(-dt * 5.5);
+      pointer.x = lerp(pointer.x, pointer.tx, ptrEase);
+      pointer.y = lerp(pointer.y, pointer.ty, ptrEase);
+
+      bootState.pulseBoost = lerp(bootState.pulseBoost, 0, 1 - Math.exp(-dt * 3.2));
+
+      const spinDecel = 1 + 2.8 * (1 - easeOutCubic(rangeProgress(t, 0.65, 2.8)));
+      phases.coreY += dt * 0.22 * spinDecel;
+      phases.coreX += dt * 0.08 * spinDecel;
+      phases.coreZ += dt * 0.04;
+      phases.hudOuter += dt * 0.09 * spinDecel;
+      phases.hudBlocks -= dt * 0.065 * spinDecel;
+      phases.hudInner += dt * 0.12 * spinDecel;
+      phases.gimbalA += dt * 0.26 * spinDecel;
+      phases.gimbalB -= dt * 0.19 * spinDecel;
+      phases.waveT += dt * 0.82;
+      phases.wispT += dt * 0.56;
+
+      ctx.fillStyle = '#020508';
+      ctx.fillRect(0, 0, width, height);
+
+      const { isSpeaking: speaking, getAudioLevel: getLevel, onTimelineTick: tickCb } =
+        propsRef.current;
+      const audioBoost = speaking && getLevel ? clamp01(getLevel()) * 0.35 : 0;
+
+      const lockSwell = Math.sin(rangeProgress(t, 3.55, 4.35) * Math.PI) * 0.42;
+      const idleBreath = (0.5 + 0.5 * Math.sin(t * 1.2)) * 0.22;
+      const energy = idleBreath + lockSwell + bootState.pulseBoost + audioBoost;
+
+      const dynamicR = baseRadius * (1 + Math.sin(t * 1.15) * 0.016);
+      const pxShift = pointer.x * 7;
+      const pyShift = pointer.y * 7;
+
+      const bloomAlpha = easeOutCubic(rangeProgress(t, 0.35, 1.8));
+      const pal = getPalette();
+
+      drawAmbientBloom(
+        cx + pxShift * 0.35,
+        cy + pyShift * 0.35,
+        dynamicR,
+        bloomAlpha,
+        energy,
+        pal
+      );
+      drawSpatialGrid(t, cx + pxShift * 0.2, cy + pyShift * 0.2, dynamicR, pal);
+      drawVoidIgnition(t, cx, cy, dynamicR, pal);
+      drawHudRings(t, cx + pxShift * 0.6, cy + pyShift * 0.6, dynamicR, energy, pal);
+      drawGimbalRings(t, cx + pxShift * 0.85, cy + pyShift * 0.85, dynamicR, 'back', pal);
+      drawGeodesicCore(t, cx + pxShift, cy + pyShift, dynamicR * 0.445, energy, pal);
+      drawGimbalRings(t, cx + pxShift * 0.85, cy + pyShift * 0.85, dynamicR, 'front', pal);
+      drawOrganicMembranes(t, cx + pxShift * 0.45, cy + pyShift * 0.45, dynamicR, energy, pal);
+
+      for (let i = touchRipples.length - 1; i >= 0; i--) {
+        const rp = touchRipples[i];
+        rp.p += dt * 0.9;
+        if (rp.p >= 1) {
+          touchRipples.splice(i, 1);
+          continue;
         }
-
-        // Specular polish wave gliding smoothly across held wordmark (2.15s -> 3.1s)
-        const polishX = (elapsed - 2.1) / 0.95;
-
-        for (let i = 0; i < particles.length; i++) {
-          const p = particles[i];
-          const pIn = easeOutCubic((typoSweep - p.nx * 0.72) / 0.34);
-          const pOut = easeInOutQuart((collapseSweep - p.nx * 0.46) / 0.58);
-
-          if (pIn <= 0.004 || pOut >= 0.996) continue;
-
-          const startX = cx + p.originX * baseRadius;
-          const startY = cy + p.originY * baseRadius;
-          const holdX = cx + p.tx * baseRadius + px * 0.35;
-          const holdY = cy + p.ty * baseRadius + py * 0.35;
-
-          let drawX: number;
-          let drawY: number;
-          let alpha: number;
-          let hot = 0.6;
-          let streak = 0;
-
-          if (pOut <= 0.001) {
-            // Act II: Smooth zero-gravity rise & crisp optical lock into modern wide-tracked wordmark
-            const lift = (1 - pIn) * Math.sin(p.seed + elapsed * 2.4) * baseRadius * 0.055;
-            drawX = lerp(startX, holdX, pIn);
-            drawY = lerp(startY, holdY, pIn) + lift;
-            const glint = Math.exp(-Math.pow((p.nx - polishX) * 6.5, 2));
-            hot = 0.62 + (1 - pIn) * 0.32 + glint * 0.38;
-            alpha = pIn * (0.78 + glint * 0.22);
-            streak = Math.sin(pIn * Math.PI) * 7.5;
-          } else {
-            // Act III: Graceful spiraling refraction collapse straight into the 3D liquid-glass sphere
-            const rx3 = p.sx * cosY - p.sz * sinY;
-            const rz3 = p.sx * sinY + p.sz * cosY;
-            const persp = 3.0 / (3.0 - rz3);
-            const destX = ocx + rx3 * orbR * 0.85 * persp;
-            const destY = ocy + p.sy * orbR * 0.85 * persp;
-
-            const arc = Math.sin(pOut * Math.PI);
-            const theta = p.seed + pOut * Math.PI * 1.85 * p.swirlDir;
-            const spiralR = arc * baseRadius * (0.18 + p.hueShift * 0.14);
-
-            drawX = lerp(holdX, destX, pOut) + Math.cos(theta) * spiralR;
-            drawY = lerp(holdY, destY, pOut) + Math.sin(theta) * spiralR * 0.68;
-            hot = 0.68 + arc * 0.3;
-            alpha = (1 - pOut) * 0.9;
-            streak = arc * 9.5;
-          }
-
-          ctx.fillStyle = tintRGBA(accentRgb, hot, alpha);
-          if (streak > 1.6) {
-            ctx.fillRect(drawX - streak * 0.5, drawY - p.size * 0.45, streak, p.size * 0.9);
-          } else {
-            ctx.beginPath();
-            ctx.arc(drawX, drawY, p.size, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Subtle optical chromatic dispersion fringe at the prism wavefront (2026 glass lens aesthetic)
-          if (pOut <= 0.001 && pIn > 0.2 && pIn < 0.85 && i % 5 === 0) {
-            ctx.fillStyle = tintRGBA(secondaryRgb, 0.25, alpha * 0.38);
-            ctx.fillRect(drawX + 2.5, drawY, p.size * 1.4, p.size * 0.75);
-          }
-        }
-
-        ctx.restore();
+        const r = lerp(dynamicR * 0.45, dynamicR * 1.85, easeOutCubic(rp.p));
+        const a = Math.sin(rp.p * Math.PI) * 0.28;
+        ctx.strokeStyle = rgba(pal.ice, a);
+        ctx.lineWidth = 1.4 * (1 - rp.p * 0.5);
+        ctx.beginPath();
+        ctx.arc(cx + pxShift * 0.5, cy + pyShift * 0.5, r, 0, Math.PI * 2);
+        ctx.stroke();
       }
 
-      // ── 6. ACT IV: MODERN SPATIAL HARMONIC LIGHT-RIBBON AUDIO WAVEFIELD (Zero 2013 Mic Clipart!) ──
-      if (waveReveal > 0.01) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const ribbonHalfW = Math.min(width * 0.42, baseRadius * 2.55);
-        const waveAmp = (6 + smoothedAudio * 44) * waveReveal;
-
-        for (let r = 0; r < 3; r++) {
-          ctx.beginPath();
-          const pts = 120;
-          const freq = 2.6 + r * 1.15;
-          const phase = time * (2.4 + r * 0.8) * (r % 2 === 0 ? 1 : -1) + r * 1.4;
-
-          for (let j = 0; j <= pts; j++) {
-            const u = j / pts;
-            const norm = u * 2 - 1; // [-1, 1]
-            // Smooth Gaussian window so wave merges seamlessly into infinity on left & right
-            const env = Math.exp(-norm * norm * 4.2);
-            const x = ocx + norm * ribbonHalfW;
-            const y =
-              ocy +
-              Math.sin(norm * Math.PI * freq + phase) * waveAmp * env * (1 - r * 0.2) +
-              Math.cos(norm * Math.PI * (freq * 1.8) - phase * 0.7) * waveAmp * 0.32 * env;
-            if (j === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-
-          const lineGrad = ctx.createLinearGradient(ocx - ribbonHalfW, ocy, ocx + ribbonHalfW, ocy);
-          const peakAlpha = (r === 0 ? 0.62 : 0.28) * (0.45 + smoothedAudio * 0.9) * waveReveal;
-          lineGrad.addColorStop(0, 'rgba(0,0,0,0)');
-          lineGrad.addColorStop(0.28, tintRGBA(secondaryRgb, 0.2, peakAlpha * 0.55));
-          lineGrad.addColorStop(0.5, tintRGBA(accentRgb, r === 0 ? 0.75 : 0.4, peakAlpha));
-          lineGrad.addColorStop(0.72, tintRGBA(secondaryRgb, 0.2, peakAlpha * 0.55));
-          lineGrad.addColorStop(1, 'rgba(0,0,0,0)');
-
-          ctx.strokeStyle = lineGrad;
-          ctx.lineWidth = r === 0 ? 1.55 + smoothedAudio * 1.2 : 0.9;
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
+      if (tickCb) tickCb(t);
       rafId = requestAnimationFrame(animate);
     };
 
     rafId = requestAnimationFrame(animate);
+
     return () => {
       cancelAnimationFrame(rafId);
-      if (!size) window.removeEventListener('resize', resize);
-      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('resize', resizeCanvas);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('mouseleave', onMouseLeave);
+      canvas.removeEventListener('click', onCanvasClick);
     };
-  }, [size]);
+  }, []);
 
   return (
     <canvas
       ref={canvasRef}
-      aria-label="Modern Spatial AI Intro"
-      className={size ? 'block' : 'fixed inset-0 h-full w-full pointer-events-none'}
+      aria-label="J.A.R.V.I.S. Cinematic Boot Sequence"
+      className="fixed inset-0 z-[1] block h-full w-full cursor-pointer bg-[#020508] touch-none"
     />
   );
 }
